@@ -687,6 +687,10 @@ export class Room implements DurableObject {
     }
     rememberCommand(this.cmdIds, this.cmdOrder, cmd.cmdId);
     this.wakeIdle(now);
+    // §6.7: any human command clears the anti-stuck latch; without this a
+    // pair of cancelled starts leaves autoStart=false forever and VK never plays.
+    this.autoStart = true;
+    this.cancels = [];
     // §20 №5: a hold is a labelled pause, cleared by the next human command.
     this.playback.hold = undefined;
     this.playback.userSeq += 1;

@@ -461,6 +461,41 @@ describe('room queue (§20 №3, §6.9)', () => {
     expect(h.snapshot()?.queue).toHaveLength(1);
   });
 
+  it('14: human play resets the stuck latch so a new VK video gets startAt (§6.7)', async () => {
+    const h = await makeHarness();
+    const a = await h.join('A', 'dev-a');
+    await h.send(a, load('l0', 0, 0, clip('feature')));
+    const epoch = h.snapshot()!.playback.epoch;
+    const blocked = (): ReportMessage => ({
+      type: 'report', mediaId: 'feature', epoch, state: 'blocked', pos: 0,
+      rate: 1, rtt: 50, ended: false, adSuspect: false,
+    });
+    await h.send(a, { type: 'cmd.play', cmdId: 'p1', baseUserSeq: 1, epoch });
+
+    const cancelOnce = async (at: number): Promise<void> => {
+      vi.setSystemTime(NOW + at);
+      await h.send(a, report(epoch, false)); // barrier starts clearing
+      vi.setSystemTime(NOW + at + 900);
+      await h.send(a, report(epoch, false)); // startAt scheduled
+      expect(h.snapshot()!.playback.startAt).not.toBeNull();
+      vi.setSystemTime(NOW + at + 1_000);
+      await h.send(a, blocked()); // blocker before start → cancel
+    };
+    await cancelOnce(0);
+    await cancelOnce(1_900);
+    expect(h.snapshot()!.playback.startAt).toBeNull();
+
+    // Barrier is clear again, but two cancels have disabled autoStart.
+    vi.setSystemTime(NOW + 3_800);
+    await h.send(a, report(epoch, false));
+    vi.setSystemTime(NOW + 4_700);
+    await h.send(a, report(epoch, false));
+    expect(h.snapshot()!.playback.startAt).toBeNull();
+
+    await h.send(a, { type: 'cmd.play', cmdId: 'p2', baseUserSeq: 2, epoch });
+    expect(h.snapshot()!.playback.startAt).not.toBeNull();
+  });
+
   it('13: autoswitch patch carries media and playback.intent=play', async () => {
     const h = await makeHarness();
     const a = await h.join('A', 'dev-a');
