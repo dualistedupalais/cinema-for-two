@@ -1,3 +1,5 @@
+import type { MediaKind } from '../../shared/protocol';
+
 /** §20 №18: одна десятичная с запятой — «3.2» читается как «3,2». */
 function seconds(sec: number): string {
   return sec.toFixed(1).replace('.', ',');
@@ -204,6 +206,32 @@ export const strings = {
   explainLink: (name: string) => `Связь с ${instrumental(name)} нестабильна`,
   explainSelf: () => 'У тебя слабый сигнал',
   driftMark: (name: string, sec: number) => `${name} впереди на ${seconds(sec)} с`,
+  /** Первый пакет шторок: комната и источник видео. */
+  roomSheetTitle: 'Новая комната',
+  roomSheetClose: 'Закрыть',
+  roomSheetCloseIcon: '×',
+  roomSheetSettings: 'Параметры комнаты',
+  roomSheetNamePlaceholder: 'Аня',
+  roomUseLink: 'Войти по ссылке',
+  videoSheetTitle: 'Что смотрим?',
+  sourcePickerLabel: 'Откуда видео?',
+  sourceVkTitle: 'VK Видео',
+  sourceVkSubtitle: 'VK Видео и клипы',
+  sourceVkIcon: 'VK',
+  sourceLocalTitle: 'Локальный файл',
+  sourceLocalSubtitle: 'Видео с устройства',
+  sourceLocalIcon: '▤',
+  videoLinkLabel: 'Ссылка на видео',
+  videoLinkPlaceholder: 'https://...',
+  videoSubmit: 'Показать видео',
+  videoSubmitIcon: '→',
+  videoOpenVk: 'Открыть VK Видео',
+  videoPreviewHint: 'Вставь ссылку — покажем, что нашлось',
+  videoPreviewIcon: '▶',
+  videoChoose: 'Выбрать это видео',
+  videoFileLabel: 'Видео с устройства',
+  videoSourceLabel: (kind: MediaKind): string =>
+    ({ vk: 'VK Видео', youtube: 'YouTube', url: 'Ссылка на видео', local: 'Локальный файл' })[kind],
 } as const;
 
 /** §20 №1: живые статусы у аватарки. */

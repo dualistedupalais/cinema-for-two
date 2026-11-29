@@ -253,6 +253,10 @@ export function answerIdle(): void {
 export function leaveRoom(): void {
   socket?.close();
   socket = null;
+  if (localObjectUrl) {
+    URL.revokeObjectURL(localObjectUrl);
+    localObjectUrl = null;
+  }
   if (typingTimer !== null) clearTimeout(typingTimer);
   typingTimer = null;
   if (idleTimer !== null) clearTimeout(idleTimer);
@@ -413,6 +417,62 @@ export function loadLink(input: string): boolean {
   }
   error.value = null;
   sendCommand({ type: 'cmd.load', media });
+  return true;
+}
+
+/** §11.5: WebCrypto is unavailable on plain-HTTP LAN; don't invent a weaker fingerprint. */
+const LOCAL_NEEDS_HTTPS = 'Для видео с устройства открой страницу по HTTPS или localhost';
+let localObjectUrl: string | null = null;
+
+function toHex(buffer: ArrayBuffer): string {
+  return Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function fileDigest(file: File): Promise<string> {
+  const chunk = 256 * 1024;
+  const first = await file.slice(0, chunk).arrayBuffer();
+  const last = await file.slice(Math.max(0, file.size - chunk)).arrayBuffer();
+  const head = await crypto.subtle.digest('SHA-256', first);
+  const tail = await crypto.subtle.digest('SHA-256', last);
+  return `${toHex(head)}${toHex(tail)}`;
+}
+
+function readDuration(url: string): Promise<number> {
+  return new Promise((resolve) => {
+    const video = document.createElement('video');
+    let settled = false;
+    const done = (value: number): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      video.removeAttribute('src');
+      video.load();
+      resolve(value);
+    };
+    const timer = setTimeout(() => done(0), 5000);
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => done(Number.isFinite(video.duration) ? video.duration : 0);
+    video.onerror = () => done(0);
+    video.src = url;
+  });
+}
+
+/** §11.5: `<input type=file>` → object URL + fingerprint; no File System Access API. */
+export async function loadLocalFile(file: File): Promise<boolean> {
+  if (!globalThis.crypto?.subtle) {
+    error.value = LOCAL_NEEDS_HTTPS;
+    return false;
+  }
+  if (localObjectUrl) URL.revokeObjectURL(localObjectUrl);
+  const url = URL.createObjectURL(file);
+  const duration = await readDuration(url);
+  const fingerprint = `${file.size}:${file.name}:${duration}:${await fileDigest(file)}`;
+  localObjectUrl = url;
+  error.value = null;
+  sendCommand({
+    type: 'cmd.load',
+    media: { id: `local:${fingerprint}`, kind: 'local', title: file.name, duration, source: { kind: 'local', url, fingerprint } },
+  });
   return true;
 }
 
