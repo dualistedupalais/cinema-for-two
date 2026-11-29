@@ -51,6 +51,11 @@ export function parseVkVideoPage(input: string): VkVideoRef | null {
   }
 }
 
+/** §9.5: human-facing VK page, where the viewer can choose another video. */
+export function vkPageUrl(oid: string, videoId: string): string {
+  return `https://vkvideo.ru/video${oid}_${videoId}`;
+}
+
 /** §9.1/§9.2: canonical player URL, `t` always present. */
 export function vkPlayerUrl(ref: VkVideoRef): string {
   const params = [`oid=${encodeURIComponent(ref.oid)}`, `id=${encodeURIComponent(ref.videoId)}`];

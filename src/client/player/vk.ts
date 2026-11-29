@@ -17,6 +17,8 @@ export interface VkAdapterEvents {
 export interface VkFrame {
   contentWindow: { postMessage(message: unknown, targetOrigin: string): void } | null;
   src: string;
+  /** §9.5: distinguishes «VK replied» from «no reply at all» on init timeout. */
+  onLoad?(handler: () => void): () => void;
   remove(): void;
 }
 
@@ -30,6 +32,14 @@ export interface VkHost {
 const INIT_TIMEOUT_MS = 4_000; // §9.5: no `inited` → manual fallback
 /** §12.3: no `playing` proof within 1.5 s of `play` → autoplay BLOCKED. */
 const BLOCK_MS = 1_500;
+
+/** §9.5: the iframe loaded but no `inited` — VK showed an unavailable-video page. */
+export class VkUnavailableError extends Error {
+  constructor() {
+    super('VkAdapter: video unavailable (no inited after iframe load)');
+    this.name = 'VkUnavailableError';
+  }
+}
 
 /** §9: iframe transport only; shield/AUTO_NEXT belong to later stages. */
 export class VkAdapter implements PlayerAdapter {
@@ -47,6 +57,8 @@ export class VkAdapter implements PlayerAdapter {
   private source: { oid: string; videoId: string; hash?: string } | null = null;
   private startPos = 0;
   private loadFailed = false;
+  private frameLoaded = false;
+  private unload: (() => void) | null = null;
 
   constructor(private readonly host: VkHost, private readonly events: VkAdapterEvents = {}) {}
 
@@ -55,6 +67,7 @@ export class VkAdapter implements PlayerAdapter {
     this.destroy();
     const frame = this.host.create();
     this.frame = frame;
+    this.frameLoaded = false;
     this.unlisten = this.host.listen((event) => this.onMessage(event));
     const { oid, videoId, hash } = media.source;
     this.source = { oid, videoId, ...(hash ? { hash } : {}) };
@@ -63,10 +76,12 @@ export class VkAdapter implements PlayerAdapter {
     this.expectedVideoId = `${oid}_${videoId}`;
     this.loadAt = this.host.now();
     frame.src = vkEmbedUrl(oid, videoId, hash, startPos);
+    // Subscribed after `src`: an `about:blank` load must not look like VK's reply.
+    this.unload = frame.onLoad?.(() => { this.frameLoaded = true; }) ?? null;
     await new Promise<void>((resolve, reject) => {
       this.resolveLoad = resolve;
       this.rejectLoad = reject;
-      this.watchdog = setTimeout(() => this.fail(new Error('VkAdapter: no inited in 4s')), INIT_TIMEOUT_MS);
+      this.armInitWatchdog();
       signal.addEventListener('abort', () => this.fail(new Error('VkAdapter: aborted')), { once: true });
     });
   }
@@ -100,15 +115,24 @@ export class VkAdapter implements PlayerAdapter {
     this.events.onAutoNext?.(videoId);
     if (this.frame && this.source) {
       const { oid, videoId: id, hash } = this.source;
+      this.frameLoaded = false;
       this.frame.src = vkEmbedUrl(oid, id, hash, this.startPos);
     }
     this.loadAt = now;
-    this.clearWatchdog();
-    this.watchdog = setTimeout(() => this.fail(new Error('VkAdapter: no inited in 4s')), INIT_TIMEOUT_MS);
+    this.armInitWatchdog();
   }
 
   private post(command: object): void {
     this.frame?.contentWindow?.postMessage(command, VK_ORIGIN);
+  }
+
+  private armInitWatchdog(): void {
+    this.clearWatchdog();
+    this.watchdog = setTimeout(() => {
+      this.fail(this.frameLoaded
+        ? new VkUnavailableError()
+        : new Error('VkAdapter: no inited in 4s'));
+    }, INIT_TIMEOUT_MS);
   }
 
   private clearWatchdog(): void {
@@ -195,6 +219,9 @@ export class VkAdapter implements PlayerAdapter {
     this.clearBlockWatchdog();
     this.unlisten?.();
     this.unlisten = null;
+    this.unload?.();
+    this.unload = null;
+    this.frameLoaded = false;
     this.frame?.remove();
     this.frame = null;
     this.state = INITIAL_VK_STATE;

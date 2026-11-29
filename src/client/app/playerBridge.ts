@@ -1,8 +1,9 @@
 import type { ClientMessage, Media, MediaKind } from '../../shared/protocol';
 import { mediaKey } from '../../shared/mediaKey';
+import { vkPageUrl } from '../../shared/vkVideoPage';
 import { clockFresh, median, rtt, serverNow } from '../net/clock';
 import { Html5Adapter } from '../player/html5';
-import { VkAdapter } from '../player/vk';
+import { VkAdapter, VkUnavailableError } from '../player/vk';
 import { browserVkHost } from '../player/vkHost';
 import { YouTubeAdapter } from '../player/youtube';
 import { browserYouTubeHost } from '../player/youtubeApi';
@@ -14,6 +15,7 @@ import { INITIAL_RECONCILE_STATE, type ReconcileEvent, type ReconcileState } fro
 import { runEffects } from './effectRunner';
 import { reportEnded } from './reportEnded';
 import { readCache, offsetKey } from './localCache';
+import { strings } from '../ui/strings';
 import { addEvent, blocked, clock, duration, idlePrompt, localPos, manual, playerState, room, seat, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
 
 export interface BridgeConfig {
@@ -193,11 +195,13 @@ function tick(): void {
       }
       if (adapterKind !== 'vk') return;
       const source = room.value?.media?.source;
-      vkErrorUrl.value = source?.kind === 'vk' ? source.embedUrl : null;
-      shield.error({ ...shieldContext(), errorText: 'VK не отвечает. Включён ручной режим — синхронизируйтесь вручную.' });
+      vkErrorUrl.value = source?.kind === 'vk' ? vkPageUrl(source.oid, source.videoId) : null;
+      const unavailable = err instanceof VkUnavailableError;
+      const text = unavailable ? strings.vkUnavailableError : 'VK не отвечает. Включён ручной режим — синхронизируйтесь вручную.';
+      shield.error({ ...shieldContext(), errorText: text });
       vkGate.value = shield.gate;
-      manual.value = true;
-      addEvent('VK: нет inited за 4 с — ручной режим (§9.5)');
+      if (!unavailable) manual.value = true;
+      addEvent(unavailable ? 'VK: видео недоступно — открыть в VK (§9.5)' : 'VK: нет inited за 4 с — ручной режим (§9.5)');
     },
     cancelPlayAt: cancelPlay,
     schedulePlayAt: (at, call) => {

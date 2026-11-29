@@ -5,22 +5,27 @@ export function browserVkHost(parent: HTMLElement): VkHost {
   let current: HTMLIFrameElement | null = null;
   return {
     create(): VkFrame {
-      current = document.createElement('iframe');
-      current.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
-      parent.appendChild(current);
+      const frame = document.createElement('iframe');
+      current = frame;
+      frame.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
+      parent.appendChild(frame);
       return {
         get contentWindow() {
-          return current?.contentWindow ?? null;
+          return frame.contentWindow;
         },
         get src() {
-          return current?.src ?? '';
+          return frame.src;
         },
         set src(value: string) {
-          if (current) current.src = value;
+          frame.src = value;
+        },
+        onLoad(handler) {
+          frame.addEventListener('load', handler);
+          return () => frame.removeEventListener('load', handler);
         },
         remove() {
-          current?.remove();
-          current = null;
+          frame.remove();
+          if (current === frame) current = null;
         },
       };
     },

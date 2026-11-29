@@ -1,5 +1,5 @@
 ﻿import { afterEach, describe, expect, it, vi } from 'vitest';
-import { VkAdapter, type VkHost, type VkFrame } from '../src/client/player/vk';
+import { VkAdapter, VkUnavailableError, type VkHost, type VkFrame } from '../src/client/player/vk';
 import { VK_ORIGIN } from '../src/client/player/vkProtocol';
 import type { Media } from '../src/shared/protocol';
 
@@ -9,6 +9,14 @@ class FakeFrame implements VkFrame {
   contentWindow = { postMessage: vi.fn<(message: unknown, targetOrigin: string) => void>() };
   src = '';
   removed = false;
+  private loadHandlers: Array<() => void> = [];
+  onLoad(handler: () => void): () => void {
+    this.loadHandlers.push(handler);
+    return () => { this.loadHandlers = this.loadHandlers.filter((h) => h !== handler); };
+  }
+  fireLoad(): void {
+    for (const handler of [...this.loadHandlers]) handler();
+  }
   remove(): void { this.removed = true; }
 }
 
@@ -67,6 +75,17 @@ describe('VkAdapter', () => {
     const adapter = new VkAdapter(host);
     const p = adapter.load(vkMedia(), 0, new AbortController().signal);
     const assertion = expect(p).rejects.toThrow(/no inited in 4s/i);
+    await vi.advanceTimersByTimeAsync(4000);
+    await assertion;
+  });
+
+  it('reports an unavailable video when the iframe loaded but inited never came (§9.5)', async () => {
+    vi.useFakeTimers();
+    const { host, frame } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    frame.fireLoad();
+    const assertion = expect(p).rejects.toThrow(VkUnavailableError);
     await vi.advanceTimersByTimeAsync(4000);
     await assertion;
   });

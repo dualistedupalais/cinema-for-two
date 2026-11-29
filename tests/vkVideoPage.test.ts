@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseVkVideoPage, vkPlayerUrl, type VkVideoRef } from '../src/shared/vkVideoPage';
+import { parseVkVideoPage, vkPageUrl, vkPlayerUrl, type VkVideoRef } from '../src/shared/vkVideoPage';
 
 const PLAYER = 'https://vkvideo.ru/video_ext.php';
 const canonical = (oid: string, id: string, hash?: string): string =>
@@ -206,5 +206,10 @@ describe('vkPlayerUrl — канонический iframe URL (§9.1)', () => {
     const ref = parseVkVideoPage('https://m.vkvideo.ru/video1_2');
     expect(ref).not.toBeNull();
     if (ref) expect(vkPlayerUrl(ref)).toBe(canonical('1', '2'));
+  });
+
+  it('24: vkPageUrl ведёт на страницу VK, где можно выбрать другое видео (§9.5)', () => {
+    expect(vkPageUrl('-1', '2')).toBe('https://vkvideo.ru/video-1_2');
+    expect(vkPageUrl('1', '2')).toBe('https://vkvideo.ru/video1_2');
   });
 });

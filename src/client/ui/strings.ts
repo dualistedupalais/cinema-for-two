@@ -109,6 +109,7 @@ export const strings = {
   vkAdNo: 'Это не реклама, я сам',
   vkErrorTitle: 'VK не запустился',
   vkGenericError: 'Не получилось открыть видео. Попробуй посмотреть его прямо в VK.',
+  vkUnavailableError: 'Видео недоступно — приват, регион или возраст. Открой VK и выбери другое видео.',
   vkOpenVk: 'Открыть в VK',
   chat: 'Чат',
   chatPlaceholder: 'Напиши паре…',
@@ -274,7 +275,7 @@ export const strings = {
   vkBrowserHint: 'Вставь ссылку на видео VK — откроем плеер здесь',
   vkBrowserBadLink: 'Не понял ссылку: нужно vkvideo.ru/video-… или код «Поделиться»',
   vkBrowserTimeout: 'VK не ответил — попробуй обновить',
-  vkBrowserNote: 'Назад и вперёд — по адресам, открытым здесь',
+  vkBrowserNote: 'Назад и вперёд — по адресам, открытым здесь. Видео недоступно? Вставь другую ссылку из VK.',
   vkBrowserLoading: 'Загружаем…',
 } as const;
 
