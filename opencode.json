@@ -1,0 +1,57 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "small_model": "opencode/hy4-flash-free",
+  "permission": {
+    "*": "allow",
+    "bash": {
+      "*": "allow",
+      "rm -rf *": "ask",
+      "git push*": "ask",
+      "git reset --hard*": "ask",
+      "wrangler deploy*": "ask",
+      "wrangler delete*": "ask"
+    }
+  },
+  "agent": {
+    "plan": {
+      "description": "Планирование: разбивает спецификацию на атомарные задачи, ведёт PLAN.md, следит за скоупом",
+      "model": "opencode/big-pickle",
+      "variant": "high",
+      "prompt": "{file:./prompts/plan.md}"
+    },
+    "build": {
+      "description": "Исполнитель и оркестратор: реализует атомарные задачи, делегирует subagent'ам",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "variant": "low",
+      "prompt": "{file:./prompts/build.md}"
+    },
+    "architect": {
+      "description": "Чистое ядро синхронизации: evaluate, state machine, часы, presence, reconciler, симулятор; разбор гонок и многопоточности",
+      "mode": "subagent",
+      "model": "opencode/seaglass-alpha-free",
+      "variant": "high",
+      "prompt": "{file:./prompts/architect.md}"
+    },
+    "ui": {
+      "description": "Preact-компоненты, мобильный UX (iOS Safari/PWA), вёрстка, тексты интерфейса",
+      "mode": "subagent",
+      "model": "opencode/big-pickle",
+      "variant": "default",
+      "prompt": "{file:./prompts/ui.md}"
+    },
+    "vision": {
+      "description": "Анализ скриншотов интерфейса и визуальных багов; только отчёт, код не правит",
+      "mode": "subagent",
+      "model": "opencode/nemotron-3.5-super-vl-free",
+      "prompt": "{file:./prompts/vision.md}"
+    },
+    "qa": {
+      "description": "Тесты vitest, проверка tsc strict, сценарии симулятора, поиск багов и регрессий",
+      "mode": "subagent",
+      "model": "opencode/mimo-v2.6-flash-free",
+      "variant": "low",
+      "prompt": "{file:./prompts/qa.md}"
+    }
+  }
+}

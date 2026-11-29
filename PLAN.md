@@ -1,0 +1,60 @@
+# PLAN — Cinema for Two
+
+Источник истины: `docs/DECISIONS.md` (v3.2). Одна задача = один файл/функция, ≤ 80 строк.
+Проверка каждой задачи: `npm run typecheck` + `npx vitest run <файл>`.
+
+## Этап −1 · Раскладка и каркас
+- [x] B1 — `docs/`, `prompts/`, `AGENTS.md`, пути в конфиге
+- [x] B2 — `package.json`, `tsconfig.json`, `vite.config.ts`, `wrangler.jsonc`, `index.html`
+- [x] B3 — `git init`, `PLAN.md`, `docs/PROGRESS.md`
+
+## Этап 0 · Разведка VK
+- [ ] V0.1 — `docs/vk-protocol.md` по 10 вопросам §19.1
+- [ ] V0.2 — сырые логи в `docs/vk-probe/`
+
+## Этап 1 · Комната, места, presence, часы
+- [ ] S1.1 — `shared/protocol.ts` + тест
+- [ ] S1.2 — `shared/roomId.ts` + тест
+- [ ] S1.3 — `worker/storage.ts`
+- [ ] S1.4 — `worker/presence.ts` + тест
+- [ ] S1.5 — `worker/room.ts`
+- [ ] S1.6 — `client/net/clock.ts` + тест
+- [ ] S1.7 — `client/net/socket.ts`
+- [ ] S1.8 — `client/ui/Gate.tsx`, `Debug.tsx`
+- [ ] S1.9 — чек-лист двух устройств §16
+
+## Этап 2 · Ядро синхронизации до UI
+- [ ] S2.1 — `shared/playbackMath.ts`
+- [ ] S2.2 — `shared/evaluate.ts`
+- [ ] S2.3 — `client/sync/*`
+- [ ] S2.4 — `FakeAdapter` + симулятор
+- [ ] S2.5 — 24 сценария §16.1
+- [ ] S2.6 — `reconciler.ts`
+- [ ] S2.7 — `Html5Adapter` + локальный файл
+- [ ] S2.8 — минимальные `Stage`/`Controls`
+
+## Этап 3 · VK
+- [ ] S3.1 — `shared/vkEmbed.ts`
+- [ ] S3.2 — `VkAdapter`
+- [ ] S3.3 — щит и ворота
+- [ ] S3.4 — реклама, AUTO_NEXT, V1/V2, ручной режим
+
+## Этап 4 · YouTube
+- [ ] S4.1 — `resolve/youtubeMeta.ts`
+- [ ] S4.2 — `YouTubeAdapter`
+- [ ] S4.3 — ошибки 100/101/150/153/5, CSP
+
+## Этап 5 · Мобильная полировка
+- [ ] S5.1 — `platform/viewport.ts`, клавиатура
+- [ ] S5.2 — Wake Lock, PiP, Media Session
+- [ ] S5.3 — lifecycle, SW, PWA
+- [ ] S5.4 — vision-проверка скриншотов
+
+## Этап 6 · Фичи для пары
+- [ ] S6.1 — MVP №1–6, 12, 14
+- [ ] S6.2 — MVP-lite
+- [ ] S6.3 — `explain()` и «Отчёт вечера»
+
+## Открытые вопросы
+- [ ] Этап 3 не начинать до `docs/vk-protocol.md` (логи уже есть в `LOGS.md`).
+- [ ] Деплой перед ручной проверкой — по §0.7.
