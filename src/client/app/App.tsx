@@ -1,11 +1,16 @@
+import { useSignal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { SeatId } from '../../shared/protocol';
+import { SEAT_IDS, type SeatId } from '../../shared/protocol';
 import { Debug } from '../ui/Debug';
 import { Gate } from '../ui/Gate';
 import { Controls } from '../ui/Controls';
 import { Stage } from '../ui/Stage';
 import { VkShield } from '../ui/VkShield';
-import { StatusBar } from '../ui/StatusBar';
+import { RoomTopBar } from '../ui/RoomTopBar';
+import { RoomSettingsSheet } from '../ui/RoomSettingsSheet';
+import { InfoStrip } from '../ui/InfoStrip';
+import { VideoSheet } from '../ui/VideoSheet';
+import { strings } from '../ui/strings';
 import { Chat } from '../ui/Chat';
 import { Reactions } from '../ui/Reactions';
 import { Prompts } from '../ui/Prompts';
@@ -22,16 +27,17 @@ import { HintWatcher } from './hintWatcher';
 import { useExplain } from './useExplain';
 import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
-import { fingerToast, seatStatus } from './seatStatus';
+import { fingerToast } from './seatStatus';
 import { partnerTime } from './partnerTime';
 import { startAtCancelled } from './eveningReport';
 import {
   addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearHint, clearReaction,
-  clearRecap, clearTogether, loadLink, moveQueueItem, releaseHold, seekTo, sendChat, sendHold,
+  clearRecap, clearTogether, copyLink, joinRoom, leaveRoom, loadLink, loadLocalFile, moveQueueItem,
+  releaseHold, rotateLink, roomUrl, seekTo, sendChat, sendHold,
   sendProposal, sendRating, sendReact, sendSeen, sendToServer, sendTyping, setManual,
   syncNow, systemEventAt, toggleLightsOut, togglePlay, watchAgain,
 } from './actions';
-import { addReportSample, blocked, clock, countdown, debugOpen, duration, hint, lightsOut, localPos, manual, playerState, proposal, reaction, recap, reportCancels, resume, room, route, seat, sessionAt, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
+import { addReportSample, blocked, clock, color, countdown, debugOpen, duration, error, hint, lightsOut, link, localPos, manual, name, playerState, proposal, reaction, recap, reportCancels, resume, room, route, seat, sessionAt, status, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
 
 function fmtTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -49,6 +55,9 @@ export function App() {
   const [capsule, setCapsule] = useState<CapsuleView>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const settingsOpen = useSignal(false);
+  const videoOpen = useSignal(false);
+  const queueOpen = useSignal(false);
   const inRoom = route.value === 'room';
 
   useEffect(() => {
@@ -164,20 +173,41 @@ export function App() {
       <Gate />
       {inRoom && room.value && (
         <>
-          <StatusBar
-            status={seatStatus(partner)}
-            name={partner?.name ?? (partnerId === 'A' ? 'A' : 'B')}
-            color={partner?.color ?? '#8d8d99'}
+          <RoomTopBar
+            title={room.value.media?.title ?? strings.videoSheetTitle}
+            status={`${1 + (partner?.online ? 1 : 0)} в комнате`}
+            synced={status.value === 'open' && !manual.value && playerState.value !== 'BLOCKED'}
+            seats={SEAT_IDS.map((id) => {
+              const seatState = room.value?.seats[id];
+              return {
+                id,
+                name: seatState?.name ?? id,
+                color: seatState?.color ?? '#8d8d99',
+                online: seatState?.online ?? false,
+              };
+            })}
             toast={toast}
-            time={partnerTime(partner?.tz, now)}
             detail={explainView.detail}
+            time={partnerTime(partner?.tz, now)}
+            onBack={() => { leaveRoom(); route.value = 'home'; }}
+            onSettings={() => (settingsOpen.value = true)}
+            onDebug={() => { debugOpen.value = true; }}
             onLogo={() => { debugOpen.value = true; }}
           />
           <Stage
             videoRef={video}
             statusText={statusText.value}
             blocked={blocked.value}
+            loading={playerState.value === 'STARTING' || playerState.value === 'SEEKING'}
             onUnblock={togglePlay}
+            onFullscreen={() => {
+              const stage = document.getElementById('stage');
+              if (document.fullscreenElement) void document.exitFullscreen();
+              else void stage?.requestFullscreen?.();
+            }}
+            onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url') && video.current
+              ? () => { if (video.current) void enterPip(video.current); }
+              : undefined}
           >
             <VkShield
               gate={vkGate.value}
@@ -219,6 +249,14 @@ export function App() {
               onSkip={() => sendRating()}
             />
           </Stage>
+          <InfoStrip
+            title={room.value.media?.title ?? strings.videoSheetTitle}
+            roomId={(link.value?.roomId ?? '').slice(0, 8).toUpperCase()}
+            poster={room.value.media?.poster ?? null}
+            sourceLabel={room.value.media ? strings.videoSourceLabel(room.value.media.kind) : ''}
+            onQueue={() => (queueOpen.value = !queueOpen.value)}
+            onPickVideo={() => (videoOpen.value = true)}
+          />
           <Prompts
             proposal={proposal.value}
             resume={resume.value}
@@ -250,6 +288,8 @@ export function App() {
             items={room.value.queue}
             ended={playback?.ended ?? false}
             self={seat.value ?? 'A'}
+            open={queueOpen.value}
+            onOpenChange={(next) => (queueOpen.value = next)}
             onLoadLink={loadLink}
             onAddLink={addLinkToQueue}
             onMove={moveQueueItem}
@@ -279,6 +319,37 @@ export function App() {
               && video.current
               ? () => { if (video.current) void enterPip(video.current); }
               : undefined}
+          />
+          <VideoSheet
+            open={videoOpen.value}
+            error={error.value}
+            onClose={() => (videoOpen.value = false)}
+            onLink={(text) => {
+              if (loadLink(text)) videoOpen.value = false;
+            }}
+            onLocalFile={(file) => {
+              void loadLocalFile(file).then((ok) => { if (ok) videoOpen.value = false; });
+            }}
+          />
+          <RoomSettingsSheet
+            open={settingsOpen.value}
+            url={roomUrl()}
+            seat={seat.value}
+            color={color.value}
+            name={name.value}
+            manual={manual.value}
+            disabled={['STARTING', 'SEEKING', 'BLOCKED'].includes(playerState.value)}
+            error={error.value}
+            onClose={() => (settingsOpen.value = false)}
+            onName={(value) => (name.value = value)}
+            onColor={(value) => (color.value = value)}
+            onSeat={(id) => joinRoom(true, id)}
+            onCopy={() => void copyLink()}
+            onRotate={() => void rotateLink()}
+            onSyncNow={syncNow}
+            onManual={setManual}
+            onDebug={() => { settingsOpen.value = false; debugOpen.value = true; }}
+            onPickVideo={() => { settingsOpen.value = false; videoOpen.value = true; }}
           />
         </>
       )}

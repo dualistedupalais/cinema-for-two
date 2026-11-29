@@ -1,4 +1,4 @@
-import type { MediaKind } from '../../shared/protocol';
+import type { MediaKind, SeatId } from '../../shared/protocol';
 
 /** §20 №18: одна десятичная с запятой — «3.2» читается как «3,2». */
 function seconds(sec: number): string {
@@ -232,6 +232,34 @@ export const strings = {
   videoFileLabel: 'Видео с устройства',
   videoSourceLabel: (kind: MediaKind): string =>
     ({ vk: 'VK Видео', youtube: 'YouTube', url: 'Ссылка на видео', local: 'Локальный файл' })[kind],
+  /** Второй пакет редизайна: шапка комнаты, настройки, полоса фильма. */
+  roomTopBack: 'Назад',
+  roomTopBackIcon: '←',
+  roomTopSeats: 'Участники',
+  roomTopSeatsIcon: '◍',
+  roomTopSettingsIcon: '⚙',
+  roomTopDebugIcon: '…',
+  roomTopSeparator: '•',
+  roomTopSynced: 'Синх',
+  roomTopSyncing: 'догоняем…',
+  roomSettingsTitle: 'Настройки комнаты',
+  roomSettingsInvite: 'Ссылка-приглашение',
+  roomSettingsCopy: 'Скопировать',
+  roomSettingsRotate: 'Обновить',
+  roomSettingsSeat: 'Твоё место',
+  roomSettingsSeatLabel: (id: SeatId) => `Место ${id}`,
+  roomSettingsManualOn: 'Включено',
+  roomSettingsManualOff: 'Выключено',
+  roomSettingsPickVideo: 'Выбрать видео',
+  infoStripOpen: 'Сменить видео',
+  infoStripRoom: (id: string) => `# ${id}`,
+  infoStripSource: (label: string) => `▶ ${label}`,
+  infoStripQueue: 'Очередь',
+  infoStripPlaceholder: '▤',
+  stageLoading: 'Подготавливаем видео...',
+  stageFullscreen: 'На весь экран',
+  stageFullscreenIcon: '⛶',
+  stagePipIcon: '▣',
 } as const;
 
 /** §20 №1: живые статусы у аватарки. */

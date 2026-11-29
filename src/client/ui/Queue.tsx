@@ -10,15 +10,23 @@ export interface QueueProps {
   onLoadLink: (text: string) => void;
   onAddLink: (text: string) => void;
   onMove: (id: string, dir: -1 | 1) => void;
+  open?: boolean;
+  onOpenChange?: (next: boolean) => void;
 }
 
 const VISIBLE = 8;
 
 export function Queue(props: QueueProps): JSX.Element {
-  const open = useSignal(false);
+  const localOpen = useSignal(false);
+  const open = props.open ?? localOpen.value;
   const draft = useSignal('');
   const shown = props.items.slice(0, VISIBLE);
   const empty = draft.value.trim().length === 0;
+
+  function setOpen(next: boolean): void {
+    if (props.open === undefined) localOpen.value = next;
+    else props.onOpenChange?.(next);
+  }
 
   function submit(add: boolean): void {
     const text = draft.value.trim();
@@ -36,12 +44,12 @@ export function Queue(props: QueueProps): JSX.Element {
       <button
         class="queue-toggle"
         type="button"
-        aria-expanded={open.value}
-        onClick={() => (open.value = !open.value)}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
       >
-        {open.value ? strings.queueClose : strings.queueToggle(props.items.length)}
+        {open ? strings.queueClose : strings.queueToggle(props.items.length)}
       </button>
-      {open.value && (
+      {open && (
         <div class="queue-panel">
           <form
             class="queue-form"

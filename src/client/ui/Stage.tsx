@@ -8,6 +8,9 @@ export interface StageProps {
   statusText?: string | null;
   blocked?: boolean;
   onUnblock?: () => void;
+  loading?: boolean;
+  onFullscreen?: () => void;
+  onPip?: () => void;
   children?: ComponentChildren;
 }
 
@@ -36,6 +39,36 @@ export function Stage(props: StageProps): JSX.Element {
           )}
         </div>
       )}
+      {props.loading ? (
+        <div class="stage-spinner" role="status" aria-live="polite">
+          <span class="stage-spinner-ring" aria-hidden="true" />
+          <span class="stage-spinner-text">{strings.stageLoading}</span>
+        </div>
+      ) : null}
+      {props.onFullscreen || props.onPip ? (
+        <div class="stage-quick">
+          {props.onFullscreen ? (
+            <button
+              class="stage-quick-button"
+              type="button"
+              aria-label={strings.stageFullscreen}
+              onClick={props.onFullscreen}
+            >
+              <span aria-hidden="true">{strings.stageFullscreenIcon}</span>
+            </button>
+          ) : null}
+          {props.onPip ? (
+            <button
+              class="stage-quick-button"
+              type="button"
+              aria-label={strings.pip}
+              onClick={props.onPip}
+            >
+              <span aria-hidden="true">{strings.stagePipIcon}</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {props.children}
     </section>
   );
