@@ -26,13 +26,6 @@
       "variant": "low",
       "prompt": "{file:./prompts/build.md}"
     },
-    "architect": {
-      "description": "Чистое ядро синхронизации: evaluate, state machine, часы, presence, reconciler, симулятор; разбор гонок и многопоточности",
-      "mode": "subagent",
-      "model": "opencode/seaglass-alpha-free",
-      "variant": "high",
-      "prompt": "{file:./prompts/architect.md}"
-    },
     "ui": {
       "description": "Preact-компоненты, мобильный UX (iOS Safari/PWA), вёрстка, тексты интерфейса",
       "mode": "subagent",

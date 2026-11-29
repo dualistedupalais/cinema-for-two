@@ -85,7 +85,7 @@ export function Controls(props: ControlsProps): JSX.Element {
         </div>
       </div>
       <div class="controls-actions">
-        <button class="ghost" type="button" disabled={props.disabled} onClick={props.onSyncNow}>
+        <button class="ghost" type="button" onClick={props.onSyncNow}>
           {strings.syncNow}
         </button>
         {props.onWatchAgain && (
@@ -112,7 +112,6 @@ export function Controls(props: ControlsProps): JSX.Element {
           <input
             type="checkbox"
             checked={props.manual}
-            disabled={props.disabled}
             onChange={(event) => props.onManualChange(event.currentTarget.checked)}
           />
           {strings.manualMode}

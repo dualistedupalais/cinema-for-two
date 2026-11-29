@@ -34,6 +34,8 @@ export interface ReconcileState {
   player: PlayerState;
   mediaId: string | null;
   lastIntent: 'play' | 'pause' | null;
+  /** §6.4: seq of the last applied pause; a new remote pause keeps intent='pause'. */
+  lastPauseSeq: number | null;
   lastStartAt: number | null;
   /** Programmatic-action expectations (./ledger §7.4). */
   ledger: readonly LedgerEntry[];
@@ -67,6 +69,7 @@ export const INITIAL_RECONCILE_STATE: ReconcileState = Object.freeze({
   player: 'IDLE',
   mediaId: null,
   lastIntent: null,
+  lastPauseSeq: null,
   lastStartAt: null,
   ledger: Object.freeze([] as LedgerEntry[]),
   inferredStamps: Object.freeze([] as number[]),

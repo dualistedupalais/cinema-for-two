@@ -196,14 +196,19 @@ function applyIntentChange(
   pausedThisCall: boolean,
 ): ReconcileState {
   const intent = input.playback.intent;
-  if (intent === s.lastIntent) return s;
-  s = { ...s, lastIntent: intent };
-  if (intent === 'pause' && !pausedThisCall) {
-    effects.push({ kind: 'pause' }); // optimistic local (§7.2)
-    s = addLedger(s, { kind: 'pause', at: input.now });
+  if (intent === 'pause') {
+    // §6.4: the server may pause again without leaving 'pause' (new seq/userSeq).
+    const changed = intent !== s.lastIntent || input.playback.seq !== s.lastPauseSeq;
+    s = { ...s, lastIntent: intent, lastPauseSeq: input.playback.seq };
+    if (changed && !pausedThisCall) {
+      effects.push({ kind: 'pause' }); // optimistic local (§7.2)
+      s = addLedger(s, { kind: 'pause', at: input.now });
+    }
+    return s;
   }
+  if (intent === s.lastIntent) return s;
   // intent === 'play': no separate command; start through startAt (§7.2).
-  return s;
+  return { ...s, lastIntent: intent };
 }
 
 // ---- 4. startAt change / cancellation (§7.5) ----

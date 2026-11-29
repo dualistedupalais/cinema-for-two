@@ -36,7 +36,6 @@
 |---|---|
 | `plan` | PLAN.md, разбиение этапа на атомарные задачи, сверка со скоупом, обновление плана после этапа |
 | `build` | Всё остальное: каркас, glue-код, адаптеры, интеграция; оркестрация subagent'ов |
-| `architect` | `shared/evaluate.ts`, `playbackMath.ts`, `worker/presence.ts`, `client/net/clock.ts` (математика), `client/sync/*` (ядро), harness симулятора, разбор гонок |
 | `ui` | `client/ui/*`, `platform/viewport.ts`, стили, `ui/strings.ts` |
 | `vision` | Анализ скриншотов (только отчёт) |
 | `qa` | `tests/*`, прогон `typecheck`/`test`, отчёты о регрессиях |

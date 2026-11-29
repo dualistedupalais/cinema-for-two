@@ -194,6 +194,30 @@ describe('intent change', () => {
     expect(r.effects.filter((e) => e.kind === 'command' && (e as { cmd: { type: string } }).cmd.type === 'cmd.play').length).toBe(0);
     expect(r.state.lastIntent).toBe('play');
   });
+
+  it('a second remote pause with the same intent still stops the player (§6.4)', () => {
+    const first = reconcile(
+      state({ mediaId: 'm1', lastIntent: 'play' }),
+      input({ playback: playback({ intent: 'pause', seq: 1, userSeq: 1, by: 'B' }) }),
+    );
+    const second = reconcile(
+      first.state,
+      input({ playback: playback({ intent: 'pause', seq: 2, userSeq: 2, by: 'B' }) }),
+    );
+
+    expect(effectsOf('pause', first)).toHaveLength(1);
+    expect(effectsOf('pause', second)).toHaveLength(1);
+    expect(effectsOf('command', second)).toHaveLength(0); // no cmd.pause back to the server
+    expect(second.state.lastPauseSeq).toBe(2);
+  });
+
+  it('a repeated state patch for the same pause does not re-pause (§6.4)', () => {
+    const r = reconcile(
+      state({ mediaId: 'm1', lastIntent: 'pause', lastPauseSeq: 1 }),
+      input({ playback: playback({ intent: 'pause', seq: 1, userSeq: 1, by: 'B' }) }),
+    );
+    expect(effectsOf('pause', r)).toHaveLength(0);
+  });
 });
 
 // ---- 4. startAt (§7.5) ----

@@ -33,6 +33,7 @@ describe('INITIAL_RECONCILE_STATE', () => {
       player: 'IDLE',
       mediaId: null,
       lastIntent: null,
+      lastPauseSeq: null,
       lastStartAt: null,
       ledger: [],
       inferredStamps: [],
