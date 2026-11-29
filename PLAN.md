@@ -33,7 +33,7 @@
 - [ ] S2.4 — `FakeAdapter` + симулятор
 - [ ] S2.5 — 24 сценария §16.1
 - [ ] S2.6 — `reconciler.ts`
-- [ ] S2.7 — `Html5Adapter` + локальный файл
+- [x] S2.7 — `Html5Adapter` + локальный файл (без hls.js; нативные источники и blob)
 - [ ] S2.8 — минимальные `Stage`/`Controls`
 
 ## Этап 3 · VK

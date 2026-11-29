@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import type { RoomState, SeatId } from '../../shared/protocol';
 import type { RoomLink } from '../../shared/roomId';
 import { emptyClockState, type ClockState } from '../net/clock';
+import type { PlayerState } from '../player/PlayerAdapter';
 import type { SocketStatus } from '../net/socket';
 
 export const route = signal<'home' | 'room'>('home');
@@ -18,6 +19,12 @@ export const debugOpen = signal(false);
 export const idlePrompt = signal(false);
 /** §7.3: manual mode disables drift correction; only UI hints remain. */
 export const manual = signal(false);
+/** §8.2: reconciler state machine, mirrored for the UI. */
+export const playerState = signal<PlayerState>('IDLE');
+export const localPos = signal(0);
+export const duration = signal(0);
+export const statusText = signal<string | null>(null);
+export const blocked = signal(false);
 
 export function addEvent(text: string): void {
   const stamp = new Date().toLocaleTimeString('ru-RU');

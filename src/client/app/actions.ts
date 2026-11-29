@@ -1,8 +1,9 @@
-import type { RoomState, ServerMessage, StatePatch } from '../../shared/protocol';
+import type { ClientMessage, RoomState, ServerMessage, StatePatch } from '../../shared/protocol';
 import { parseRoomLink, type RoomLink } from '../../shared/roomId';
 import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../worker/presence';
 import { probeCaps } from '../player/capabilities';
 import { completeCommand, type CommandInput } from './commands';
+import { pushHuman } from './playerBridge';
 import { rememberSystemEvent } from '../sync/systemEvents';
 import { addSample, type ClockSample } from '../net/clock';
 import { RoomSocket } from '../net/socket';
@@ -246,21 +247,29 @@ export function roomUrl(): string {
   return `${location.origin}/r/${link.value.roomId}.${link.value.secret}`;
 }
 
-/** §0.4: human actions are the only source of commands; wire fields are added here. */
+/** §0.4: human actions become intents; the reconciler alone emits their commands. */
 function sendCommand(cmd: CommandInput): void {
   if (socket?.send(completeCommand(cmd, room.value))) markIdleActivity();
+}
+
+export function sendToServer(msg: ClientMessage): void {
+  socket?.send(msg);
 }
 
 export function togglePlay(): void {
   const playback = room.value?.playback;
   if (!playback) return;
-  sendCommand({ type: playback.intent === 'play' ? 'cmd.pause' : 'cmd.play' });
+  pushHuman({ kind: 'human', action: playback.intent === 'play' ? 'pause' : 'play', at: Date.now() });
+  markIdleActivity();
 }
 
 export function seekTo(sec: number): void {
-  if (Number.isFinite(sec) && sec >= 0) sendCommand({ type: 'cmd.seek', pos: sec });
+  if (!Number.isFinite(sec) || sec < 0) return;
+  pushHuman({ kind: 'human', action: 'seek', pos: sec, at: Date.now() });
+  markIdleActivity();
 }
 
+/** §7.3: manual resync is a button (§0.4(в)); it bypasses intent classification. */
 export function syncNow(): void {
   sendCommand({ type: 'cmd.resync' });
 }

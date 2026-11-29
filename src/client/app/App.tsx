@@ -1,10 +1,46 @@
+import { useEffect, useRef } from 'preact/hooks';
 import { Debug } from '../ui/Debug';
 import { Gate } from '../ui/Gate';
+import { Controls } from '../ui/Controls';
+import { Stage } from '../ui/Stage';
+import { initBridge, stopBridge } from './playerBridge';
+import { seekTo, sendToServer, setManual, syncNow, systemEventAt, togglePlay } from './actions';
+import { blocked, duration, localPos, manual, playerState, room, route, statusText } from './store';
 
 export function App() {
+  const video = useRef<HTMLVideoElement>(null);
+  const inRoom = route.value === 'room';
+
+  useEffect(() => {
+    if (!inRoom || !video.current) return;
+    initBridge({ video: video.current, send: sendToServer, lastSystemEventAt: systemEventAt });
+    return () => stopBridge();
+  }, [inRoom]);
+
   return (
     <>
       <Gate />
+      {inRoom && room.value && (
+        <>
+          <Stage
+            videoRef={video}
+            statusText={statusText.value}
+            blocked={blocked.value}
+            onUnblock={togglePlay}
+          />
+          <Controls
+            playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
+            pos={localPos.value}
+            duration={duration.value}
+            disabled={['STARTING', 'SEEKING', 'BLOCKED'].includes(playerState.value)}
+            onTogglePlay={togglePlay}
+            onSeek={seekTo}
+            onSyncNow={syncNow}
+            manual={manual.value}
+            onManualChange={setManual}
+          />
+        </>
+      )}
       <Debug />
     </>
   );
