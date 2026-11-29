@@ -37,7 +37,7 @@
 - [x] S2.8 — минимальные `Stage`/`Controls` (подключены в `App.tsx`)
 
 ## Этап 3 · VK
-- [ ] S3.1 — `shared/vkEmbed.ts`
+- [x] S3.1 — `shared/vkEmbed.ts` (парсер экспорт-кода, 41 тест)
 - [ ] S3.2 — `VkAdapter`
 - [ ] S3.3 — щит и ворота
 - [ ] S3.4 — реклама, AUTO_NEXT, V1/V2, ручной режим
