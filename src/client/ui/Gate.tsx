@@ -2,13 +2,14 @@ import { useSignal } from '@preact/signals';
 import {
   color,
   error,
+  idlePrompt,
   link,
   name,
   route,
   seat,
   status,
 } from '../app/store';
-import { copyLink, createRoom, joinRoom, roomUrl, rotateLink, useLink } from '../app/actions';
+import { answerIdle, copyLink, createRoom, joinRoom, roomUrl, rotateLink, useLink } from '../app/actions';
 import { strings } from './strings';
 
 export function Gate() {
@@ -80,6 +81,14 @@ export function Gate() {
         {status.value === 'closed' && <p class="muted">{strings.closed}</p>}
         {error.value && <p class="error">{error.value}</p>}
       </section>
+      {idlePrompt.value && (
+        <section class="card idle-card">
+          <p>{strings.idleQuestion}</p>
+          <button class="primary" onClick={answerIdle}>
+            {strings.idleAnswer}
+          </button>
+        </section>
+      )}
     </main>
   );
 }

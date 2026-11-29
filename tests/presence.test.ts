@@ -162,3 +162,178 @@ describe('isSystemPauseWindow', () => {
     expect(isSystemPauseWindow(systemAt, systemAt + 1_000)).toBe(true);
   });
 });
+
+/* ---------- Idle mode (§3.3) ---------- */
+
+const PAUSED: IdlePlayback = { intent: 'pause', ended: false };
+const PLAYING: IdlePlayback = { intent: 'play', ended: false };
+const ENDED: IdlePlayback = { intent: 'pause', ended: true };
+
+describe('idle-константы §3.3', () => {
+  it('IDLE_AFTER_MS = 5 мин, PROMPT = 20 мин, CLOSE_WAIT = 30 с, REPORT = 30 с', () => {
+    expect(IDLE_AFTER_MS).toBe(5 * 60_000);
+    expect(IDLE_PROMPT_AFTER_MS).toBe(20 * 60_000);
+    expect(IDLE_CLOSE_WAIT_MS).toBe(30_000);
+    expect(IDLE_REPORT_MS).toBe(30_000);
+  });
+});
+
+describe('idleElapsed', () => {
+  it('ровно в момент -> 0', () => {
+    expect(idleElapsed(NOW, NOW)).toBe(0);
+  });
+
+  it('дельта = now - idleSince', () => {
+    expect(idleElapsed(NOW - 1_234, NOW)).toBe(1_234);
+  });
+
+  it('now < idleSince (часы назад) -> 0, не отрицательное', () => {
+    expect(idleElapsed(NOW + 5_000, NOW)).toBe(0);
+  });
+
+  it('монотонна по now', () => {
+    const since = NOW - 100_000;
+    expect(idleElapsed(since, NOW - 1)).toBeLessThanOrEqual(idleElapsed(since, NOW));
+    expect(idleElapsed(since, NOW)).toBeLessThanOrEqual(idleElapsed(since, NOW + 1));
+  });
+});
+
+describe('isIdle', () => {
+  it('playing -> false при любом молчании', () => {
+    expect(isIdle(PLAYING, NOW - 10 * IDLE_AFTER_MS, NOW)).toBe(false);
+  });
+
+  it('paused + <5 мин без команд -> false', () => {
+    expect(isIdle(PAUSED, NOW - IDLE_AFTER_MS + 1, NOW)).toBe(false);
+    expect(isIdle(PAUSED, NOW - 1, NOW)).toBe(false);
+  });
+
+  it('paused + ровно 5 мин -> true (граница включительно)', () => {
+    expect(isIdle(PAUSED, NOW - IDLE_AFTER_MS, NOW)).toBe(true);
+  });
+
+  it('paused + >5 мин -> true', () => {
+    expect(isIdle(PAUSED, NOW - IDLE_AFTER_MS - 1, NOW)).toBe(true);
+  });
+
+  it('ended + 5 мин -> true', () => {
+    expect(isIdle(ENDED, NOW - IDLE_AFTER_MS, NOW)).toBe(true);
+  });
+
+  it('ended + <5 мин -> false', () => {
+    expect(isIdle(ENDED, NOW - IDLE_AFTER_MS + 1, NOW)).toBe(false);
+  });
+
+  it('ended без intent=pause тоже считается ended', () => {
+    expect(isIdle({ intent: 'play', ended: true }, NOW - IDLE_AFTER_MS, NOW)).toBe(true);
+  });
+
+  it('свежая человеческая команда сбрасывает idle', () => {
+    expect(isIdle(PAUSED, NOW - IDLE_AFTER_MS - 1, NOW)).toBe(true);
+    expect(isIdle(PAUSED, NOW, NOW)).toBe(false);
+  });
+
+  it('lastCommandAt в будущем -> false', () => {
+    expect(isIdle(PAUSED, NOW + 60_000, NOW)).toBe(false);
+  });
+
+  it('не мутирует playback (чистая функция)', () => {
+    const playback: IdlePlayback = { intent: 'pause', ended: false };
+    const snapshot = { ...playback };
+    isIdle(playback, NOW - IDLE_AFTER_MS, NOW);
+    expect(playback).toEqual(snapshot);
+  });
+});
+
+describe('shouldPromptIdle', () => {
+  const since = NOW - IDLE_PROMPT_AFTER_MS;
+
+  it('<20 мин idle -> false', () => {
+    expect(shouldPromptIdle(since + 1, NOW)).toBe(false);
+    expect(shouldPromptIdle(NOW, NOW)).toBe(false);
+  });
+
+  it('ровно 20 мин -> true (граница включительно)', () => {
+    expect(shouldPromptIdle(since, NOW)).toBe(true);
+  });
+
+  it('>20 мин -> true', () => {
+    expect(shouldPromptIdle(since - 1, NOW)).toBe(true);
+  });
+
+  it('idleSince в будущем -> false', () => {
+    expect(shouldPromptIdle(NOW + 1, NOW)).toBe(false);
+  });
+});
+
+describe('shouldCloseIdle', () => {
+  const since = NOW - IDLE_PROMPT_AFTER_MS - IDLE_CLOSE_WAIT_MS;
+
+  it('20 мин без ответа -> ещё не закрывать', () => {
+    expect(shouldCloseIdle(since + IDLE_CLOSE_WAIT_MS, NOW)).toBe(false);
+  });
+
+  it('19:59 idle -> false', () => {
+    expect(shouldCloseIdle(NOW - IDLE_PROMPT_AFTER_MS + 1, NOW)).toBe(false);
+  });
+
+  it('ровно 20 мин + 30 с -> true (граница включительно)', () => {
+    expect(shouldCloseIdle(since, NOW)).toBe(true);
+  });
+
+  it('20 мин + 30 с + 1 мс -> true', () => {
+    expect(shouldCloseIdle(since - 1, NOW)).toBe(true);
+  });
+
+  it('close -> prompt', () => {
+    expect(shouldCloseIdle(since, NOW)).toBe(true);
+    expect(shouldPromptIdle(since, NOW)).toBe(true);
+  });
+});
+
+describe('nextIdleDeadline', () => {
+  const since = NOW;
+  const promptAt = since + IDLE_PROMPT_AFTER_MS;
+  const closeAt = promptAt + IDLE_CLOSE_WAIT_MS;
+
+  it('до 20 мин -> promptAt', () => {
+    expect(nextIdleDeadline(since, NOW)).toBe(promptAt);
+    expect(nextIdleDeadline(since, promptAt - 1)).toBe(promptAt);
+  });
+
+  it('ровно на promptAt -> closeAt (prompt-дедлайн прошёл)', () => {
+    expect(nextIdleDeadline(since, promptAt)).toBe(closeAt);
+  });
+
+  it('между promptAt и closeAt -> closeAt', () => {
+    expect(nextIdleDeadline(since, promptAt + 1)).toBe(closeAt);
+    expect(nextIdleDeadline(since, closeAt - 1)).toBe(closeAt);
+  });
+
+  it('ровно на closeAt -> null', () => {
+    expect(nextIdleDeadline(since, closeAt)).toBeNull();
+  });
+
+  it('после closeAt -> null', () => {
+    expect(nextIdleDeadline(since, closeAt + 1)).toBeNull();
+    expect(nextIdleDeadline(since, closeAt + IDLE_REPORT_MS)).toBeNull();
+  });
+
+  it('idleSince в будущем -> promptAt', () => {
+    expect(nextIdleDeadline(since, since - 1)).toBe(promptAt);
+  });
+
+  it('согласована с shouldPromptIdle/shouldCloseIdle', () => {
+    for (const t of [0, 1, promptAt - 1, promptAt, promptAt + 1, closeAt - 1, closeAt, closeAt + 1]) {
+      const at = since + t;
+      const deadline = nextIdleDeadline(since, at);
+      if (shouldCloseIdle(since, at)) {
+        expect(deadline).toBeNull();
+      } else if (shouldPromptIdle(since, at)) {
+        expect(deadline).toBe(closeAt);
+      } else {
+        expect(deadline).toBe(promptAt);
+      }
+    }
+  });
+});

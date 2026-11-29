@@ -15,6 +15,7 @@ export const error = signal<string | null>(null);
 export const clock = signal<ClockState>(emptyClockState());
 export const events = signal<string[]>([]);
 export const debugOpen = signal(false);
+export const idlePrompt = signal(false);
 
 export function addEvent(text: string): void {
   const stamp = new Date().toLocaleTimeString('ru-RU');

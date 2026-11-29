@@ -17,7 +17,16 @@ import {
   type StateMessage,
 } from '../shared/protocol';
 import { hashSecret, timingSafeEqual } from '../shared/roomId';
-import { isOffline, lastSeenAt, offlineAfter } from './presence';
+import {
+  IDLE_AFTER_MS,
+  isIdle,
+  isOffline,
+  lastSeenAt,
+  nextIdleDeadline,
+  offlineAfter,
+  shouldCloseIdle,
+  type IdlePlayback,
+} from './presence';
 import {
   initStorage,
   loadRoom,
@@ -112,6 +121,8 @@ export class Room implements DurableObject {
   private cmdOrder: string[] = [];
   private seq = 0;
   private connSeq = 0;
+  private lastCommandAt = Date.now();
+  private idleSince: number | null = null;
 
   constructor(state: DurableObjectState) {
     this.state = state;
@@ -179,6 +190,7 @@ export class Room implements DurableObject {
 
     if (msg.type === 'hello') {
       this.handleHello(ws, msg, now);
+      this.refreshIdle(now);
       return;
     }
 
@@ -192,6 +204,7 @@ export class Room implements DurableObject {
     else if (msg.type === 'report') this.handleReport(seat, msg, now);
     else if (msg.type === 'presence') this.handlePresence(seat, msg, now);
     else this.handleCommand(seat, msg as ClientCommand, now);
+    this.refreshIdle(now);
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
@@ -208,6 +221,7 @@ export class Room implements DurableObject {
     this.saveSeat(seat, att.deviceId);
     this.broadcast({ seats: this.publicSeats() });
     this.persist(now);
+    this.refreshIdle(now);
     void this.scheduleAlarm();
   }
 
@@ -232,6 +246,7 @@ export class Room implements DurableObject {
       this.broadcast({ seats: this.publicSeats() });
       this.persist(now);
     }
+    this.refreshIdle(now);
     await this.scheduleAlarm();
   }
 
@@ -362,6 +377,7 @@ export class Room implements DurableObject {
     seat.visible = msg.visible;
     seat.pip = msg.pip ?? false;
     seat.lastSeen = now;
+    if (msg.visible) this.wakeIdle(now);
     this.broadcast({ seats: this.publicSeats() });
     this.persist(now);
     void this.scheduleAlarm();
@@ -374,6 +390,7 @@ export class Room implements DurableObject {
       return;
     }
     rememberCommand(this.cmdIds, this.cmdOrder, cmd.cmdId);
+    this.wakeIdle(now);
     this.playback.userSeq += 1;
     this.playback.by = seat.seatId;
 
@@ -412,6 +429,45 @@ export class Room implements DurableObject {
     this.playback.seq += 1;
     this.broadcast({ playback: this.playback, media: this.media });
     this.persist(now);
+  }
+
+  private wakeIdle(now: number): void {
+    this.lastCommandAt = now;
+    this.idleSince = null;
+  }
+
+  private idlePlayback(): IdlePlayback {
+    const online = SEAT_IDS.map((id) => this.seats[id]).filter((s): s is Seat => !!s && s.online);
+    return {
+      intent: this.playback.intent,
+      ended: online.length > 0 && online.every((s) => s.ended),
+    };
+  }
+
+  private refreshIdle(now: number): void {
+    if (!isIdle(this.idlePlayback(), this.lastCommandAt, now)) {
+      this.idleSince = null;
+      return;
+    }
+    this.idleSince ??= this.lastCommandAt + IDLE_AFTER_MS;
+    if (shouldCloseIdle(this.idleSince, now)) this.closeIdle();
+  }
+
+  /** §3.3: forgotten tabs close after 20 min + 30 s without an answer. */
+  private closeIdle(): void {
+    this.idleSince = null;
+    for (const [id, ws] of this.sockets) {
+      ws.close(1000, 'idle');
+      const seat = this.seats[id];
+      if (seat) {
+        seat.online = false;
+        seat.visible = false;
+        seat.pip = false;
+        this.saveSeat(seat);
+      }
+      this.sockets.delete(id);
+    }
+    this.persist(Date.now());
   }
 
   private touch(
@@ -526,6 +582,10 @@ export class Room implements DurableObject {
       const seat = this.seats[id];
       if (!seat?.online) continue;
       next = Math.min(next, seat.lastSeen + offlineAfter(seat.visible));
+    }
+    if (this.idleSince !== null) {
+      const deadline = nextIdleDeadline(this.idleSince, now);
+      if (deadline !== null) next = Math.min(next, deadline);
     }
     if (!Number.isFinite(next)) {
       await this.state.storage.deleteAlarm();

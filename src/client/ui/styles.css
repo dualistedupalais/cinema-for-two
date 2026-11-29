@@ -66,6 +66,10 @@ h3 {
   gap: 10px;
 }
 
+.idle-card {
+  border-color: var(--accent);
+}
+
 label {
   color: var(--muted);
   font-size: 0.9rem;

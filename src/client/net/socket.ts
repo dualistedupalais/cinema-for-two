@@ -81,7 +81,7 @@ export class RoomSocket {
     ws.onclose = (event) => {
       this.clearTimers();
       this.ws = null;
-      if (this.stopped || event.code === 4001) {
+      if (this.stopped || event.code === 4001 || (event.code === 1000 && event.reason === 'idle')) {
         this.setStatus('closed');
         return;
       }

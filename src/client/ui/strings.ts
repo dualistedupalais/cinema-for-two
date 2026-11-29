@@ -28,4 +28,6 @@ export const strings = {
   clipboardFailed: 'Не получилось скопировать — выдели ссылку вручную',
   linkHint: 'Отправь ссылку второй половинке',
   homeHint: 'Один фильм, два устройства, вечер вдвоём',
+  idleQuestion: 'Ты ещё здесь?',
+  idleAnswer: 'Я здесь',
 } as const;

@@ -1,5 +1,6 @@
 import type { PlayerCaps, RoomState, ServerMessage, StatePatch } from '../../shared/protocol';
 import { parseRoomLink, type RoomLink } from '../../shared/roomId';
+import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../worker/presence';
 import { addSample, type ClockSample } from '../net/clock';
 import { RoomSocket } from '../net/socket';
 import {
@@ -7,6 +8,7 @@ import {
   clock,
   color,
   error,
+  idlePrompt,
   link,
   name,
   room,
@@ -29,6 +31,19 @@ const CAPS: PlayerCaps = {
 };
 
 let socket: RoomSocket | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** §3.3: prompt after 5 min idle + 20 min; any command/answer restarts it. */
+function markIdleActivity(): void {
+  if (idleTimer !== null) clearTimeout(idleTimer);
+  idleTimer = null;
+  idlePrompt.value = false;
+  const playback = room.value?.playback;
+  if (!playback || (playback.intent !== 'pause' && !playback.ended)) return;
+  idleTimer = setTimeout(() => {
+    idlePrompt.value = true;
+  }, IDLE_AFTER_MS + IDLE_PROMPT_AFTER_MS);
+}
 
 function deviceId(): string {
   try {
@@ -72,9 +87,11 @@ function onMessage(msg: ServerMessage): void {
   if (msg.type === 'welcome') {
     seat.value = msg.seat;
     room.value = msg.state;
+    markIdleActivity();
     addEvent(`welcome: место ${msg.seat}`);
   } else if (msg.type === 'state') {
     if (room.value) room.value = applyPatch(room.value, msg.patch);
+    if (msg.patch.playback) markIdleActivity();
   } else if (msg.type === 'error') {
     error.value = msg.human;
     addEvent(`error: ${msg.code}`);
@@ -96,6 +113,11 @@ function connect(target: RoomLink): void {
     onMessage,
     onStatus: (next) => {
       status.value = next;
+      if (next === 'closed' || next === 'error') {
+        if (idleTimer !== null) clearTimeout(idleTimer);
+        idleTimer = null;
+        idlePrompt.value = false;
+      }
       addEvent(`socket: ${next}`);
     },
     onClockSample: onSample,
@@ -162,9 +184,17 @@ export function joinRoom(): void {
   connect(link.value);
 }
 
+export function answerIdle(): void {
+  socket?.send({ type: 'presence', visible: !document.hidden, pip: false });
+  markIdleActivity();
+}
+
 export function leaveRoom(): void {
   socket?.close();
   socket = null;
+  if (idleTimer !== null) clearTimeout(idleTimer);
+  idleTimer = null;
+  idlePrompt.value = false;
   document.removeEventListener('visibilitychange', sendPresence);
   window.removeEventListener('pagehide', leaveRoom);
   window.removeEventListener('online', sendPresence);
