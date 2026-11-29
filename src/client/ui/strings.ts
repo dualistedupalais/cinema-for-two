@@ -1,3 +1,30 @@
+/** §20 №18: одна десятичная с запятой — «3.2» читается как «3,2». */
+function seconds(sec: number): string {
+  return sec.toFixed(1).replace('.', ',');
+}
+
+/** §20 №18 [ASSUMPTION]: падежи по окончанию; редкие имена оставляем как есть. */
+const consonantEnd = /[бвгдзжйклмнпрстфхцчшщъ]$/;
+
+function genitive(name: string): string {
+  if (name.endsWith('ия')) return `${name.slice(0, -1)}и`;
+  if (name.endsWith('а')) return `${name.slice(0, -1)}${'шжчщцкгх'.includes(name.at(-2) ?? '') ? 'и' : 'ы'}`;
+  if (/[яь]$/.test(name)) return `${name.slice(0, -1)}и`;
+  if (name.endsWith('й')) return `${name.slice(0, -1)}я`;
+  return consonantEnd.test(name) ? `${name}а` : name;
+}
+
+function instrumental(name: string): string {
+  if (name.endsWith('ия')) return `${name.slice(0, -1)}ей`;
+  if (name.endsWith('а')) {
+    return `${name.slice(0, -1)}${'шжчщц'.includes(name.at(-2) ?? '') ? 'ей' : 'ой'}`;
+  }
+  if (name.endsWith('я')) return `${name.slice(0, -1)}ей`;
+  if (name.endsWith('ь')) return `${name}ю`;
+  if (name.endsWith('й')) return `${name.slice(0, -1)}ем`;
+  return consonantEnd.test(name) ? `${name}ом` : name;
+}
+
 /** §20 №11: русские формы для счётчиков сводки. */
 function plural(n: number, one: string, few: string, many: string): string {
   const mod100 = n % 100;
@@ -150,6 +177,13 @@ export const strings = {
   hintContinue: (name: string) => `Продолжить без ${name}`,
   hintSettings: 'Настройки плеера',
   hintDismiss: 'Не показывать',
+  /** §20 №18: тихие объяснения в строке статуса, вместо кодов ошибок. */
+  explainAd: (name: string) => `${name} на рекламе`,
+  explainBuffer: (name: string, sec: number) => `У ${genitive(name)} буфер ${seconds(sec)} с`,
+  explainAway: (name: string) => `${name} свернула приложение`,
+  explainLink: (name: string) => `Связь с ${instrumental(name)} нестабильна`,
+  explainSelf: () => 'У тебя слабый сигнал',
+  driftMark: (name: string, sec: number) => `${name} впереди на ${seconds(sec)} с`,
 } as const;
 
 /** §20 №1: только шесть состояний, без «печатает». */

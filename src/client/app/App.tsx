@@ -16,6 +16,7 @@ import { Together } from '../ui/Together';
 import { Recap } from '../ui/Recap';
 import { Hint } from '../ui/Hint';
 import { HintWatcher } from './hintWatcher';
+import { useExplain } from './useExplain';
 import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
 import { fingerToast, seatStatus } from './seatStatus';
@@ -26,7 +27,7 @@ import {
   sendProposal, sendReact, sendToServer, setManual, syncNow, systemEventAt, toggleLightsOut,
   togglePlay, watchAgain,
 } from './actions';
-import { blocked, countdown, duration, hint, lightsOut, localPos, manual, playerState, proposal, reaction, recap, resume, room, route, seat, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
+import { blocked, clock, countdown, duration, hint, lightsOut, localPos, manual, playerState, proposal, reaction, recap, resume, room, route, seat, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
 
 function fmtTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -101,6 +102,7 @@ export function App() {
   const partnerId: SeatId = seat.value === 'A' ? 'B' : 'A';
   const partner = room.value?.seats[partnerId] ?? null;
   const partnerName = partner?.name || (partnerId === 'A' ? 'A' : 'B');
+  const explainView = useExplain(partner, clock.value.samples, now);
 
   useEffect(() => {
     if (!inRoom) return;
@@ -125,6 +127,7 @@ export function App() {
             color={partner?.color ?? '#8d8d99'}
             toast={toast}
             time={partnerTime(partner?.tz, now)}
+            detail={explainView.detail}
           />
           <Stage
             videoRef={video}
@@ -202,6 +205,7 @@ export function App() {
             onWatchAgain={watchAgain}
             manual={manual.value}
             onManualChange={setManual}
+            partnerMark={explainView.mark}
             onAd={room.value.media?.kind === 'youtube' ? youtubeAd : undefined}
             onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url')
               && video.current

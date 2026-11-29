@@ -16,6 +16,8 @@ export interface ControlsProps {
   onAd?: () => void;
   onPip?: () => void;
   onWatchAgain?: () => void;
+  /** §20 №18: метка партнёра на таймлайне; пусто — подписи нет. */
+  partnerMark?: string | null;
 }
 
 function clock(sec: number): string {
@@ -29,6 +31,7 @@ export function Controls(props: ControlsProps): JSX.Element {
   const active = useSignal(false);
   const max = Math.max(1, Number.isFinite(props.duration) ? props.duration : 0);
   const value = Math.min(Math.max(draft.value, 0), max);
+  const mark = props.partnerMark?.trim();
 
   useEffect(() => {
     if (!active.value) draft.value = props.pos;
@@ -74,9 +77,12 @@ export function Controls(props: ControlsProps): JSX.Element {
           onInput={(event) => (draft.value = Number(event.currentTarget.value))}
           onChange={commit}
         />
-        <span class="controls-time">
-          {clock(value)} / {clock(props.duration)}
-        </span>
+        <div class="controls-meta">
+          <span class="controls-time">
+            {clock(value)} / {clock(props.duration)}
+          </span>
+          {mark ? <span class="controls-mark">{mark}</span> : null}
+        </div>
       </div>
       <div class="controls-actions">
         <button class="ghost" type="button" disabled={props.disabled} onClick={props.onSyncNow}>
