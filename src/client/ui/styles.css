@@ -347,7 +347,8 @@ button:disabled {
   min-height: 48px;
 }
 
-.controls-actions .ghost.controls-ad {
+.controls-actions .ghost.controls-ad,
+.controls-actions .ghost.controls-pip {
   flex: 0 0 auto;
   padding: 0 12px;
 }

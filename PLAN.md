@@ -48,10 +48,10 @@
 - [ ] S4.3 — ошибки 100/101/150/153/5 готовы, ручная кнопка рекламы есть; CSP остаётся Report-Only до проверки консоли вручную
 
 ## Этап 5 · Мобильная полировка
-- [ ] S5.1 — `platform/viewport.ts`, клавиатура
-- [ ] S5.2 — Wake Lock, PiP, Media Session
-- [ ] S5.3 — lifecycle, SW, PWA
-- [ ] S5.4 — vision-проверка скриншотов
+- [x] S5.1 — `platform/viewport.ts`, клавиатура (16 тестов, единый rAF + 300 мс, `--vvh/--vvt`)
+- [x] S5.2 — Wake Lock, PiP, Media Session (платформенные обёртки + 24 теста; PiP только для local/url)
+- [x] S5.3 — lifecycle (pagehide 1000, Resume через RoomSocket.lastSeq), SW без авто-reload, PWA-манифест уже был
+- [ ] S5.4 — vision-проверка скриншотов: `[UNKNOWN]` скриншотов нет, нужна ручная проверка на двух устройствах
 
 ## Этап 6 · Фичи для пары
 - [ ] S6.1 — MVP №1–6, 12, 14

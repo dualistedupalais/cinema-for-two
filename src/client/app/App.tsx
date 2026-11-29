@@ -5,6 +5,7 @@ import { Controls } from '../ui/Controls';
 import { Stage } from '../ui/Stage';
 import { VkShield } from '../ui/VkShield';
 import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridge';
+import { enterPip, initPlatform } from './platformBridge';
 import { seekTo, sendToServer, setManual, syncNow, systemEventAt, togglePlay } from './actions';
 import { blocked, duration, localPos, manual, playerState, room, route, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
 
@@ -17,6 +18,8 @@ export function App() {
     initBridge({ video: video.current, send: sendToServer, lastSystemEventAt: systemEventAt });
     return () => stopBridge();
   }, [inRoom]);
+
+  useEffect(() => initPlatform(), []);
 
   return (
     <>
@@ -53,6 +56,10 @@ export function App() {
             manual={manual.value}
             onManualChange={setManual}
             onAd={room.value.media?.kind === 'youtube' ? youtubeAd : undefined}
+            onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url')
+              && video.current
+              ? () => { if (video.current) void enterPip(video.current); }
+              : undefined}
           />
         </>
       )}

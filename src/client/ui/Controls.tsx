@@ -14,6 +14,7 @@ export interface ControlsProps {
   manual: boolean;
   onManualChange: (value: boolean) => void;
   onAd?: () => void;
+  onPip?: () => void;
 }
 
 function clock(sec: number): string {
@@ -83,6 +84,11 @@ export function Controls(props: ControlsProps): JSX.Element {
         {props.onAd && (
           <button class="ghost controls-ad" type="button" onClick={props.onAd}>
             {strings.ytAd}
+          </button>
+        )}
+        {props.onPip && (
+          <button class="ghost controls-pip" type="button" onClick={props.onPip}>
+            {strings.pip}
           </button>
         )}
         <label class="controls-manual">
