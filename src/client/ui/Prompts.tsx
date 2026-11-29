@@ -9,6 +9,8 @@ export interface ProposalPrompt {
 
 export interface ResumePrompt {
   pos: number;
+  at?: number;
+  duration?: number;
 }
 
 export interface PromptsProps {
@@ -17,6 +19,17 @@ export interface PromptsProps {
   onProposal: (accept: boolean) => void;
   onResume: (useSaved: boolean) => void;
   format: (sec: number) => string;
+}
+
+/** §2.2: >95% — «уже смотрели», дата берётся из времени сохранения. */
+function watchedText(resume: ResumePrompt): string | null {
+  const { pos, at, duration } = resume;
+  if (duration === undefined || !Number.isFinite(duration) || duration <= 0) return null;
+  if (!(pos / duration > 0.95)) return null;
+  const date = at !== undefined && Number.isFinite(at)
+    ? new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
+    : undefined;
+  return strings.resumeWatched(date);
 }
 
 export function Prompts(props: PromptsProps): JSX.Element | null {
@@ -41,7 +54,10 @@ export function Prompts(props: PromptsProps): JSX.Element | null {
       )}
       {props.resume && (
         <section class="prompt-plate">
-          <p class="prompt-text">{strings.resumeAsk(props.format(props.resume.pos))}</p>
+          <p class="prompt-text">
+            {props.resume && (watchedText(props.resume)
+              ?? strings.resumeAsk(props.format(props.resume.pos)))}
+          </p>
           <div class="prompt-actions">
             <button class="primary" type="button" onClick={() => props.onResume(true)}>
               {strings.resumeContinue}

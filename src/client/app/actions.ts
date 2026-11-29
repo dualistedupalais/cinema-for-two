@@ -4,7 +4,9 @@ import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../worker/presence';
 import { probeCaps } from '../player/capabilities';
 import { createDeviceId } from './deviceId';
 import { completeCommand, type CommandInput } from './commands';
-import { humanError } from './errors';
+import { BAD_MEDIA_LINK, humanError } from './errors';
+import { mediaFromLink } from './mediaFromLink';
+import { rewindPos } from './rewind';
 import { pushHuman } from './playerBridge';
 import { rememberSystemEvent } from '../sync/systemEvents';
 import { pulseHaptic } from '../../platform/haptics';
@@ -19,7 +21,10 @@ import {
   error,
   evictedAt,
   idlePrompt,
+  lastReaction,
   link,
+  lightsOut,
+  localPos,
   manual,
   name,
   proposal,
@@ -109,7 +114,9 @@ function onMessage(msg: ServerMessage): void {
     else if (msg.code === 'full') takeover.value = { seat: null, reason: 'full' };
     addEvent(`error: ${msg.code}`);
   } else if (msg.type === 'react') {
-    reaction.value = { ...msg, at: Date.now() };
+    const at = Date.now();
+    reaction.value = { ...msg, at };
+    lastReaction.value = { pos: msg.pos, at };
   } else if (msg.type === 'proposal') {
     proposal.value = { ...msg, at: Date.now() };
   } else if (msg.type === 'resume') {
@@ -338,6 +345,33 @@ export function sendProposal(pos: number): void {
   socket?.send({ type: 'proposal', action: 'seek', pos });
 }
 
+export function moveQueueItem(id: string, dir: -1 | 1): void {
+  socket?.send({ type: 'queue.move', id, dir });
+}
+
+/** §20.2: one omnibox loads now; the same paste can be appended instead. */
+export function loadLink(input: string): boolean {
+  const media = mediaFromLink(input, location.origin);
+  if (!media) {
+    error.value = BAD_MEDIA_LINK;
+    return false;
+  }
+  error.value = null;
+  sendCommand({ type: 'cmd.load', media });
+  return true;
+}
+
+export function addLinkToQueue(input: string): boolean {
+  const media = mediaFromLink(input, location.origin);
+  if (!media) {
+    error.value = BAD_MEDIA_LINK;
+    return false;
+  }
+  error.value = null;
+  socket?.send({ type: 'queue.add', media });
+  return true;
+}
+
 /** §20 №2: saved progress wins over the link's `t=` only if the human accepts. */
 export function answerResume(useSaved: boolean): void {
   const saved = resume.value;
@@ -397,6 +431,11 @@ export function seekTo(sec: number): void {
   markIdleActivity();
 }
 
+/** §20 №12: 15 s back, or to the last reaction if there was one. */
+export function watchAgain(): void {
+  seekTo(rewindPos(lastReaction.value?.pos ?? null, localPos.value));
+}
+
 /** §7.3: manual resync is a button (§0.4(в)); it bypasses intent classification. */
 export function syncNow(): void {
   sendCommand({ type: 'cmd.resync' });
@@ -404,4 +443,9 @@ export function syncNow(): void {
 
 export function setManual(value: boolean): void {
   manual.value = value;
+}
+
+/** §20 №6: local dimming, no command and no sync. */
+export function toggleLightsOut(): void {
+  lightsOut.value = !lightsOut.value;
 }

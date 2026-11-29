@@ -36,6 +36,8 @@ export const strings = {
   pause: 'Пауза',
   seek: 'Позиция в фильме',
   syncNow: 'Синхронизировать сейчас',
+  /** §20 №12: вернуться на 15 с назад. */
+  watchAgain: () => '↺ Ещё раз',
   ytAd: 'У меня реклама',
   pip: 'Картинка в картинке',
   manualMode: 'Ручной режим',
@@ -84,6 +86,11 @@ export const strings = {
   proposalYes: 'Да',
   proposalNo: 'Нет',
   resumeAsk: (pos: string) => `Остановились на ${pos} — продолжить или сначала?`,
+  /** §2.2: почти досмотренное видео — предлагаем начать заново. */
+  resumeWatched: (date?: string) =>
+    date
+      ? `Вы уже смотрели ${date} — смотреть заново?`
+      : 'Вы уже смотрели это — смотреть заново?',
   resumeContinue: 'Продолжить',
   resumeRestart: 'Сначала',
   statusOffline: 'не в сети',
@@ -92,6 +99,20 @@ export const strings = {
   statusAd: 'реклама',
   statusAway: 'отошла',
   statusOnline: 'онлайн',
+  /** §20 №3: очередь на вечер. */
+  queue: 'Очередь на вечер',
+  queueToggle: (count: number) => `Очередь · ${count}`,
+  queueClose: 'Готово',
+  queuePlaceholder: 'Вставь ссылку на фильм…',
+  queueWatch: 'Смотреть',
+  queueAdd: 'В очередь',
+  queueUp: 'Поднять',
+  queueDown: 'Опустить',
+  queueItemLabel: (title: string, mine: boolean) => `${title} — ${mine ? 'ты' : 'партнёр'}`,
+  queueEnded: 'Фильм окончен',
+  /** §20 №6: «Свет погас» — подписи для одной кнопки-переключателя. */
+  lightsOff: 'Погасить свет',
+  lightsOn: 'Включить свет',
 } as const;
 
 /** §20 №1: только шесть состояний, без «печатает». */

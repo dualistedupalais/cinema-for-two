@@ -888,3 +888,237 @@ button:disabled {
   }
 }
 
+/* §20 №3: очередь свёрнута в кнопку; в ландшафте — полупрозрачный слой над видео. */
+.queue {
+  --kbd: max(0px, calc(100vh - var(--vvh, 100vh)));
+  position: fixed;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 210px + var(--kbd));
+  width: min(560px, 100%);
+  margin: 0 auto;
+  padding: 0 max(12px, env(safe-area-inset-left)) 0 max(12px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.queue-toggle,
+.queue-ended {
+  align-self: flex-start;
+  max-width: 100%;
+  pointer-events: auto;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(23, 23, 33, 0.9);
+  font-size: 16px;
+}
+
+.queue-toggle {
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--text);
+}
+
+.queue-ended {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.queue-panel {
+  max-height: calc(var(--vvh, 100vh) - 310px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(23, 23, 33, 0.94);
+  pointer-events: auto;
+  animation: chat-in 140ms ease-out;
+}
+
+.queue-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.queue-input {
+  width: 100%;
+  font-size: 16px;
+}
+
+.queue-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.queue-actions button {
+  flex: 1 1 0;
+  min-height: 44px;
+}
+
+.queue-watch {
+  background: var(--accent);
+  color: #1a0d12;
+  font-weight: 700;
+}
+
+.queue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.queue-dot {
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.queue-dot.chat-by-a {
+  color: var(--accent);
+}
+
+.queue-dot.chat-by-b {
+  color: #6aa9e8;
+}
+
+.queue-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.queue-mine .queue-title {
+  color: var(--text);
+}
+
+.queue-move {
+  flex: 0 0 40px;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  background: transparent;
+  border-color: var(--line);
+  font-size: 18px;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .queue {
+    top: calc(var(--vvt, 0px) + max(40px, env(safe-area-inset-top)));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 150px + var(--kbd));
+    left: auto;
+    width: min(340px, 58vw);
+    margin: 0;
+    padding: 0;
+  }
+
+  .queue-toggle,
+  .queue-ended {
+    background: rgba(23, 23, 33, 0.7);
+  }
+
+  .queue-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: 100%;
+    background: rgba(23, 23, 33, 0.78);
+  }
+
+  .queue-input {
+    background: rgba(16, 16, 24, 0.72);
+  }
+}
+
+/* §20 №6: «Свет погас» — гасим хром, но не фильм и не чат. */
+.controls,
+.status-bar,
+.queue,
+.chat-form,
+.chat-sealed,
+.reaction-row,
+.reaction-holds,
+.reaction-hold-plate {
+  transition: opacity 140ms ease-out;
+}
+
+.chat-bubble {
+  transition: background-color 140ms ease-out, border-color 140ms ease-out;
+}
+
+.lights-out .controls,
+.lights-out .status-bar,
+.lights-out .queue,
+.lights-out .chat-form,
+.lights-out .chat-sealed,
+.lights-out .reaction-row,
+.lights-out .reaction-holds,
+.lights-out .reaction-hold-plate {
+  opacity: 0.35;
+}
+
+.lights-out .chat-bubble {
+  border-color: transparent;
+  background: rgba(10, 10, 14, 0.58);
+}
+
+/* §20 №8: пульс остаётся заметным, но свечение стало тише. */
+.lights-out .reaction-flash.chat-by-a,
+.lights-out .reaction-flash.chat-by-b {
+  text-shadow: 0 0 8px currentColor;
+  filter: opacity(0.65);
+}
+
+.lights-toggle {
+  --keyboard: max(0px, calc(100vh - var(--vvh, 100vh)));
+  position: fixed;
+  z-index: 4;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--keyboard) + 128px);
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-color: var(--line);
+  background: rgba(23, 23, 33, 0.72);
+  font-size: 20px;
+  line-height: 1;
+  transition: background-color 140ms ease-out;
+}
+
+.lights-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .lights-toggle {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--keyboard) + 68px);
+    background: rgba(23, 23, 33, 0.6);
+  }
+}
+

@@ -215,6 +215,9 @@ export interface HoldMessage { type: 'hold'; emoji: string; until?: number }
 export interface ProposalMessage { type: 'proposal'; action: 'seek'; pos: number }
 /** §20 №2: watched position live; saved progress wins over `t=` in a new link. */
 export interface ProgressMessage { type: 'progress'; pos: number; duration: number }
+/** §5.2/§20 №3: `queue.*`; ↑↓ use `dir`, no drag-and-drop (§0.1). */
+export interface QueueAddMessage { type: 'queue.add'; media: Media }
+export interface QueueMoveMessage { type: 'queue.move'; id: string; dir: -1 | 1 }
 
 export type ClientMessage =
   | HelloMessage
@@ -226,7 +229,9 @@ export type ClientMessage =
   | ReactMessage
   | HoldMessage
   | ProposalMessage
-  | ProgressMessage;
+  | ProgressMessage
+  | QueueAddMessage
+  | QueueMoveMessage;
 
 export interface WelcomeMessage {
   type: 'welcome';
@@ -261,8 +266,8 @@ export interface ErrorMessage {
   human: string;
 }
 
-/** §20 №2: the server answers `cmd.load` with saved progress, not with the link's `t=`. */
-export interface ResumeMessage { type: 'resume'; pos: number; at: number }
+/** §20 №2: saved progress wins over the link's `t=`; duration enables the >95% prompt. */
+export interface ResumeMessage { type: 'resume'; pos: number; at: number; duration?: number }
 /** §20 №4/№8: ephemeral reaction/pulse; `pulse` is never written to `moments`. */
 export interface ReactionEventMessage {
   type: 'react';

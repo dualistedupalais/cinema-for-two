@@ -10,14 +10,17 @@ import { Chat } from '../ui/Chat';
 import { Reactions } from '../ui/Reactions';
 import { Prompts } from '../ui/Prompts';
 import { Countdown } from '../ui/Countdown';
+import { Queue } from '../ui/Queue';
+import { LightsOut } from '../ui/LightsOut';
 import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
 import { fingerToast, seatStatus } from './seatStatus';
 import {
-  answerProposal, answerResume, cancelCountdown, clearReaction, releaseHold, seekTo, sendChat,
-  sendHold, sendReact, sendToServer, setManual, syncNow, systemEventAt, togglePlay,
+  addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearReaction, loadLink,
+  moveQueueItem, releaseHold, seekTo, sendChat, sendHold, sendReact, sendToServer, setManual,
+  syncNow, systemEventAt, toggleLightsOut, togglePlay, watchAgain,
 } from './actions';
-import { blocked, countdown, duration, localPos, manual, playerState, proposal, reaction, resume, room, route, seat, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
+import { blocked, countdown, duration, lightsOut, localPos, manual, playerState, proposal, reaction, resume, room, route, seat, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
 
 function fmtTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -37,6 +40,11 @@ export function App() {
   }, [inRoom]);
 
   useEffect(() => initPlatform(), []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('lights-out', lightsOut.value);
+    return () => document.documentElement.classList.remove('lights-out');
+  }, [lightsOut.value]);
 
   useEffect(() => {
     if (!reaction.value) return;
@@ -111,7 +119,16 @@ export function App() {
             onResume={answerResume}
             format={fmtTime}
           />
+          <Queue
+            items={room.value.queue}
+            ended={playback?.ended ?? false}
+            self={seat.value ?? 'A'}
+            onLoadLink={loadLink}
+            onAddLink={addLinkToQueue}
+            onMove={moveQueueItem}
+          />
           <Chat messages={room.value.chat} self={seat.value ?? 'A'} onSend={sendChat} />
+          <LightsOut on={lightsOut.value} onToggle={toggleLightsOut} />
           <Controls
             playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
             pos={localPos.value}
@@ -120,6 +137,7 @@ export function App() {
             onTogglePlay={togglePlay}
             onSeek={seekTo}
             onSyncNow={syncNow}
+            onWatchAgain={watchAgain}
             manual={manual.value}
             onManualChange={setManual}
             onAd={room.value.media?.kind === 'youtube' ? youtubeAd : undefined}

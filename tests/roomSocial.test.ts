@@ -249,7 +249,7 @@ describe('room social protocol (§5 extension, §20)', () => {
     });
   });
 
-  it('resume: matching mediaKey with pos>0 sends {pos,at} to the loading seat only', async () => {
+  it('resume: matching mediaKey with pos>0 sends {pos,at,duration} to the loading seat only', async () => {
     const h = await makeHarness();
     const a = await h.join('A', 'dev-a');
     const b = await h.join('B', 'dev-b');
@@ -261,7 +261,7 @@ describe('room social protocol (§5 extension, §20)', () => {
 
     await h.send(a, load('l1', 1, 1, clip('clip1')));
 
-    expect(a.of('resume')).toEqual([{ type: 'resume', pos: 2510, at: NOW }]);
+    expect(a.of('resume')).toEqual([{ type: 'resume', pos: 2510, at: NOW, duration: 100 }]);
     expect(b.of('resume')).toEqual([]);
   });
 

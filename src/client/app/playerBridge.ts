@@ -12,6 +12,7 @@ import { HTML5_PROFILE, VK_PROFILE as VK_DRIFT_PROFILE, YT_PROFILE } from '../sy
 import { reconcile } from '../sync/reconciler';
 import { INITIAL_RECONCILE_STATE, type ReconcileEvent, type ReconcileState } from '../sync/reconcileState';
 import { runEffects } from './effectRunner';
+import { reportEnded } from './reportEnded';
 import { readCache, offsetKey } from './localCache';
 import { addEvent, blocked, clock, duration, idlePrompt, localPos, manual, playerState, room, seat, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
 
@@ -48,6 +49,15 @@ function shieldContext(): ShieldContext {
     lastSystemEventAt: config?.lastSystemEventAt() ?? null,
     onNotice: (text) => { vkNotice.value = text; },
   };
+}
+
+/** §20 №3: reports carry the server's `ended`; the adapter supplies the real one. */
+function wireSend(msg: ClientMessage): void {
+  if (msg.type === 'report' && adapter) {
+    const ended = reportEnded(adapter.getTime(), adapter.getDuration());
+    if (ended !== null) msg = { ...msg, ended };
+  }
+  config?.send(msg);
 }
 
 function status(player: string): string | null {
@@ -162,7 +172,7 @@ function tick(): void {
     adapter,
     room: room.value,
     loadSignal: controller?.signal ?? new AbortController().signal,
-    send: config.send,
+    send: wireSend,
     onHint: addEvent,
     onLoadError: (err) => {
       if (/abort/i.test(err.message)) return;

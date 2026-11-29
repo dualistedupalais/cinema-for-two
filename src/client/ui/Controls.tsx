@@ -15,6 +15,7 @@ export interface ControlsProps {
   onManualChange: (value: boolean) => void;
   onAd?: () => void;
   onPip?: () => void;
+  onWatchAgain?: () => void;
 }
 
 function clock(sec: number): string {
@@ -81,6 +82,16 @@ export function Controls(props: ControlsProps): JSX.Element {
         <button class="ghost" type="button" disabled={props.disabled} onClick={props.onSyncNow}>
           {strings.syncNow}
         </button>
+        {props.onWatchAgain && (
+          <button
+            class="ghost"
+            type="button"
+            disabled={props.disabled}
+            onClick={props.onWatchAgain}
+          >
+            {strings.watchAgain()}
+          </button>
+        )}
         {props.onAd && (
           <button class="ghost controls-ad" type="button" onClick={props.onAd}>
             {strings.ytAd}

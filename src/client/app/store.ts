@@ -38,12 +38,16 @@ export const vkNotice = signal<string | null>(null);
 export const vkErrorUrl = signal<string | null>(null);
 /** §20 №4/№8: ephemeral reaction/pulse; auto-cleared by the UI after the animation. */
 export const reaction = signal<{ emoji: string; pos: number; by: SeatId; kind: 'moment' | 'pulse'; at: number } | null>(null);
+/** §20 №12: «Ещё раз» rewinds to the last reaction, not to an arbitrary timestamp. */
+export const lastReaction = signal<{ pos: number; at: number } | null>(null);
 /** §20 №11/№12: a seek offer from the partner; acceptance is an ordinary cmd.seek. */
 export const proposal = signal<{ by: SeatId; pos: number; at: number } | null>(null);
-/** §20 №2: saved progress wins over `t=` in the link; the client offers a choice. */
-export const resume = signal<{ pos: number; at: number } | null>(null);
+/** §20 №2: saved progress wins over `t=`; duration enables the ">95%" prompt. */
+export const resume = signal<{ pos: number; at: number; duration?: number } | null>(null);
 /** §12.3/§20 №5: visual 3-2-1 before the human play intent that releases a hold. */
 export const countdown = signal<3 | 2 | 1 | null>(null);
+/** §20 №6: dim the chrome, keep the chat bubbles; local preference, never synced. */
+export const lightsOut = signal(false);
 
 export function addEvent(text: string): void {
   const stamp = new Date().toLocaleTimeString('ru-RU');

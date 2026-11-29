@@ -165,6 +165,8 @@ export class Room implements DurableObject {
   private queue: QueueItem[] = [];
   private history: HistoryEntry[] = [];
   private progress: Progress | null = null;
+  /** §20 №3: 5 s after both seats report `ended`, the next queue item is loaded. */
+  private nextQueueAt: number | null = null;
 
   constructor(state: DurableObjectState) {
     this.state = state;
@@ -259,6 +261,8 @@ export class Room implements DurableObject {
       this.handleSocial(seat, msg, now);
     } else if (msg.type === 'proposal' || msg.type === 'progress') {
       this.handleOffer(seat, msg, now);
+    } else if (msg.type === 'queue.add' || msg.type === 'queue.move') {
+      this.handleQueue(seat, msg, now);
     } else this.handleCommand(seat, msg as ClientCommand, now);
     this.runEvaluate(now);
     this.refreshIdle(now);
@@ -304,6 +308,7 @@ export class Room implements DurableObject {
       this.broadcast({ seats: this.publicSeats() });
       this.persist(now);
     }
+    if (this.nextQueueAt !== null && now >= this.nextQueueAt) this.advanceQueue(now);
     this.runEvaluate(now);
     this.refreshIdle(now);
     await this.scheduleAlarm();
@@ -416,9 +421,12 @@ export class Room implements DurableObject {
       startLate: msg.startLate,
     };
     seat.rep = rep;
-    seat.ended = msg.ended;
+    // §6.9: the client flag is only half of the rule; position can latch too.
+    const duration = this.media?.duration ?? 0;
+    seat.ended = msg.ended || (duration > 0 && msg.pos >= duration - 0.25);
     this.broadcast({ seats: this.publicSeats() });
     this.persist(now);
+    this.runEvaluate(now);
     void this.scheduleAlarm();
   }
 
@@ -496,6 +504,30 @@ export class Room implements DurableObject {
     this.broadcast({ progress: this.progress });
   }
 
+  /** §20 №3: add and ↑↓ reorder; the author is stored for the colour badge. */
+  private handleQueue(
+    seat: Seat,
+    msg: Extract<ClientMessage, { type: 'queue.add' | 'queue.move' }>,
+    now: number,
+  ): void {
+    if (msg.type === 'queue.add') {
+      this.queue = [
+        ...this.queue,
+        { id: `${now.toString(36)}-${seat.seatId}-${this.queue.length}`, media: msg.media, by: seat.seatId },
+      ];
+    } else {
+      if (msg.dir !== -1 && msg.dir !== 1) return;
+      const from = this.queue.findIndex((item) => item.id === msg.id);
+      const to = from + msg.dir;
+      if (from < 0 || to < 0 || to >= this.queue.length) return;
+      const next = [...this.queue];
+      [next[from], next[to]] = [next[to], next[from]];
+      this.queue = next;
+    }
+    this.broadcast({ queue: this.queue });
+    this.persist(now);
+  }
+
   private handleCommand(seat: Seat, cmd: ClientCommand, now: number): void {
     if (this.cmdIds.has(cmd.cmdId)) return;
     if (isStaleCommand(cmd, this.playback)) {
@@ -509,22 +541,9 @@ export class Room implements DurableObject {
     this.playback.userSeq += 1;
     this.playback.by = seat.seatId;
 
-    let resumeTo: { pos: number; at: number } | null = null;
-    if (cmd.type === 'cmd.load') {
-      const key = mediaKey(cmd.media);
-      const saved = this.progress?.mediaKey === key && this.progress.pos > 0 ? this.progress : null;
-      if (saved) resumeTo = { pos: saved.pos, at: saved.at };
-      this.media = cmd.media;
-      this.playback = {
-        ...emptyPlayback(),
-        epoch: this.playback.epoch + 1,
-        userSeq: this.playback.userSeq,
-        seq: this.playback.seq + 1,
-        by: seat.seatId,
-        pos: 0,
-        anchorAt: now,
-      };
-    } else if (cmd.type === 'cmd.play') {
+    let resumeTo: { pos: number; at: number; duration?: number } | null = null;
+    if (cmd.type === 'cmd.load') resumeTo = this.loadMedia(cmd.media, seat.seatId, now);
+    else if (cmd.type === 'cmd.play') {
       this.playback.intent = 'play';
     } else if (cmd.type === 'cmd.pause') {
       this.playback.intent = 'pause';
@@ -532,6 +551,11 @@ export class Room implements DurableObject {
       this.playback.anchorAt = now;
       this.playback.startAt = null;
     } else if (cmd.type === 'cmd.seek') {
+      // §6.9: seeking back clears the end-of-film latch on both seats.
+      for (const id of SEAT_IDS) {
+        const seat = this.seats[id];
+        if (seat) seat.ended = false;
+      }
       this.playback.epoch += 1;
       this.playback.pos = cmd.pos;
       this.playback.anchorAt = now;
@@ -551,6 +575,40 @@ export class Room implements DurableObject {
       const ws = this.sockets.get(seat.seatId);
       if (ws) this.send(ws, { type: 'resume', ...resumeTo });
     }
+    this.persist(now);
+  }
+
+  /** §20 №2: a new media resets ended; saved progress is offered via resume. */
+  private loadMedia(media: Media, by: SeatId, now: number): { pos: number; at: number; duration?: number } | null {
+    const key = mediaKey(media);
+    const saved = this.progress?.mediaKey === key && this.progress.pos > 0 ? this.progress : null;
+    this.media = media;
+    this.playback = {
+      ...emptyPlayback(),
+      epoch: this.playback.epoch + 1,
+      userSeq: this.playback.userSeq,
+      seq: this.playback.seq + 1,
+      by,
+      pos: 0,
+      anchorAt: now,
+    };
+    for (const id of SEAT_IDS) {
+      const seat = this.seats[id];
+      if (seat) seat.ended = false;
+    }
+    this.nextQueueAt = null;
+    return saved ? { pos: saved.pos, at: saved.at, duration: saved.duration } : null;
+  }
+
+  /** §20 №3: 5 s after both seats reported `ended`, take the queue head. */
+  private advanceQueue(now: number): void {
+    const next = this.queue[0];
+    if (!next || !this.playback.ended) return;
+    this.queue = this.queue.slice(1);
+    this.loadMedia(next.media, next.by, now);
+    // §6.9: the next film starts by itself; `startAt` is still evaluate()'s job.
+    this.playback.intent = 'play';
+    this.broadcast({ queue: this.queue, media: this.media, playback: { ...this.playback } });
     this.persist(now);
   }
 
@@ -581,6 +639,16 @@ export class Room implements DurableObject {
       this.broadcast({ playback: p });
       this.persist(now);
     }
+    // §6.9: both seats must be present; offline partner never advances the queue.
+    const allEnded = online.length === SEAT_IDS.length && online.every((s) => s.ended);
+    if (this.playback.ended !== allEnded) {
+      this.playback = { ...this.playback, ended: allEnded, seq: this.playback.seq + 1 };
+      this.broadcast({ playback: { ended: allEnded, seq: this.playback.seq } });
+      this.persist(now);
+    }
+    this.nextQueueAt = allEnded && this.queue.length > 0
+      ? (this.nextQueueAt ?? now + 5_000)
+      : null;
     this.runBlockTtl(online, now);
   }
 
@@ -781,6 +849,7 @@ export class Room implements DurableObject {
       if (deadline !== null) next = Math.min(next, deadline);
     }
     if (this.playback.startAt !== null) next = Math.min(next, this.playback.startAt);
+    if (this.nextQueueAt !== null) next = Math.min(next, this.nextQueueAt);
     // §6.10: TTL must expire even when no reports arrive.
     next = Math.min(next, nextBlockTtlDeadline(this.blockTtl));
     if (!Number.isFinite(next)) {
