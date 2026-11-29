@@ -40,6 +40,10 @@ export const vkErrorUrl = signal<string | null>(null);
 export const reaction = signal<{ emoji: string; pos: number; by: SeatId; kind: 'moment' | 'pulse'; at: number } | null>(null);
 /** §20 №12: «Ещё раз» rewinds to the last reaction, not to an arbitrary timestamp. */
 export const lastReaction = signal<{ pos: number; at: number } | null>(null);
+/** §20 №9: both seats reacted the same way; ephemeral shared animation. */
+export const together = signal<{ emoji: string; pos: number; at: number } | null>(null);
+/** §20 №11: summary after ≥2 min away; auto-hidden by the UI after 15 s. */
+export const recap = signal<import('../../shared/protocol').RecapMessage | null>(null);
 /** §20 №11/№12: a seek offer from the partner; acceptance is an ordinary cmd.seek. */
 export const proposal = signal<{ by: SeatId; pos: number; at: number } | null>(null);
 /** §20 №2: saved progress wins over `t=`; duration enables the ">95%" prompt. */

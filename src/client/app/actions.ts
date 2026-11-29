@@ -1,4 +1,4 @@
-import type { ClientMessage, RoomState, SeatId, ServerMessage, StatePatch } from '../../shared/protocol';
+import type { ClientMessage, RecapMessage, RoomState, SeatId, ServerMessage, StatePatch } from '../../shared/protocol';
 import { parseRoomLink, type RoomLink } from '../../shared/roomId';
 import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../worker/presence';
 import { probeCaps } from '../player/capabilities';
@@ -18,6 +18,7 @@ import {
   clock,
   color,
   countdown,
+  recap,
   error,
   evictedAt,
   idlePrompt,
@@ -35,6 +36,7 @@ import {
   seat,
   status,
   takeover,
+  together,
 } from './store';
 
 let socket: RoomSocket | null = null;
@@ -119,6 +121,10 @@ function onMessage(msg: ServerMessage): void {
     lastReaction.value = { pos: msg.pos, at };
   } else if (msg.type === 'proposal') {
     proposal.value = { ...msg, at: Date.now() };
+  } else if (msg.type === 'together') {
+    together.value = { emoji: msg.emoji, pos: msg.pos, at: Date.now() };
+  } else if (msg.type === 'recap') {
+    recap.value = msg;
   } else if (msg.type === 'resume') {
     if (msg.pos > 0) resume.value = msg;
   }
@@ -388,6 +394,14 @@ export function answerProposal(accept: boolean): void {
 
 export function clearReaction(): void {
   reaction.value = null;
+}
+
+export function clearTogether(): void {
+  together.value = null;
+}
+
+export function clearRecap(): void {
+  recap.value = null;
 }
 
 /** §20 №5: a visual 3-2-1; the play intent is sent only after the last digit. */

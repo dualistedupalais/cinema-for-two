@@ -12,15 +12,19 @@ import { Prompts } from '../ui/Prompts';
 import { Countdown } from '../ui/Countdown';
 import { Queue } from '../ui/Queue';
 import { LightsOut } from '../ui/LightsOut';
+import { Together } from '../ui/Together';
+import { Recap } from '../ui/Recap';
 import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
 import { fingerToast, seatStatus } from './seatStatus';
+import { partnerTime } from './partnerTime';
 import {
-  addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearReaction, loadLink,
-  moveQueueItem, releaseHold, seekTo, sendChat, sendHold, sendReact, sendToServer, setManual,
-  syncNow, systemEventAt, toggleLightsOut, togglePlay, watchAgain,
+  addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearReaction, clearRecap,
+  clearTogether, loadLink, moveQueueItem, releaseHold, seekTo, sendChat, sendHold, sendProposal,
+  sendReact, sendToServer, setManual, syncNow, systemEventAt, toggleLightsOut, togglePlay,
+  watchAgain,
 } from './actions';
-import { blocked, countdown, duration, lightsOut, localPos, manual, playerState, proposal, reaction, resume, room, route, seat, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
+import { blocked, countdown, duration, lightsOut, localPos, manual, playerState, proposal, reaction, recap, resume, room, route, seat, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
 
 function fmtTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -31,6 +35,7 @@ export function App() {
   const video = useRef<HTMLVideoElement>(null);
   const lastFinger = useRef('');
   const [toast, setToast] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const inRoom = route.value === 'room';
 
   useEffect(() => {
@@ -40,6 +45,12 @@ export function App() {
   }, [inRoom]);
 
   useEffect(() => initPlatform(), []);
+
+  // §20 №15: partner's clock ticks once a minute; no timers or reminders.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle('lights-out', lightsOut.value);
@@ -51,6 +62,18 @@ export function App() {
     const timer = window.setTimeout(clearReaction, 10_000);
     return () => clearTimeout(timer);
   }, [reaction.value]);
+
+  useEffect(() => {
+    if (!together.value) return;
+    const timer = window.setTimeout(clearTogether, 1_200);
+    return () => clearTimeout(timer);
+  }, [together.value]);
+
+  useEffect(() => {
+    if (!recap.value) return;
+    const timer = window.setTimeout(clearRecap, 15_000);
+    return () => clearTimeout(timer);
+  }, [recap.value]);
 
   const playback = room.value?.playback;
   useEffect(() => {
@@ -84,6 +107,7 @@ export function App() {
             name={partner?.name ?? (partnerId === 'A' ? 'A' : 'B')}
             color={partner?.color ?? '#8d8d99'}
             toast={toast}
+            time={partnerTime(partner?.tz, now)}
           />
           <Stage
             videoRef={video}
@@ -111,12 +135,21 @@ export function App() {
               onResume={room.value?.playback.hold ? releaseHold : undefined}
             />
             <Countdown value={countdown.value} />
+            <Together value={together.value} format={fmtTime} />
           </Stage>
           <Prompts
             proposal={proposal.value}
             resume={resume.value}
             onProposal={answerProposal}
             onResume={answerResume}
+            format={fmtTime}
+          />
+          <Recap
+            value={recap.value}
+            partnerName={partner?.name ?? (partnerId === 'A' ? 'A' : 'B')}
+            color={partner?.color ?? '#8d8d99'}
+            onToPartner={seekTo}
+            onBringPartner={sendProposal}
             format={fmtTime}
           />
           <Queue

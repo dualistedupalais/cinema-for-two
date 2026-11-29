@@ -23,6 +23,7 @@ import {
 } from '../shared/protocol';
 import { evaluate, isBlocker } from '../shared/evaluate';
 import { mediaKey } from '../shared/mediaKey';
+import { buildRecap } from '../shared/recap';
 import { expectedPos, leadMs as computeLeadMs } from '../shared/playbackMath';
 import { hashSecret, timingSafeEqual } from '../shared/roomId';
 import {
@@ -165,6 +166,16 @@ export class Room implements DurableObject {
   private queue: QueueItem[] = [];
   private history: HistoryEntry[] = [];
   private progress: Progress | null = null;
+  /** §20 №9: last moment-reaction per seat, in memory only. */
+  private lastReact: Partial<Record<SeatId, { emoji: string; pos: number; at: number }>> = {};
+  /** §20 №11: when a seat left and what it had missed up to that point. */
+  private leftAt: Partial<Record<SeatId, number>> = {};
+  private leftReact: Partial<Record<SeatId, number>> = {};
+  /** §20 №11: buffers are capped; missed counts need monotonic totals. */
+  private chatTotal = 0;
+  private momentTotal = 0;
+  private leftChatTotal: Partial<Record<SeatId, number>> = {};
+  private leftMomentTotal: Partial<Record<SeatId, number>> = {};
   /** §20 №3: 5 s after both seats report `ended`, the next queue item is loaded. */
   private nextQueueAt: number | null = null;
 
@@ -185,6 +196,8 @@ export class Room implements DurableObject {
         this.playback = saved.playback;
         this.chat = saved.chat ?? [];
         this.moments = saved.moments ?? [];
+        this.chatTotal = this.chat.length;
+        this.momentTotal = this.moments.length;
         this.queue = saved.queue ?? [];
         this.history = saved.history ?? [];
         this.progress = saved.progress ?? null;
@@ -279,6 +292,10 @@ export class Room implements DurableObject {
     seat.pip = false;
     seat.lastSeen = now;
     this.sockets.delete(att.seatId);
+    this.leftAt[att.seatId] = now;
+    this.leftReact[att.seatId] = this.moments.length; // buffer index for hot codes
+    this.leftChatTotal[att.seatId] = this.chatTotal;
+    this.leftMomentTotal[att.seatId] = this.momentTotal;
     this.saveSeat(seat, att.deviceId);
     this.broadcast({ seats: this.publicSeats() });
     this.persist(now);
@@ -392,8 +409,28 @@ export class Room implements DurableObject {
       v: PROTOCOL_VERSION,
     });
     this.broadcast({ seats: this.publicSeats() }, seatId);
+    this.sendRecapIfAway(ws, seatId, now);
     this.persist(now);
     void this.scheduleAlarm();
+  }
+
+  /** §20 №11: ≥2 min away → positions and counters, never chat texts. */
+  private sendRecapIfAway(ws: WebSocket, seatId: SeatId, now: number): void {
+    const left = this.leftAt[seatId];
+    delete this.leftAt[seatId];
+    if (left === undefined || now - left < 120_000 || !this.progress || !this.media) return;
+    if (this.progress.mediaKey !== mediaKey(this.media)) return;
+    const since = this.leftReact[seatId] ?? 0;
+    const recap = buildRecap({
+      commonPos: this.progress.commonPos,
+      seatPos: this.progress.seatPos,
+      self: seatId,
+      other: seatId === 'A' ? 'B' : 'A',
+      chatCount: Math.max(0, this.chatTotal - (this.leftChatTotal[seatId] ?? 0)),
+      reactCount: Math.max(0, this.momentTotal - (this.leftMomentTotal[seatId] ?? 0)),
+      moments: this.moments.slice(since),
+    });
+    this.send(ws, { type: 'recap', ...recap });
   }
 
   private canTake(seatId: SeatId, now: number): boolean {
@@ -449,6 +486,7 @@ export class Room implements DurableObject {
     if (msg.type === 'chat') {
       const text = msg.text.trim().slice(0, 500);
       if (!text) return;
+      this.chatTotal += 1;
       this.chat = [
         ...this.chat,
         { id: `${now}-${seat.seatId}-${this.chat.length}`, by: seat.seatId, text, at: now },
@@ -464,6 +502,7 @@ export class Room implements DurableObject {
         return;
       }
       if (!this.media) return;
+      this.momentTotal += 1;
       this.moments = [
         ...this.moments,
         {
@@ -473,6 +512,25 @@ export class Room implements DurableObject {
         },
       ].slice(-200);
       this.broadcast({ moments: this.moments });
+      // §20 №9: one shared moment when both seats react the same way within 3 s.
+      const other = seat.seatId === 'A' ? 'B' : 'A';
+      const prior = this.lastReact[other];
+      this.lastReact[seat.seatId] = { emoji: msg.emoji, pos: msg.pos, at: now };
+      if (prior && prior.emoji === msg.emoji && now - prior.at <= 3_000) {
+        this.lastReact = {};
+        this.momentTotal += 1;
+        this.moments = [
+          ...this.moments,
+          {
+            id: `together-${now}`, mediaKey: mediaKey(this.media), pos: prior.pos,
+            emoji: msg.emoji, by: seat.seatId, seenBy: [],
+          },
+        ].slice(-200);
+        this.broadcast({ moments: this.moments });
+        for (const ws of this.sockets.values()) {
+          this.send(ws, { type: 'together', emoji: msg.emoji, pos: prior.pos });
+        }
+      }
     } else {
       this.playback.intent = 'pause';
       this.playback.hold = { emoji: msg.emoji, by: seat.seatId, ...(msg.until ? { until: msg.until } : {}) };
@@ -497,10 +555,13 @@ export class Room implements DurableObject {
       return;
     }
     if (!this.media) return;
-    this.progress = {
-      mediaKey: mediaKey(this.media), pos: msg.pos, duration: msg.duration,
-      commonPos: msg.pos, seatPos: { [seat.seatId]: msg.pos }, at: now,
-    };
+    const key = mediaKey(this.media);
+    const prev = this.progress?.mediaKey === key ? this.progress : null;
+    const seatPos = { ...(prev?.seatPos ?? {}), [seat.seatId]: msg.pos };
+    // [ASSUMPTION] "вместе были" = the smaller of the known live positions.
+    const known = SEAT_IDS.map((id) => seatPos[id]).filter((p): p is number => p !== undefined);
+    const commonPos = known.length ? Math.min(...known) : null;
+    this.progress = { mediaKey: key, pos: msg.pos, duration: msg.duration, commonPos, seatPos, at: now };
     this.broadcast({ progress: this.progress });
   }
 
@@ -597,6 +658,7 @@ export class Room implements DurableObject {
       if (seat) seat.ended = false;
     }
     this.nextQueueAt = null;
+    this.lastReact = {};
     return saved ? { pos: saved.pos, at: saved.at, duration: saved.duration } : null;
   }
 
@@ -720,6 +782,10 @@ export class Room implements DurableObject {
         this.saveSeat(seat);
       }
       this.sockets.delete(id);
+      this.leftAt[id] = Date.now();
+      this.leftReact[id] = this.moments.length;
+      this.leftChatTotal[id] = this.chatTotal;
+      this.leftMomentTotal[id] = this.momentTotal;
     }
     this.persist(Date.now());
   }

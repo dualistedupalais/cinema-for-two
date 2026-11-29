@@ -1,3 +1,13 @@
+/** §20 №11: русские формы для счётчиков сводки. */
+function plural(n: number, one: string, few: string, many: string): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 14) return many;
+  const mod10 = n % 10;
+  if (mod10 === 1) return one;
+  if (mod10 >= 2 && mod10 <= 4) return few;
+  return many;
+}
+
 export const strings = {
   appName: 'Cinema for Two',
   createRoom: 'Создать комнату',
@@ -81,6 +91,11 @@ export const strings = {
   holdPopcorn: '🍿',
   holdAction: (emoji: string) => `Пауза: ${emoji}`,
   holdPlate: (emoji: string) => `⏳ ${emoji} — пауза`,
+  /** §20 №9: общая реакция пары; таймкод — маленькой подписью. */
+  togetherLabel: (emoji: string, pos: string) => ({
+    title: `Вы оба ${emoji}`,
+    time: `на ${pos}`,
+  }),
   countdownLabel: 'Отсчёт',
   proposalAsk: (pos: string) => `Вернуться на ${pos}?`,
   proposalYes: 'Да',
@@ -93,12 +108,28 @@ export const strings = {
       : 'Вы уже смотрели это — смотреть заново?',
   resumeContinue: 'Продолжить',
   resumeRestart: 'Сначала',
+  /** §20 №11: только счётчики и таймкоды — без текстов чата. */
+  recapLine: (common: string | null, self: string | null, other: string | null, name: string) =>
+    [
+      common === null ? null : `Вы вместе были на ${common}`,
+      self === null ? null : `ты на ${self}`,
+      other === null ? null : `${name} на ${other}`,
+    ]
+      .filter((part): part is string => part !== null)
+      .join(', '),
+  recapMissed: (chatCount: number, reactCount: number) =>
+    `Пропустила: ${chatCount} ${plural(chatCount, 'сообщение', 'сообщения', 'сообщений')}, ${reactCount} ${plural(reactCount, 'реакция', 'реакции', 'реакций')}`,
+  recapHot: (emoji: string, count: number, pos: string) => `${emoji} ${count} на ${pos}`,
+  recapToPartner: (name: string) => `К ${name}`,
+  recapBringPartner: (name: string) => `Вернуть ${name} к общему`,
   statusOffline: 'не в сети',
   statusTelegram: 'в Telegram',
   statusBuffering: 'буферизация',
   statusAd: 'реклама',
   statusAway: 'отошла',
   statusOnline: 'онлайн',
+  /** §20 №15: время партнёра рядом с его статусом. */
+  partnerTime: (name: string, time: string) => `у ${name} ${time}`,
   /** §20 №3: очередь на вечер. */
   queue: 'Очередь на вечер',
   queueToggle: (count: number) => `Очередь · ${count}`,

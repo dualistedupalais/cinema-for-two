@@ -324,6 +324,144 @@ button:disabled {
   }
 }
 
+/* §20 №9: «вы оба» — тихая плашка над сценой/чатом, без модалки и таймера внутри. */
+.together {
+  position: fixed;
+  z-index: 3;
+  top: calc(var(--vvt, 0px) + max(56px, calc(env(safe-area-inset-top) + 12px)));
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  width: fit-content;
+  max-width: 320px;
+  max-height: calc(var(--vvh, 100vh) - 120px);
+  margin: 0 auto;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(23, 23, 33, 0.88);
+  text-align: center;
+  pointer-events: none;
+  animation: together-pop 1200ms ease-out forwards;
+}
+
+.together-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.together-time {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes together-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.94);
+  }
+  12%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .together {
+    top: calc(var(--vvt, 0px) + max(6px, env(safe-area-inset-top)));
+    max-height: calc(var(--vvh, 100vh) - 80px);
+    background: rgba(23, 23, 33, 0.62);
+  }
+}
+
+/* §20 №11: сводка пропущенного — тихая плашка над сценой/чатом, не модалка. */
+.recap {
+  position: fixed;
+  z-index: 4;
+  top: calc(var(--vvt, 0px) + max(56px, calc(env(safe-area-inset-top) + 12px)));
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  width: fit-content;
+  max-width: 440px;
+  max-height: calc(var(--vvh, 100vh) - 160px);
+  margin: 0 auto;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(23, 23, 33, 0.94);
+  pointer-events: none;
+  animation: chat-in 140ms ease-out;
+}
+
+.recap-line,
+.recap-missed {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.recap-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.recap-dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.recap-missed {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.recap-hot,
+.recap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.recap-hot-button,
+.recap-to,
+.recap-bring {
+  pointer-events: auto;
+  min-height: 40px;
+  padding: 0 10px;
+  border-color: var(--line);
+  border-radius: 12px;
+  background: rgba(16, 16, 24, 0.8);
+  font-size: 14px;
+}
+
+.recap-to {
+  background: var(--accent);
+  color: #1a0d12;
+  font-weight: 700;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .recap {
+    top: calc(var(--vvt, 0px) + max(6px, env(safe-area-inset-top)));
+    max-width: min(340px, 58vw);
+    max-height: calc(var(--vvh, 100vh) - 80px);
+    padding: 8px 10px;
+    background: rgba(23, 23, 33, 0.78);
+  }
+}
+
 .controls {
   --keyboard: max(0px, calc(100vh - var(--vvh, 100vh)));
   position: fixed;
@@ -835,6 +973,7 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   white-space: nowrap;
 }
 
@@ -852,6 +991,17 @@ button:disabled {
 
 .status-caption {
   color: var(--muted);
+}
+
+/* §20 №15: тихая подпись времени партнёра; не лезет в toast и не требует своих отступов. */
+.status-time {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+  text-overflow: ellipsis;
 }
 
 .status-bar[data-status='offline'] .status-dot,

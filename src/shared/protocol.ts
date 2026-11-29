@@ -278,6 +278,18 @@ export interface ReactionEventMessage {
 }
 /** §20 №11/№12: an offer shown to the other seat; acceptance is an ordinary cmd.seek. */
 export interface ProposalEventMessage { type: 'proposal'; by: SeatId; pos: number }
+/** §20 №9: the same emoji from both seats within 3 s; one shared moment is stored. */
+export interface TogetherMessage { type: 'together'; emoji: string; pos: number }
+/** §20 №11: after ≥2 min away — positions, counters and hot codes, no chat texts. */
+export interface RecapMessage {
+  type: 'recap';
+  commonPos: number | null;
+  selfPos: number | null;
+  otherPos: number | null;
+  chatCount: number;
+  reactCount: number;
+  hot: { pos: number; emoji: string; count: number }[];
+}
 
 export type ServerMessage =
   | WelcomeMessage
@@ -286,4 +298,6 @@ export type ServerMessage =
   | ErrorMessage
   | ResumeMessage
   | ReactionEventMessage
-  | ProposalEventMessage;
+  | ProposalEventMessage
+  | TogetherMessage
+  | RecapMessage;
