@@ -30,8 +30,8 @@
 - [x] S2.1 — `shared/playbackMath.ts`
 - [x] S2.2 — `shared/evaluate.ts`
 - [x] S2.3 — `client/sync/*` (ledger, intents, systemEvents, drift, reportSchedule, reconcileState, reconciler)
-- [ ] S2.4 — `FakeAdapter` + симулятор (`FakeAdapter` готов, harness в работе)
-- [ ] S2.5 — 24 сценария §16.1
+- [x] S2.4 — `FakeAdapter` + симулятор (`FakeAdapter`, `SimPeer`, `SimWorld`, harness готовы)
+- [x] S2.5 — 24 сценария §16.1 (25 тестов, зелёные)
 - [x] S2.6 — `reconciler.ts` (чистый reducer + effects)
 - [x] S2.7 — `Html5Adapter` + локальный файл (без hls.js; нативные источники и blob)
 - [x] S2.8 — минимальные `Stage`/`Controls` (подключены в `App.tsx`)

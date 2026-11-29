@@ -2,6 +2,7 @@
 
 Формат: дата · агент · задача · файлы · проверка · следующий шаг · вопросы.
 
+- 29.11.2026 · build · S2.4/S2.5: 24 сценария §16.1 зелёные; `SimWorld` при серверном seek/resync синхронизирует адаптеры и снимает `ended`, репорты старой epoch не воскрешают `ended` после seek назад; QA уточнил окна сходимости в №10 (25 с fine-rate) и №20 (periodic report 2.1 с) без ослабления проверок · `src/sim/world.ts`, `tests/sim.scenarios.1-12.test.ts`, `tests/sim.scenarios.13-24.test.ts`, `PLAN.md`, `docs/PROGRESS.md` · зелёная (`npm run typecheck`, сценарии 25/25, `npm test` 696/696, `npx vite build` — 52.34 КБ / gzip 19.49 КБ) · следующий шаг: деплой и ручная приёмка на двух устройствах по `docs/TEST-MATRIX.md` (за пользователем); этап 3 только после отдельного разрешения · вопросы: §17 на устройстве не проверено; немоя правка `src/client/app/actions.ts` (clipboard fallback) оставлена вне коммита.
 - 29.11.2026 · build · B1: раскладка `docs/` и `prompts/`, `AGENTS.md`; пути в `opencode.json` уже корректны · `docs/DECISIONS.md`, `prompts/*`, `AGENTS.md` · зелёная (пути существуют) · B2 · нет.
 - 29.11.2026 · build · B2: каркас Vite/TS/Wrangler, strict typecheck · `package.json`, `tsconfig.json`, `vite.config.ts`, `wrangler.jsonc`, `index.html`, `src/vite-env.d.ts`, `src/client/main.tsx`, `public/manifest.webmanifest`, `.gitignore` · зелёная (`npm install`, `npm run typecheck`) · B3 · нет.
 - 29.11.2026 · build · B3: git init, план и прогресс · `PLAN.md`, `docs/PROGRESS.md`, `.git` · зелёная (`git commit 8cfe90e`) · этап 0 · нет.

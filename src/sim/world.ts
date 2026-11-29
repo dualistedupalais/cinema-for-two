@@ -183,6 +183,13 @@ export class SimWorld {
     rememberCommand(this.cmdIds, this.cmdOrder, cmd.cmdId);
     if (cmd.type === 'cmd.load') this.media = cmd.media; // §6.2
     this.playback = applyCommand(this.playback, seat, cmd, now);
+    if (cmd.type === 'cmd.seek' || cmd.type === 'cmd.resync') {
+      // §6.5/§6.9: all clients follow the server seek; seeking back clears `ended`.
+      for (const id of SEAT_IDS) {
+        this.seats[id].ended = false;
+        void this.peers[id].adapter.seek(this.playback.pos).catch(() => {});
+      }
+    }
     record.accepted = true; this.commands.push(record);
     this.refreshEnded();
   }
@@ -193,7 +200,13 @@ export class SimWorld {
     const ended = over?.ended ?? fields.ended;
     const s = this.seats[seat];
     s.rep = { epoch: fields.epoch, state: over?.state ?? fields.state, reason: over?.reason ?? fields.reason, pos: fields.pos, rate: fields.rate, bufferedAhead: fields.bufferedAhead ?? undefined, rtt: fields.rtt, at: now, ended, adSuspect: over?.adSuspect ?? fields.adSuspect, drift: fields.drift, startLate: fields.startLate };
-    s.ended = seatEnded(ended, fields.pos, this.media.duration); // §6.9
+    // §6.2/§6.9: stale-epoch reports may confirm the end while the server is at the
+    // end, but must not resurrect `ended` after a seek back.
+    const duration = this.media.duration;
+    const atEnd = duration !== null && duration > 0 && this.playback.pos >= duration - 0.25;
+    s.ended = fields.epoch === this.playback.epoch || atEnd
+      ? seatEnded(ended, fields.pos, duration)
+      : s.ended;
     s.lastSeen = now;
     this.refreshEnded();
   }
