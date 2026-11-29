@@ -25,6 +25,7 @@ import {
   type ServerMessage,
   type StateMessage,
 } from '../shared/protocol';
+import { canControl, isHostControl } from '../shared/host';
 import { evaluate, isBlocker } from '../shared/evaluate';
 import { mediaKey } from '../shared/mediaKey';
 import { buildRecap } from '../shared/recap';
@@ -680,6 +681,9 @@ export class Room implements DurableObject {
   }
 
   private handleCommand(seat: Seat, cmd: ClientCommand, now: number): void {
+    // Only the host controls playback; the other seat just follows the server.
+    // cmd.load is deliberately excluded: either viewer may pick a film.
+    if (isHostControl(cmd) && !canControl(this.seats, seat.seatId)) return;
     if (this.cmdIds.has(cmd.cmdId)) return;
     if (isStaleCommand(cmd, this.playback)) {
       this.sendError(seat.seatId, 'stale', 'Партнёр был быстрее');

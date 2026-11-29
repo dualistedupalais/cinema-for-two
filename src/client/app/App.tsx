@@ -1,6 +1,7 @@
 import { useSignal } from '@preact/signals';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { SEAT_IDS, type SeatId } from '../../shared/protocol';
+import { canControl, hostSeat } from '../../shared/host';
 import { Debug } from '../ui/Debug';
 import { Gate } from '../ui/Gate';
 import { Controls } from '../ui/Controls';
@@ -43,6 +44,11 @@ function fmtTime(sec: number): string {
 
 export function App() {
   const video = useRef<HTMLVideoElement>(null);
+  const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
+  const bindVideo = useCallback((element: HTMLVideoElement | null) => {
+    video.current = element;
+    setVideoElement(element);
+  }, []);
   const lastFinger = useRef('');
   const watcher = useRef<HintWatcher | null>(null);
   if (!watcher.current) watcher.current = new HintWatcher();
@@ -55,13 +61,14 @@ export function App() {
   const settingsOpen = useSignal(false);
   const videoOpen = useSignal(false);
   const queueOpen = useSignal(false);
+  const chatOpen = useSignal(false);
   const inRoom = route.value === 'room';
 
   useEffect(() => {
-    if (!inRoom || !video.current) return;
-    initBridge({ video: video.current, send: sendToServer, lastSystemEventAt: systemEventAt });
+    if (!inRoom || !videoElement) return;
+    initBridge({ video: videoElement, send: sendToServer, lastSystemEventAt: systemEventAt });
     return () => stopBridge();
-  }, [inRoom]);
+  }, [inRoom, videoElement]);
 
   useEffect(() => initPlatform(), []);
 
@@ -99,12 +106,19 @@ export function App() {
   const partnerId: SeatId = seat.value === 'A' ? 'B' : 'A';
   const partner = room.value?.seats[partnerId] ?? null;
   const partnerName = partner?.name || (partnerId === 'A' ? 'A' : 'B');
+  const host = room.value ? hostSeat(room.value.seats) : (seat.value ?? 'A');
+  const isHost = !room.value || !seat.value || canControl(room.value.seats, seat.value);
+  const hostName = room.value?.seats[host]?.name || host;
+  const follow = isHost ? null : hostName;
   const colors: Record<SeatId, string> = {
     A: room.value?.seats.A?.color ?? '#8d8d99',
     B: room.value?.seats.B?.color ?? '#8d8d99',
   };
   const explainView = useExplain(partner, clock.value.samples, now);
   const moments = room.value?.moments;
+  const youtubeVideoId = room.value?.media?.source.kind === 'youtube'
+    ? room.value.media.source.videoId
+    : null;
 
   // §20 №17: capsules are client-side; the server only records `seen`.
   useEffect(() => {
@@ -156,7 +170,10 @@ export function App() {
     <>
       <Gate />
       {inRoom && room.value && (
-        <>
+        <div
+          id="room-screen"
+          class={`room-screen${chatOpen.value && !queueOpen.value ? ' room-screen-chat-open' : ''}`}
+        >
           <RoomTopBar
             title={room.value.media?.title ?? strings.videoSheetTitle}
             status={`${1 + (partner?.online ? 1 : 0)} в комнате`}
@@ -179,42 +196,46 @@ export function App() {
             onLogo={() => { debugOpen.value = true; }}
           />
           <Stage
-            videoRef={video}
+            videoRef={bindVideo}
             statusText={statusText.value}
             blocked={blocked.value}
             loading={playerState.value === 'STARTING' || playerState.value === 'SEEKING'}
             onUnblock={unblockPlayer}
+            onOpenYouTube={vkNotice.value && youtubeVideoId
+              ? () => { window.open(`https://www.youtube.com/watch?v=${youtubeVideoId}`, '_blank', 'noopener,noreferrer'); }
+              : undefined}
             onFullscreen={() => {
-              const stage = document.getElementById('stage');
+              const roomScreen = document.getElementById('room-screen');
               if (document.fullscreenElement) void document.exitFullscreen();
-              else void stage?.requestFullscreen?.();
+              else void roomScreen?.requestFullscreen?.();
             }}
             onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url') && video.current
               ? () => { if (video.current) void enterPip(video.current); }
               : undefined}
-          >
-            <VkShield
-              gate={vkGate.value}
-              errorText={vkNotice.value}
-              onOpenVk={() => {
-                if (vkErrorUrl.value) window.open(vkErrorUrl.value, '_blank', 'noopener');
-                vkShieldAction('dismiss');
-              }}
-              onSound={() => vkShieldAction('sound')}
-              onSettingsDone={() => vkShieldAction('settings')}
-              onAd={() => vkShieldAction('ad')}
-              onNotAd={() => vkShieldAction('notAd')}
-            />
-          </Stage>
-          <InfoStrip
-            title={room.value.media?.title ?? strings.videoSheetTitle}
-            roomId={(link.value?.roomId ?? '').slice(0, 8).toUpperCase()}
-            poster={room.value.media?.poster ?? null}
-            sourceLabel={room.value.media ? strings.videoSourceLabel(room.value.media.kind) : ''}
-            onQueue={() => (queueOpen.value = !queueOpen.value)}
-            onPickVideo={() => (videoOpen.value = true)}
           />
-          <div class="room-dock">
+          <VkShield
+            gate={vkGate.value}
+            errorText={vkNotice.value}
+            onOpenVk={() => {
+              if (vkErrorUrl.value) window.open(vkErrorUrl.value, '_blank', 'noopener');
+              vkShieldAction('dismiss');
+            }}
+            onSound={() => vkShieldAction('sound')}
+            onSettingsDone={() => vkShieldAction('settings')}
+            onAd={() => vkShieldAction('ad')}
+            onNotAd={() => vkShieldAction('notAd')}
+          />
+          {!queueOpen.value && (
+            <InfoStrip
+              title={room.value.media?.title ?? strings.videoSheetTitle}
+              roomId={(link.value?.roomId ?? '').slice(0, 8).toUpperCase()}
+              poster={room.value.media?.poster ?? null}
+              sourceLabel={room.value.media ? strings.videoSourceLabel(room.value.media.kind) : ''}
+              onQueue={() => (queueOpen.value = !queueOpen.value)}
+              onPickVideo={() => (videoOpen.value = true)}
+            />
+          )}
+          <div class={`room-dock${queueOpen.value ? ' room-dock-queue-open' : ''}`}>
             <Queue
               items={room.value.queue}
               ended={playback?.ended ?? false}
@@ -226,14 +247,18 @@ export function App() {
               onAddLink={addLinkToQueue}
               onMove={moveQueueItem}
             />
-            <Chat
-              messages={room.value.chat}
-              self={seat.value ?? 'A'}
-              colors={colors}
-              onSend={sendChat}
-              onTyping={sendTyping}
-              format={fmtTime}
-            />
+            {!queueOpen.value && (
+              <Chat
+                messages={room.value.chat}
+                self={seat.value ?? 'A'}
+                colors={colors}
+                open={chatOpen.value}
+                onOpenChange={(next) => (chatOpen.value = next)}
+                onSend={sendChat}
+                onTyping={sendTyping}
+                format={fmtTime}
+              />
+            )}
             <div class="notice-stack">
               <Prompts
                 proposal={proposal.value}
@@ -280,24 +305,27 @@ export function App() {
               <Capsule value={capsule} format={fmtTime} />
             </div>
             <LightsOut on={lightsOut.value} onToggle={toggleLightsOut} />
-            <Controls
-              playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
-              pos={localPos.value}
-              duration={duration.value}
-              disabled={['STARTING', 'SEEKING', 'BLOCKED'].includes(playerState.value)}
-              onTogglePlay={togglePlay}
-              onSeek={seekTo}
-              onSyncNow={syncNow}
-              onWatchAgain={watchAgain}
-              manual={manual.value}
-              onManualChange={setManual}
-              partnerMark={explainView.mark}
-              onAd={room.value.media?.kind === 'youtube' ? youtubeAd : undefined}
-              onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url')
-                && video.current
-                ? () => { if (video.current) void enterPip(video.current); }
-                : undefined}
-            />
+            {!queueOpen.value && (
+              <Controls
+                playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
+                pos={localPos.value}
+                duration={duration.value}
+                disabled={!isHost}
+                follow={follow}
+                onTogglePlay={togglePlay}
+                onSeek={seekTo}
+                onSyncNow={syncNow}
+                onWatchAgain={watchAgain}
+                manual={manual.value}
+                onManualChange={setManual}
+                partnerMark={explainView.mark}
+                onAd={room.value.media?.kind === 'youtube' ? youtubeAd : undefined}
+                onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url')
+                  && video.current
+                  ? () => { if (video.current) void enterPip(video.current); }
+                  : undefined}
+              />
+            )}
           </div>
           <VideoSheet
             open={videoOpen.value}
@@ -317,7 +345,8 @@ export function App() {
             color={color.value}
             name={name.value}
             manual={manual.value}
-            disabled={['STARTING', 'SEEKING', 'BLOCKED'].includes(playerState.value)}
+            disabled={!isHost}
+            follow={follow}
             error={error.value}
             onClose={() => (settingsOpen.value = false)}
             onName={(value) => updateProfile({ name: value })}
@@ -330,7 +359,7 @@ export function App() {
             onDebug={() => { settingsOpen.value = false; debugOpen.value = true; }}
             onPickVideo={() => { settingsOpen.value = false; videoOpen.value = true; }}
           />
-        </>
+        </div>
       )}
       <Debug />
     </>

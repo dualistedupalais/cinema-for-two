@@ -7,7 +7,10 @@ export interface ControlsProps {
   playing: boolean;
   pos: number;
   duration: number;
+  /** true only for the follower: playback controls belong to the host. */
   disabled?: boolean;
+  /** Host name shown to the follower; null for the host. */
+  follow?: string | null;
   onTogglePlay: () => void;
   onSeek: (sec: number) => void;
   onSyncNow: () => void;
@@ -54,6 +57,7 @@ export function Controls(props: ControlsProps): JSX.Element {
         <button
           class="controls-play"
           type="button"
+          disabled={props.disabled}
           aria-label={props.playing ? strings.pause : strings.play}
           onClick={props.onTogglePlay}
         >
@@ -66,6 +70,7 @@ export function Controls(props: ControlsProps): JSX.Element {
           max={max}
           step={0.1}
           value={value}
+          disabled={props.disabled}
           aria-label={strings.seek}
           onPointerDown={() => (active.value = true)}
           onPointerUp={commit}
@@ -82,6 +87,7 @@ export function Controls(props: ControlsProps): JSX.Element {
           {mark ? <span class="controls-mark">{mark}</span> : null}
         </div>
       </div>
+      {props.follow ? <p class="controls-follow">{strings.followHost(props.follow)}</p> : null}
       <div class="controls-actions">
         <button class="ghost" type="button" onClick={props.onSyncNow}>
           {strings.syncNow}
@@ -90,6 +96,7 @@ export function Controls(props: ControlsProps): JSX.Element {
           <button
             class="ghost"
             type="button"
+            disabled={props.disabled}
             onClick={props.onWatchAgain}
           >
             {strings.watchAgain()}

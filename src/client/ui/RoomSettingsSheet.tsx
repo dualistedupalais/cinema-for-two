@@ -10,6 +10,7 @@ export interface RoomSettingsSheetProps {
   name: string;
   manual: boolean;
   disabled: boolean;
+  follow?: string | null;
   error: string | null;
   onClose(): void;
   onName(value: string): void;
@@ -28,7 +29,15 @@ export function RoomSettingsSheet(props: RoomSettingsSheetProps): JSX.Element | 
   if (!props.open) return null;
 
   return (
-    <div class="sheet room-settings" role="dialog" aria-label={strings.roomSettingsTitle}>
+    <div
+      class="sheet room-settings"
+      role="dialog"
+      aria-modal="true"
+      aria-label={strings.roomSettingsTitle}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) props.onClose();
+      }}
+    >
       <section class="sheet-card">
         <div class="sheet-head">
           <h2 class="sheet-title">{strings.roomSettingsTitle}</h2>
@@ -91,14 +100,14 @@ export function RoomSettingsSheet(props: RoomSettingsSheetProps): JSX.Element | 
             </button>
           ))}
         </div>
+        {props.follow ? <p class="room-settings-label">{strings.followHost(props.follow)}</p> : null}
         <div class="room-settings-row">
-          <button class="ghost" type="button" disabled={props.disabled} onClick={props.onSyncNow}>
+          <button class="ghost" type="button" onClick={props.onSyncNow}>
             {strings.syncNow}
           </button>
           <button
             class="ghost"
             type="button"
-            disabled={props.disabled}
             aria-pressed={props.manual}
             onClick={() => props.onManual(!props.manual)}
           >

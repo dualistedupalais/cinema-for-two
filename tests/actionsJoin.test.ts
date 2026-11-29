@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RoomState, Seat } from '../src/shared/protocol';
 
 const ROOM_ID = '0123456789abcdef0123456789abcdef';
 const SECRET = 'abcdefghijklmnopqrstuv';
@@ -29,7 +30,8 @@ async function loadActions(fetchMock: ReturnType<typeof vi.fn>) {
   }));
   vi.doMock('../src/client/player/capabilities', () => ({ probeCaps: () => ({}) }));
   vi.doMock('../src/platform/haptics', () => ({ pulseHaptic: vi.fn() }));
-  vi.doMock('../src/client/app/playerBridge', () => ({ pushHuman: vi.fn() }));
+  const pushHuman = vi.fn();
+  vi.doMock('../src/client/app/playerBridge', () => ({ pushHuman, pushJoin: vi.fn() }));
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('localStorage', makeStorage());
   vi.stubGlobal('location', { pathname: '/', protocol: 'https:', host: 'example.test', origin: 'https://example.test' });
@@ -45,7 +47,7 @@ async function loadActions(fetchMock: ReturnType<typeof vi.fn>) {
   vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() });
   const actions = await import('../src/client/app/actions');
   const store = await import('../src/client/app/store');
-  return { actions, store, connect, pushState };
+  return { actions, store, connect, pushState, pushHuman };
 }
 
 const jsonResponse = (status: number, body: unknown): Response =>
@@ -108,5 +110,37 @@ describe('join on create/link tap (§2.2)', () => {
 
     expect(store.status.value).toBe('error');
     expect(connect).not.toHaveBeenCalled();
+  });
+});
+
+describe('only the host sends playback intents', () => {
+  const roomWithSeats = (): RoomState => ({
+    seats: { A: { online: true } as Seat, B: { online: true } as Seat },
+    playback: { intent: 'pause', pos: 0, epoch: 0, userSeq: 0 },
+  } as unknown as RoomState);
+
+  it('B (follower) cannot pause, play or seek; A can', async () => {
+    const { actions, store, pushHuman } = await loadActions(vi.fn());
+    store.room.value = roomWithSeats();
+    store.seat.value = 'B';
+
+    actions.togglePlay();
+    actions.seekTo(42);
+    expect(pushHuman).not.toHaveBeenCalled();
+
+    store.seat.value = 'A';
+    actions.togglePlay();
+    expect(pushHuman).toHaveBeenCalledWith({ kind: 'human', action: 'play', at: expect.any(Number) });
+  });
+
+  it('B becomes host when A leaves', async () => {
+    const { actions, store, pushHuman } = await loadActions(vi.fn());
+    const state = roomWithSeats();
+    (state.seats.A as Seat).online = false;
+    store.room.value = state;
+    store.seat.value = 'B';
+
+    actions.togglePlay();
+    expect(pushHuman).toHaveBeenCalledTimes(1);
   });
 });

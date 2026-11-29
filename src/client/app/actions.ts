@@ -1,4 +1,5 @@
 import type { ClientMessage, RecapMessage, RoomState, SeatId, ServerMessage, StatePatch } from '../../shared/protocol';
+import { canControl } from '../../shared/host';
 import { parseRoomLink, type RoomLink } from '../../shared/roomId';
 import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../worker/presence';
 import { probeCaps } from '../player/capabilities';
@@ -596,15 +597,20 @@ export function cancelCountdown(): void {
   countdown.value = null;
 }
 
+/** Only the host sends playback intents; the other seat follows the server. */
+function hostOnly(): boolean {
+  return !!room.value && !!seat.value && canControl(room.value.seats, seat.value);
+}
+
 export function togglePlay(): void {
   const playback = room.value?.playback;
-  if (!playback) return;
+  if (!playback || !hostOnly()) return;
   pushHuman({ kind: 'human', action: playback.intent === 'play' ? 'pause' : 'play', at: Date.now() });
   markIdleActivity();
 }
 
 export function seekTo(sec: number): void {
-  if (!Number.isFinite(sec) || sec < 0) return;
+  if (!Number.isFinite(sec) || sec < 0 || !hostOnly()) return;
   pushHuman({ kind: 'human', action: 'seek', pos: sec, at: Date.now() });
   markIdleActivity();
 }
@@ -616,7 +622,7 @@ export function watchAgain(): void {
 
 /** §7.3: manual resync is a button (§0.4(в)); it bypasses intent classification. */
 export function syncNow(): void {
-  sendCommand({ type: 'cmd.resync' });
+  sendCommand({ type: 'cmd.resync' }); // §0.4(в): allowed from either seat
 }
 
 export function setManual(value: boolean): void {
