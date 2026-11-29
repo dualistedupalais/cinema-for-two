@@ -31,6 +31,7 @@ import { mediaKey } from '../shared/mediaKey';
 import { buildRecap } from '../shared/recap';
 import { expectedPos, leadMs as computeLeadMs } from '../shared/playbackMath';
 import { hashSecret, timingSafeEqual } from '../shared/roomId';
+import { isClientMessage } from '../shared/validate';
 import {
   IDLE_AFTER_MS,
   isAway,
@@ -280,6 +281,8 @@ export class Room implements DurableObject {
     } catch {
       return;
     }
+    // §14: unknown types must not fall through to handleCommand and bump userSeq.
+    if (!isClientMessage(msg)) return;
 
     if (msg.type === 'hello') {
       this.handleHello(ws, msg, now);
