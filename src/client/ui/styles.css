@@ -284,12 +284,27 @@ button:disabled {
   min-width: 200px;
   min-height: 200px;
   border: 0;
+  pointer-events: none;
+}
+
+/* §10.1: прозрачный щит ловит тапы нативного UI YouTube, но не наши слои (2–5). */
+.stage-shield {
+  display: none;
+}
+
+.stage.youtube-mode .stage-shield {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: transparent;
+  pointer-events: auto;
 }
 
 .stage-overlay {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -529,6 +544,24 @@ button:disabled {
   border-radius: 18px;
 }
 
+/* Контроллер живёт внутри плеера: ползунок и кнопки занимают всю его ширину. */
+.stage > .controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 22px max(12px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  gap: 6px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(180deg, transparent, rgba(13, 13, 18, 0.92));
+}
+
 .controls-row,
 .controls-actions {
   display: flex;
@@ -591,6 +624,7 @@ button:disabled {
 
 .controls-actions {
   justify-content: space-between;
+  flex-wrap: wrap;
 }
 
 .controls-actions .ghost {
@@ -622,20 +656,14 @@ button:disabled {
 
 
 
-@media (max-width: 420px) {
-  .controls-actions {
-    flex-wrap: wrap;
-  }
-
-  .controls-actions .ghost {
-    flex: 1 1 calc(50% - 4px);
-  }
-}
-
 @media (orientation: landscape) and (max-height: 500px) {
   .controls,
   .stage-status {
     background: rgba(23, 23, 33, 0.78);
+  }
+
+  .stage > .controls {
+    background: linear-gradient(180deg, transparent, rgba(13, 13, 18, 0.88));
   }
 }
 
@@ -2309,7 +2337,7 @@ button:disabled {
 
 .stage-spinner {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   inset: 0;
   display: flex;
   flex-direction: column;
@@ -2344,13 +2372,20 @@ button:disabled {
 }
 
 .stage-quick {
+  --quick-clearance: 100px;
   position: absolute;
-  z-index: 3;
-  top: calc(var(--vvt, 0px) + max(58px, calc(env(safe-area-inset-top) + 52px)));
+  z-index: 4;
+  top: auto;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--quick-clearance));
   right: max(8px, env(safe-area-inset-right));
   display: flex;
   gap: 6px;
   pointer-events: none;
+}
+
+/* Когда контроллер внутри сцены, быстрые кнопки встают выше его верхнего края. */
+.stage > .stage-quick {
+  --quick-clearance: 170px;
 }
 
 .stage-quick-button {
@@ -2429,8 +2464,17 @@ button:disabled {
     padding: 0 10px;
   }
 
+  .stage {
+    right: auto;
+    width: calc(100% - min(320px, 46vw));
+  }
+
   .stage-quick {
-    top: calc(var(--vvt, 0px) + max(52px, calc(env(safe-area-inset-top) + 46px)));
+    top: auto;
+  }
+
+  .stage > .stage-quick {
+    --quick-clearance: 160px;
   }
 
   .stage-quick-button {
@@ -2685,31 +2729,27 @@ button:disabled {
   .room-dock {
     top: calc(var(--vvt, 0px) + max(52px, env(safe-area-inset-top)));
     bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--keyboard));
-    left: max(10px, env(safe-area-inset-left));
+    left: auto;
     right: max(10px, env(safe-area-inset-right));
-    width: auto;
+    width: min(320px, 46vw);
+    max-width: none;
+    margin: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, min(320px, 46vw));
-    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
-    column-gap: 8px;
+    grid-template-columns: minmax(0, min(320px, 46vw));
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
     row-gap: 6px;
   }
 
   .room-dock > .queue {
-    grid-column: 2;
+    grid-column: 1;
     grid-row: 1;
     align-self: start;
     width: 100%;
     max-height: 100%;
   }
 
-  .room-dock > .queue.queue-open {
-    grid-column: auto;
-    grid-row: auto;
-  }
-
   .room-dock > .chat {
-    grid-column: 2;
+    grid-column: 1;
     grid-row: 2;
     align-self: stretch;
     width: 100%;
@@ -2719,30 +2759,29 @@ button:disabled {
 
   .room-dock > .notice-stack {
     grid-column: 1;
-    grid-row: 1 / span 2;
+    grid-row: 3;
     align-self: end;
     width: 100%;
-    max-height: 100%;
+    max-height: 40%;
   }
 
   .room-dock > .lights-toggle {
+    position: static;
+    inset: auto;
     grid-column: 1;
-    grid-row: 3;
-    justify-self: start;
-    align-self: center;
-  }
-
-  .room-dock > .controls {
-    grid-column: 1 / -1;
-    grid-row: 3;
+    grid-row: 4;
     justify-self: end;
-    width: min(480px, calc(100% - 72px));
+    align-self: center;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    pointer-events: auto;
   }
 
   .room-dock .queue-panel {
     max-height: 100%;
   }
-
 }
 
 .room-dock.room-dock-queue-open {
@@ -2826,7 +2865,7 @@ button:disabled {
 
   @media (max-width: 640px) and (orientation: portrait) {
     :root {
-      --room-stage-height: max(140px, min(24vh, calc(var(--vvh, 100vh) - 420px)));
+      --room-stage-height: max(240px, min(38vh, calc(var(--vvh, 100vh) - 300px)));
       --room-content-top: calc(var(--vvt, 0px) + 56px + var(--room-stage-height) + 56px);
     }
 
@@ -2855,8 +2894,13 @@ button:disabled {
     }
 
     .stage-quick {
-      top: 8px;
+      top: auto;
+      bottom: var(--quick-clearance);
       right: max(12px, env(safe-area-inset-right));
+    }
+
+    .stage > .stage-quick {
+      --quick-clearance: 145px;
     }
 
     .info-strip {
@@ -2888,7 +2932,7 @@ button:disabled {
       width: 100%;
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr) auto;
+      grid-template-rows: minmax(0, 1fr);
       gap: 0;
     }
 
@@ -2946,46 +2990,50 @@ button:disabled {
       max-height: min(24vh, 200px);
     }
 
-    .room-dock > .controls {
-      grid-row: 2;
-      grid-column: 1;
-      width: 100%;
-      max-width: none;
+    .stage > .controls {
+      gap: 4px;
+      padding: 8px max(10px, env(safe-area-inset-right)) 6px
+        max(10px, env(safe-area-inset-left));
+    }
+
+    .stage > .controls .controls-row {
       gap: 6px;
-      padding: 8px max(10px, env(safe-area-inset-left)) 8px max(10px, env(safe-area-inset-right));
-      border-radius: 16px 16px 0 0;
     }
 
-    .room-dock > .controls .controls-row button {
-      flex-basis: 64px;
-      min-height: 64px;
+    .stage > .controls .controls-row button {
+      flex-basis: 56px;
+      min-height: 44px;
     }
 
-    .room-dock > .controls .controls-seek {
-      height: 28px;
+    .stage > .controls .controls-seek {
+      height: 24px;
     }
 
-    .room-dock > .controls .controls-follow {
+    .stage > .controls .controls-follow {
       font-size: 11px;
       line-height: 1.2;
     }
 
-    .room-dock > .controls .controls-actions {
-      flex-wrap: nowrap;
+    .stage > .controls .controls-actions {
       justify-content: flex-start;
-      gap: 6px;
-      overflow-x: auto;
-      scrollbar-width: none;
+      gap: 4px;
     }
 
-    .room-dock > .controls .controls-actions::-webkit-scrollbar {
-      display: none;
+    .stage > .controls .controls-actions .ghost,
+    .stage > .controls .controls-actions .ghost.controls-ad,
+    .stage > .controls .controls-actions .ghost.controls-pip {
+      flex: 1 1 calc(33% - 4px);
+      min-height: 34px;
+      padding: 0 5px;
+      font-size: 12px;
+      line-height: 1.15;
+      white-space: normal;
     }
 
-    .room-dock > .controls .controls-actions .ghost {
+    .stage > .controls .controls-actions .controls-manual {
       flex: 0 0 auto;
-      min-height: 40px;
-      padding: 0 10px;
+      min-height: 28px;
+      font-size: 12px;
     }
   }
 
@@ -3018,7 +3066,7 @@ button:disabled {
     }
 
     .stage-quick {
-      top: max(8px, env(safe-area-inset-top));
+      top: auto;
       right: max(12px, env(safe-area-inset-right));
     }
 
@@ -3162,5 +3210,217 @@ button:disabled {
   transform: rotate(90deg) !important;
   transform-origin: center !important;
   overflow: hidden !important;
+}
+
+/* Десктоп: видео слева ~74%, открытый чат справа ~26%, контроллер — внизу плеера. */
+@media (min-width: 900px) and (min-height: 500px) {
+  body {
+    padding: 0;
+  }
+
+  .room-screen {
+    width: 100%;
+    height: var(--vvh, 100vh);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .stage {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: auto;
+    width: 74%;
+    height: 100%;
+  }
+
+  .stage > .stage-quick {
+    --quick-clearance: 170px;
+  }
+
+  .room-dock {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    z-index: 12;
+    width: 26%;
+    height: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 72px 12px 12px;
+    border-left: 1px solid var(--line);
+    background: rgba(10, 10, 14, 0.82);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: auto;
+  }
+
+  .room-dock > .chat,
+  .room-dock > .chat:not(.chat-open),
+  .room-dock > .chat.chat-open {
+    position: static;
+    inset: auto;
+    width: 100%;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    pointer-events: auto;
+  }
+
+  .room-dock > .chat .chat-toggle,
+  .room-dock > .chat:not(.chat-open) .chat-toggle {
+    display: none;
+  }
+
+  .room-dock > .chat:not(.chat-open) .chat-title,
+  .room-dock > .chat:not(.chat-open) .chat-content {
+    display: flex;
+  }
+
+  .room-dock > .notice-stack {
+    position: static;
+    inset: auto;
+    width: 100%;
+    max-width: none;
+    max-height: 35%;
+    flex: 0 0 auto;
+    overflow-y: auto;
+  }
+
+  .room-dock > .queue:not(.queue-open) {
+    display: none;
+  }
+
+  .room-dock > .lights-toggle {
+    position: static;
+    inset: auto;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    align-self: flex-end;
+    pointer-events: auto;
+  }
+
+  .room-screen-chat-open .stage-overlay {
+    right: 0;
+  }
+
+  .info-strip {
+    top: calc(var(--vvt, 0px) + 64px);
+    left: 0;
+    right: auto;
+    width: 74%;
+    max-width: none;
+    margin: 0;
+  }
+}
+
+/* Ландшафт на телефоне: сцена слева, чат — правой колонкой, контроллер не лезет под чат. */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 700px) {
+  .stage {
+    right: auto;
+    width: calc(100% - min(320px, 46vw));
+  }
+
+  .stage > .stage-quick {
+    --quick-clearance: 160px;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--quick-clearance));
+  }
+
+  .room-dock {
+    top: calc(var(--vvt, 0px) + max(52px, env(safe-area-inset-top)));
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--keyboard));
+    left: auto;
+    right: max(10px, env(safe-area-inset-right));
+    width: min(320px, 46vw);
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  .room-dock > .chat,
+  .room-dock > .chat:not(.chat-open),
+  .room-dock > .chat.chat-open {
+    position: static;
+    inset: auto;
+    width: 100%;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: rgba(10, 10, 14, 0.82);
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    pointer-events: auto;
+  }
+
+  .room-dock > .chat .chat-toggle,
+  .room-dock > .chat:not(.chat-open) .chat-toggle {
+    display: none;
+  }
+
+  .room-dock > .chat:not(.chat-open) .chat-title,
+  .room-dock > .chat:not(.chat-open) .chat-content {
+    display: flex;
+  }
+
+  .room-dock > .notice-stack {
+    position: static;
+    inset: auto;
+    width: 100%;
+    max-width: none;
+    max-height: 40%;
+    flex: 0 0 auto;
+  }
+
+  .room-dock > .queue:not(.queue-open) {
+    display: none;
+  }
+
+  .room-dock > .lights-toggle {
+    position: static;
+    inset: auto;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    align-self: flex-end;
+    pointer-events: auto;
+  }
+
+  .room-screen-chat-open .stage-overlay {
+    right: 0;
+  }
+
+  .info-strip {
+    top: calc(var(--vvt, 0px) + max(96px, calc(env(safe-area-inset-top) + 48px)));
+    left: max(8px, env(safe-area-inset-left));
+    right: auto;
+    width: calc(100% - min(320px, 46vw) - 24px);
+    max-width: none;
+    margin: 0;
+  }
 }
 

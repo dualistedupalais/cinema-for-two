@@ -8,7 +8,9 @@ export interface StageProps {
   statusText?: string | null;
   blocked?: boolean;
   onUnblock?: () => void;
+  onOpenYouTube?: () => void;
   loading?: boolean;
+  shielded?: boolean;
   onFullscreen?: () => void;
   onPip?: () => void;
   children?: ComponentChildren;
@@ -24,6 +26,7 @@ export function Stage(props: StageProps): JSX.Element {
         {...{ 'webkit-playsinline': '' }}
         poster={props.poster ?? undefined}
       />
+      {props.shielded ? <div class="stage-shield" aria-hidden="true" /> : null}
       {(props.statusText || props.blocked) && (
         <div class="stage-overlay" role="status" aria-live="polite">
           {props.statusText && <p class="stage-status">{props.statusText}</p>}
@@ -35,6 +38,11 @@ export function Stage(props: StageProps): JSX.Element {
               onClick={props.onUnblock}
             >
               {strings.unblock}
+            </button>
+          )}
+          {props.onOpenYouTube && (
+            <button class="primary stage-external" type="button" onClick={props.onOpenYouTube}>
+              {strings.videoOpenYoutube}
             </button>
           )}
         </div>

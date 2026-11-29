@@ -88,7 +88,7 @@ export function browserYouTubeHost(): YouTubeHost {
       const yt = await api();
       const playerVars: Record<string, string | number> = {
         enablejsapi: 1, playsinline: 1, controls: 0, disablekb: 1,
-        fs: 0, rel: 0, iv_load_policy: 3,
+        fs: 0, rel: 0, modestbranding: 1, iv_load_policy: 3,
       };
       if (origin) playerVars.origin = origin;
       return new yt.Player(mount, {

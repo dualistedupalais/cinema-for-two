@@ -216,7 +216,30 @@ export function App() {
             onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url') && video.current
               ? () => { if (video.current) void enterPip(video.current); }
               : undefined}
-          />
+            shielded={room.value.media?.kind === 'youtube'}
+          >
+            {!queueOpen.value && (
+              <Controls
+                playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
+                pos={localPos.value}
+                duration={duration.value}
+                disabled={!isHost}
+                follow={follow}
+                onTogglePlay={togglePlay}
+                onSeek={seekTo}
+                onSyncNow={syncNow}
+                onWatchAgain={watchAgain}
+                manual={manual.value}
+                onManualChange={setManual}
+                partnerMark={explainView.mark}
+                onAd={room.value.media?.kind === 'youtube' ? youtubeAd : undefined}
+                onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url')
+                  && video.current
+                  ? () => { if (video.current) void enterPip(video.current); }
+                  : undefined}
+              />
+            )}
+          </Stage>
           <VkShield
             gate={vkGate.value}
             errorText={vkNotice.value}
@@ -309,27 +332,6 @@ export function App() {
               <Capsule value={capsule} format={fmtTime} />
             </div>
             <LightsOut on={lightsOut.value} onToggle={toggleLightsOut} />
-            {!queueOpen.value && (
-              <Controls
-                playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
-                pos={localPos.value}
-                duration={duration.value}
-                disabled={!isHost}
-                follow={follow}
-                onTogglePlay={togglePlay}
-                onSeek={seekTo}
-                onSyncNow={syncNow}
-                onWatchAgain={watchAgain}
-                manual={manual.value}
-                onManualChange={setManual}
-                partnerMark={explainView.mark}
-                onAd={room.value.media?.kind === 'youtube' ? youtubeAd : undefined}
-                onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url')
-                  && video.current
-                  ? () => { if (video.current) void enterPip(video.current); }
-                  : undefined}
-              />
-            )}
           </div>
           <VideoSheet
             open={videoOpen.value}
