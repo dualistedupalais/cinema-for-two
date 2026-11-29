@@ -21,6 +21,7 @@ import { expectedPos, leadMs as computeLeadMs } from '../shared/playbackMath';
 import { hashSecret, timingSafeEqual } from '../shared/roomId';
 import {
   IDLE_AFTER_MS,
+  isAway,
   isIdle,
   isOffline,
   lastSeenAt,
@@ -29,6 +30,7 @@ import {
   shouldCloseIdle,
   type IdlePlayback,
 } from './presence';
+import { blockerReason, updateBlockTtl, type BlockTtlMap } from './blockTtl';
 import {
   initStorage,
   loadRoom,
@@ -121,6 +123,8 @@ export class Room implements DurableObject {
   private autoStart = true;
   private clearSince: number | null = null;
   private cancels: number[] = [];
+  /** §6.10: when a blocker reason first appeared; cleared by any human command. */
+  private blockTtl: BlockTtlMap = {};
 
   constructor(state: DurableObjectState) {
     this.state = state;
@@ -460,11 +464,37 @@ export class Room implements DurableObject {
       this.broadcast({ playback: p });
       this.persist(now);
     }
+    this.runBlockTtl(online, now);
+  }
+
+  /** §6.10: level-based blockers expire into pause; no separate stall events. */
+  private runBlockTtl(online: readonly Seat[], now: number): void {
+    const awayPolicy = this.room?.awayPolicy ?? 'wait';
+    const current = online.flatMap((s) => {
+      const away = awayPolicy === 'wait' && isAway(s, now);
+      const reason = blockerReason({ away, state: s.rep?.state ?? null, reason: s.rep?.reason });
+      return reason ? [{ seatId: s.seatId, reason }] : [];
+    });
+    const next = updateBlockTtl(this.blockTtl, current, now);
+    this.blockTtl = next.map;
+    if (next.expired.length === 0) return;
+    this.playback = {
+      ...this.playback,
+      intent: 'pause',
+      pos: expectedPos(this.playback, now),
+      anchorAt: now,
+      startAt: null,
+      seq: this.playback.seq + 1,
+    };
+    this.blockTtl = {};
+    this.broadcast({ playback: this.playback });
+    this.persist(now);
   }
 
   private wakeIdle(now: number): void {
     this.lastCommandAt = now;
     this.idleSince = null;
+    this.blockTtl = {}; // §6.7: any human action resets anti-stuck timers
   }
 
   private idlePlayback(): IdlePlayback {
