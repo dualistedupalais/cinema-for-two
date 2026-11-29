@@ -1,0 +1,180 @@
+﻿import { afterEach, describe, expect, it, vi } from 'vitest';
+import { VkAdapter, type VkHost, type VkFrame } from '../src/client/player/vk';
+import { VK_ORIGIN } from '../src/client/player/vkProtocol';
+import type { Media } from '../src/shared/protocol';
+
+type MsgHandler = (event: { origin: string; source: unknown; data: unknown }) => void;
+
+class FakeFrame implements VkFrame {
+  contentWindow = { postMessage: vi.fn<(message: unknown, targetOrigin: string) => void>() };
+  src = '';
+  removed = false;
+  remove(): void { this.removed = true; }
+}
+
+function makeHost(startNow = 0): { host: VkHost; frame: FakeFrame; emit: (data: unknown, origin?: string, source?: unknown) => void; setNow: (n: number) => void; now: () => number } {
+  let now = startNow;
+  let handler: MsgHandler | null = null;
+  const frame = new FakeFrame();
+  const host: VkHost = {
+    create: () => frame,
+    listen: (h) => { handler = h; return () => { handler = null; }; },
+    now: () => now,
+  };
+  return {
+    host,
+    frame,
+    emit: (data, origin = VK_ORIGIN, source = frame.contentWindow) => { handler?.({ origin, source, data }); },
+    setNow: (n) => { now = n; },
+    now: () => now,
+  };
+}
+
+const vkMedia = (overrides?: Partial<Extract<Media['source'], { kind: 'vk' }>>): Media => ({
+  id: 'm-vk',
+  kind: 'vk',
+  title: 'vk',
+  duration: 541,
+  source: { kind: 'vk', oid: '-1', videoId: '2', hash: 'h', embedUrl: 'https://vkvideo.ru/video_ext.php?oid=-1&id=2', ...overrides },
+});
+
+const urlMedia: Media = { id: 'm-url', kind: 'url', title: 'u', duration: 1, source: { kind: 'url', url: 'https://x.test/v.mp4' } };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('VkAdapter', () => {
+  it('load requires VK media kind', async () => {
+    const { host } = makeHost();
+    const adapter = new VkAdapter(host);
+    await expect(adapter.load(urlMedia, 0, new AbortController().signal)).rejects.toThrow(/unsupported media kind/i);
+  });
+
+  it('sets iframe src via vkEmbedUrl with mandatory t and resolves on inited', async () => {
+    vi.useFakeTimers();
+    const { host, frame, emit } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 12.3, new AbortController().signal);
+    expect(frame.src).toBe('https://vkvideo.ru/video_ext.php?oid=-1&id=2&hash=h&hd=2&js_api=1&t=12.3');
+    emit({ event: 'inited', time: 12.3, duration: 541, state: 'unstarted', videoId: '-1_2' });
+    await expect(p).resolves.toBeUndefined();
+  });
+
+  it('rejects with timeout when no inited within 4s', async () => {
+    vi.useFakeTimers();
+    const { host } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    const assertion = expect(p).rejects.toThrow(/no inited in 4s/i);
+    await vi.advanceTimersByTimeAsync(4000);
+    await assertion;
+  });
+
+  it('rejects on abort and clears watchdog', async () => {
+    vi.useFakeTimers();
+    const { host } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const ac = new AbortController();
+    const p = adapter.load(vkMedia(), 0, ac.signal);
+    const assertion = expect(p).rejects.toThrow(/aborted/i);
+    ac.abort();
+    await assertion;
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+
+  it('ignores messages with wrong origin or wrong source', async () => {
+    vi.useFakeTimers();
+    const { host, frame, emit } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    emit({ event: 'inited', state: 'unstarted', videoId: '-1_2' }, 'https://evil.test', frame.contentWindow);
+    emit({ event: 'inited', state: 'unstarted', videoId: '-1_2' }, VK_ORIGIN, { postMessage() {} });
+    let settled = false;
+    void p.then(() => { settled = true; }, () => { settled = true; });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(settled).toBe(false);
+    emit({ event: 'inited', state: 'unstarted', videoId: '-1_2' }, VK_ORIGIN, frame.contentWindow);
+    await expect(p).resolves.toBeUndefined();
+  });
+
+  it('sends flat commands to VK_ORIGIN; seek is flat, others have params:{}', async () => {
+    vi.useFakeTimers();
+    const { host, frame, emit } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    emit({ event: 'inited', time: 0, duration: 10, state: 'unstarted', videoId: '-1_2' });
+    await p;
+
+    await adapter.play();
+    await adapter.pause();
+    await adapter.seek(33.5);
+    adapter.setMuted(true);
+    adapter.setMuted(false);
+
+    const calls = frame.contentWindow.postMessage.mock.calls;
+    expect(calls).toContainEqual([{ method: 'play', params: {} }, VK_ORIGIN]);
+    expect(calls).toContainEqual([{ method: 'pause', params: {} }, VK_ORIGIN]);
+    expect(calls).toContainEqual([{ method: 'seek', time: 33.5 }, VK_ORIGIN]);
+    expect(calls).toContainEqual([{ method: 'mute', params: {} }, VK_ORIGIN]);
+    expect(calls).toContainEqual([{ method: 'unmute', params: {} }, VK_ORIGIN]);
+    for (const [msg] of calls) {
+      if ((msg as { method?: string }).method === 'seek') {
+        expect(msg).not.toHaveProperty('params');
+        expect(msg).toHaveProperty('time');
+      }
+    }
+  });
+
+  it('play() returns blocked after autoplaySoundProhibited', async () => {
+    vi.useFakeTimers();
+    const { host, emit } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    emit({ event: 'inited', time: 0, duration: 10, state: 'unstarted', videoId: '-1_2' });
+    await p;
+    emit({ event: 'autoplaySoundProhibited', time: 0, duration: 10, state: 'unstarted', muted: true });
+    await expect(adapter.play()).resolves.toBe('blocked');
+  });
+
+  it('getTime extrapolates while playing; getDuration and getBufferedAhead contract', async () => {
+    vi.useFakeTimers();
+    const { host, emit, setNow } = makeHost(1000);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    emit({ event: 'inited', time: 0, duration: 541.52, state: 'unstarted', videoId: '-1_2' });
+    await p;
+    setNow(2000);
+    emit({ event: 'timeupdate', time: 10, duration: 541.52, state: 'playing', videoId: '-1_2' });
+    setNow(2500);
+    expect(adapter.getTime()).toBeCloseTo(10.5, 5);
+    expect(adapter.getDuration()).toBe(541.52);
+    expect(adapter.getBufferedAhead()).toBeNull();
+  });
+
+  it('setRate returns false and never posts setRate', async () => {
+    vi.useFakeTimers();
+    const { host, frame, emit } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    emit({ event: 'inited', time: 0, duration: 10, state: 'unstarted', videoId: '-1_2' });
+    await p;
+    await expect(adapter.setRate()).resolves.toBe(false);
+    expect(frame.contentWindow.postMessage.mock.calls.some(([msg]) => (msg as { method?: string }).method === 'setRate')).toBe(false);
+  });
+
+  it('destroy removes listener/watchdog/frame; late messages ignored', async () => {
+    vi.useFakeTimers();
+    const { host, frame, emit } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    emit({ event: 'inited', time: 0, duration: 10, state: 'unstarted', videoId: '-1_2' });
+    await p;
+    adapter.destroy();
+    expect(frame.removed).toBe(true);
+    emit({ event: 'timeupdate', time: 99, duration: 10, state: 'playing', videoId: '-1_2' });
+    expect(adapter.getTime()).toBeNull();
+    expect(adapter.getDuration()).toBeNull();
+  });
+});
+
