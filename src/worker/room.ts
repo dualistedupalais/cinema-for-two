@@ -30,7 +30,7 @@ import {
   shouldCloseIdle,
   type IdlePlayback,
 } from './presence';
-import { blockerReason, updateBlockTtl, type BlockTtlMap } from './blockTtl';
+import { BLOCK_TTL_MS, blockerReason, updateBlockTtl, type BlockTtlMap } from './blockTtl';
 import {
   initStorage,
   loadRoom,
@@ -79,6 +79,15 @@ function emptyPlayback(): Playback {
 
 function defaultColor(seatId: SeatId): string {
   return seatId === 'A' ? '#e85d75' : '#5da9e8';
+}
+
+/** §6.10: earliest blocker-TTL deadline; Infinity if none. Pure, for alarm scheduling. */
+export function nextBlockTtlDeadline(map: BlockTtlMap): number {
+  let next = Number.POSITIVE_INFINITY;
+  for (const entry of Object.values(map)) {
+    if (entry) next = Math.min(next, entry.since + BLOCK_TTL_MS[entry.reason]);
+  }
+  return next;
 }
 
 export function isStaleCommand(
@@ -649,6 +658,8 @@ export class Room implements DurableObject {
       if (deadline !== null) next = Math.min(next, deadline);
     }
     if (this.playback.startAt !== null) next = Math.min(next, this.playback.startAt);
+    // §6.10: TTL must expire even when no reports arrive.
+    next = Math.min(next, nextBlockTtlDeadline(this.blockTtl));
     if (!Number.isFinite(next)) {
       await this.state.storage.deleteAlarm();
       return;
