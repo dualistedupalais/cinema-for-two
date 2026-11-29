@@ -113,6 +113,23 @@ export function rememberCommand(seen: Set<string>, order: string[], cmdId: strin
   }
 }
 
+export function chooseSeat(
+  msg: Pick<HelloMessage, 'seatHint' | 'deviceId' | 'takeSeat'>,
+  occupied: Readonly<Record<SeatId, boolean>>,
+  devices: Readonly<Record<SeatId, string>>,
+): { seatId: SeatId } | { error: 'taken' | 'full' } {
+  if (msg.seatHint) {
+    if (!occupied[msg.seatHint] || devices[msg.seatHint] === msg.deviceId || msg.takeSeat) {
+      return { seatId: msg.seatHint };
+    }
+    return { error: 'taken' };
+  }
+  const same = SEAT_IDS.find((id) => devices[id] === msg.deviceId);
+  if (same) return { seatId: same };
+  const free = SEAT_IDS.find((id) => !occupied[id]);
+  return free ? { seatId: free } : { error: 'full' };
+}
+
 export class Room implements DurableObject {
   private readonly state: DurableObjectState;
   private room: RoomRow | null = null;
@@ -288,7 +305,11 @@ export class Room implements DurableObject {
       return;
     }
 
-    const choice = this.chooseSeat(msg);
+    const choice = chooseSeat(
+      msg,
+      { A: this.seats.A !== null, B: this.seats.B !== null },
+      this.devices,
+    );
     if ('error' in choice) {
       const human = choice.error === 'taken' ? 'Место занято — подтверди, что это ты' : 'Оба места заняты';
       this.send(ws, { type: 'error', code: choice.error, human });
@@ -341,20 +362,6 @@ export class Room implements DurableObject {
     this.broadcast({ seats: this.publicSeats() }, seatId);
     this.persist(now);
     void this.scheduleAlarm();
-  }
-
-  private chooseSeat(msg: HelloMessage): { seatId: SeatId } | { error: 'taken' | 'full' } {
-    if (msg.seatHint) {
-      const current = this.seats[msg.seatHint];
-      if (!current || this.devices[msg.seatHint] === msg.deviceId || msg.takeSeat) {
-        return { seatId: msg.seatHint };
-      }
-      return { error: 'taken' };
-    }
-    const free = SEAT_IDS.find((id) => this.seats[id] === null);
-    if (free) return { seatId: free };
-    const same = SEAT_IDS.find((id) => this.devices[id] === msg.deviceId);
-    return same ? { seatId: same } : { error: 'full' };
   }
 
   private canTake(seatId: SeatId, now: number): boolean {

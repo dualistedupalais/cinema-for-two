@@ -2,6 +2,7 @@ import type { ClientMessage, RoomState, ServerMessage, StatePatch } from '../../
 import { parseRoomLink, type RoomLink } from '../../shared/roomId';
 import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../worker/presence';
 import { probeCaps } from '../player/capabilities';
+import { createDeviceId } from './deviceId';
 import { completeCommand, type CommandInput } from './commands';
 import { humanError } from './errors';
 import { pushHuman } from './playerBridge';
@@ -44,11 +45,11 @@ function deviceId(): string {
   try {
     const saved = localStorage.getItem('cinema-device');
     if (saved) return saved;
-    const id = crypto.randomUUID();
+    const id = createDeviceId();
     localStorage.setItem('cinema-device', id);
     return id;
   } catch {
-    return crypto.randomUUID();
+    return createDeviceId();
   }
 }
 
@@ -216,12 +217,28 @@ export function leaveRoom(): void {
 export async function copyLink(): Promise<void> {
   if (!link.value) return;
   const url = `${location.origin}/r/${link.value.roomId}.${link.value.secret}`;
+  error.value = null;
   try {
     await navigator.clipboard.writeText(url);
-    addEvent('room: ссылка скопирована');
   } catch {
-    error.value = 'Не получилось скопировать — выдели ссылку вручную';
+    const field = document.querySelector<HTMLInputElement>('.link');
+    if (!field) {
+      error.value = 'Не получилось скопировать — выдели ссылку вручную';
+      return;
+    }
+    field.focus();
+    field.select();
+    try {
+      if (!document.execCommand('copy')) {
+        error.value = 'Не получилось скопировать — выдели ссылку вручную';
+        return;
+      }
+    } catch {
+      error.value = 'Не получилось скопировать — выдели ссылку вручную';
+      return;
+    }
   }
+  addEvent('room: ссылка скопирована');
 }
 
 export async function rotateLink(): Promise<void> {

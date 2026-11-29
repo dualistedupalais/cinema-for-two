@@ -60,7 +60,9 @@ export class RoomSocket {
   }
 
   setActive(): void {
-    if (this.pingTimer !== null) this.schedulePing();
+    if (this.pingTimer === null) return;
+    if (this.options.isActive?.() ?? true) this.initialPingsSent = 0;
+    this.schedulePing();
   }
 
   private open(): void {

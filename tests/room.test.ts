@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chooseSeat,
   isCurrentConnection,
   isStaleCommand,
   rememberCommand,
@@ -13,6 +14,39 @@ describe('room connection and command guards', () => {
     expect(isStaleCommand({ epoch: 3, baseUserSeq: 9 }, playback)).toBe(true);
     expect(isStaleCommand({ epoch: 4, baseUserSeq: 8 }, playback)).toBe(true);
     expect(isStaleCommand({ epoch: 4, baseUserSeq: 9 }, playback)).toBe(false);
+  });
+
+  describe('chooseSeat', () => {
+    const devices = { A: 'device-a', B: '' };
+
+    it('returns a known device to its existing seat before assigning a free seat', () => {
+      expect(chooseSeat({ deviceId: 'device-a' }, { A: true, B: false }, devices)).toEqual({
+        seatId: 'A',
+      });
+    });
+
+    it('assigns a new device the first free seat', () => {
+      expect(chooseSeat({ deviceId: 'new-device' }, { A: true, B: false }, devices)).toEqual({
+        seatId: 'B',
+      });
+    });
+
+    it('requires explicit takeover for an occupied hinted seat', () => {
+      const occupied = { A: true, B: false };
+
+      expect(chooseSeat({ deviceId: 'new-device', seatHint: 'A' }, occupied, devices)).toEqual({
+        error: 'taken',
+      });
+      expect(
+        chooseSeat({ deviceId: 'new-device', seatHint: 'A', takeSeat: true }, occupied, devices),
+      ).toEqual({ seatId: 'A' });
+    });
+
+    it('rejects a new device when both seats are occupied', () => {
+      expect(
+        chooseSeat({ deviceId: 'new-device' }, { A: true, B: true }, { A: 'a', B: 'b' }),
+      ).toEqual({ error: 'full' });
+    });
   });
 
   it('accepts only the connection whose connId is current for its seat', () => {

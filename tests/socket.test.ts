@@ -73,6 +73,49 @@ describe('RoomSocket ping schedule', () => {
     socket.close();
   });
 
+  it('restarts the fast calibration burst when the page becomes active', () => {
+    let active = true;
+    const socket = new RoomSocket({
+      url: 'wss://example.test/ws',
+      hello: {
+        deviceId: 'device',
+        caps: {
+          fineRate: false,
+          preciseSeek: false,
+          seekAccuracySec: 1,
+          reportsBuffering: false,
+          canHideControls: false,
+          canDetectAds: false,
+          timeResolutionMs: 250,
+          supportsPiP: false,
+          hasVolume: false,
+          latencyMs: 0,
+        },
+        tz: 'UTC',
+        lastSeq: 0,
+      },
+      onMessage: () => undefined,
+      isActive: () => active,
+    });
+
+    socket.connect();
+    const ws = MockWebSocket.instances[0];
+    ws?.onopen?.(new Event('open'));
+    vi.advanceTimersByTime(1_500);
+
+    active = false;
+    socket.setActive();
+    active = true;
+    socket.setActive();
+    vi.advanceTimersByTime(750);
+
+    const pings = ws?.sent
+      .map((data) => JSON.parse(data) as { type?: string })
+      .filter((message) => message.type === 'ping');
+    expect(pings).toHaveLength(9);
+    socket.close();
+  });
+
   it('close 1000 with reason idle gives closed status and no reconnect', () => {
     const statuses: string[] = [];
     const socket = new RoomSocket({
