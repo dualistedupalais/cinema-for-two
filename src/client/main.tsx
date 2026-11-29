@@ -1,8 +1,9 @@
 import { render } from 'preact';
+import { App } from './app/App';
+import { parseRoute } from './app/actions';
+import './ui/styles.css';
 
-function Bootstrap() {
-  return <div>Cinema for Two</div>;
-}
+parseRoute();
 
 const root = document.getElementById('app');
-if (root) render(<Bootstrap />, root);
+if (root) render(<App />, root);

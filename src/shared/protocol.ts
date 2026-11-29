@@ -1,0 +1,243 @@
+export const PROTOCOL_VERSION = 1;
+
+export const SEAT_IDS = Object.freeze(['A', 'B'] as const);
+export type SeatId = (typeof SEAT_IDS)[number];
+
+export function isSeatId(value: unknown): value is SeatId {
+  return value === 'A' || value === 'B';
+}
+
+export type MediaKind = 'vk' | 'youtube' | 'local' | 'url';
+
+export type MediaSource =
+  | { kind: 'vk'; oid: string; videoId: string; hash?: string; embedUrl: string }
+  | { kind: 'youtube'; videoId: string; embedUrl: string }
+  | { kind: 'local'; url: string; fingerprint: string }
+  | { kind: 'url'; url: string };
+
+export interface Media {
+  id: string;
+  kind: MediaKind;
+  title: string;
+  duration: number;
+  poster?: string;
+  source: MediaSource;
+}
+
+export interface Hold {
+  emoji: string;
+  until?: number;
+  by: SeatId;
+}
+
+export interface Playback {
+  intent: 'play' | 'pause';
+  pos: number;
+  anchorAt: number;
+  rate: number;
+  epoch: number;
+  seq: number;
+  userSeq: number;
+  by: SeatId | null;
+  startAt: number | null;
+  ended: boolean;
+  hold?: Hold;
+}
+
+export type ReportState = 'loading' | 'ready' | 'playing' | 'stalled' | 'blocked' | 'error';
+export type ReportReason = 'buffering' | 'ad' | 'manual' | 'error';
+
+export interface SeatReport {
+  epoch: number;
+  state: ReportState;
+  reason?: ReportReason;
+  pos: number;
+  rate: number;
+  bufferedAhead?: number;
+  rtt: number;
+  at: number;
+  ended?: boolean;
+  adSuspect?: boolean;
+  drift?: number;
+  videoId?: string;
+  startLate?: number;
+}
+
+export interface PlayerCaps {
+  fineRate: boolean;
+  preciseSeek: boolean;
+  seekAccuracySec: number;
+  reportsBuffering: boolean;
+  canHideControls: boolean;
+  canDetectAds: boolean;
+  timeResolutionMs: number;
+  supportsPiP: boolean;
+  hasVolume: boolean;
+  latencyMs: number;
+}
+
+export interface Seat {
+  seatId: SeatId;
+  name: string;
+  color: string;
+  online: boolean;
+  visible: boolean;
+  pip: boolean;
+  lastSeen: number;
+  tz: string;
+  ended: boolean;
+  caps: PlayerCaps;
+  rep: SeatReport | null;
+}
+
+export interface Progress {
+  mediaKey: string;
+  pos: number;
+  duration: number;
+  commonPos: number | null;
+  seatPos: Partial<Record<SeatId, number>>;
+  at: number;
+}
+
+export interface QueueItem {
+  id: string;
+  media: Media;
+  by: SeatId;
+  note?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  by: SeatId;
+  text: string;
+  at: number;
+}
+
+export interface HistoryEntry {
+  id: string;
+  mediaKey: string;
+  title: string;
+  at: number;
+  watchedSec: number;
+  rating?: 'love' | 'ok' | 'meh';
+}
+
+export interface Moment {
+  id: string;
+  mediaKey: string;
+  pos: number;
+  emoji: string;
+  text?: string;
+  by: SeatId;
+  seenBy: SeatId[];
+}
+
+export interface RoomState {
+  media: Media | null;
+  playback: Playback;
+  seats: Record<SeatId, Seat | null>;
+  progress: Progress | null;
+  queue: QueueItem[];
+  chat: ChatMessage[];
+  history: HistoryEntry[];
+  moments: Moment[];
+}
+
+export interface HelloMessage {
+  type: 'hello';
+  v: number;
+  deviceId: string;
+  seatHint?: SeatId;
+  name?: string;
+  color?: string;
+  takeSeat?: boolean;
+  caps: PlayerCaps;
+  tz: string;
+  lastSeq: number;
+}
+
+export interface PingMessage {
+  type: 'ping';
+  t0: number;
+  id: number;
+}
+
+export interface ReportMessage {
+  type: 'report';
+  mediaId: string;
+  epoch: number;
+  state: ReportState;
+  reason?: ReportReason;
+  pos: number;
+  rate: number;
+  bufferedAhead?: number;
+  rtt: number;
+  ended: boolean;
+  adSuspect: boolean;
+  drift?: number;
+  videoId?: string;
+  startLate?: number;
+}
+
+export interface PresenceMessage {
+  type: 'presence';
+  visible: boolean;
+  typing?: boolean;
+  pip?: boolean;
+}
+
+export interface CommandBase {
+  cmdId: string;
+  baseUserSeq: number;
+  epoch: number;
+}
+
+export type ClientCommand =
+  | (CommandBase & { type: 'cmd.play' })
+  | (CommandBase & { type: 'cmd.pause' })
+  | (CommandBase & { type: 'cmd.seek'; pos: number })
+  | (CommandBase & { type: 'cmd.rate'; rate: number })
+  | (CommandBase & { type: 'cmd.load'; media: Media })
+  | (CommandBase & { type: 'cmd.resync' });
+
+export type ClientMessage =
+  | HelloMessage
+  | PingMessage
+  | ReportMessage
+  | PresenceMessage
+  | ClientCommand;
+
+export interface WelcomeMessage {
+  type: 'welcome';
+  seat: SeatId;
+  state: RoomState;
+  serverNow: number;
+  v: number;
+}
+
+export interface PongMessage {
+  type: 'pong';
+  t0: number;
+  ts: number;
+  id: number;
+}
+
+export type StatePatch = Partial<Omit<RoomState, 'playback'>> & {
+  playback?: Partial<Playback>;
+};
+
+export interface StateMessage {
+  type: 'state';
+  seq: number;
+  patch: StatePatch;
+}
+
+export type ErrorCode = 'stale' | 'quota' | 'version' | 'taken' | 'full' | 'rate' | 'bad_room';
+
+export interface ErrorMessage {
+  type: 'error';
+  code: ErrorCode;
+  human: string;
+}
+
+export type ServerMessage = WelcomeMessage | PongMessage | StateMessage | ErrorMessage;

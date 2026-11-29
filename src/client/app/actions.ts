@@ -1,0 +1,187 @@
+import type { PlayerCaps, RoomState, ServerMessage, StatePatch } from '../../shared/protocol';
+import { parseRoomLink, type RoomLink } from '../../shared/roomId';
+import { addSample, type ClockSample } from '../net/clock';
+import { RoomSocket } from '../net/socket';
+import {
+  addEvent,
+  clock,
+  color,
+  error,
+  link,
+  name,
+  room,
+  route,
+  seat,
+  status,
+} from './store';
+
+const CAPS: PlayerCaps = {
+  fineRate: false,
+  preciseSeek: false,
+  seekAccuracySec: 1,
+  reportsBuffering: false,
+  canHideControls: false,
+  canDetectAds: false,
+  timeResolutionMs: 250,
+  supportsPiP: false,
+  hasVolume: false,
+  latencyMs: 0,
+};
+
+let socket: RoomSocket | null = null;
+
+function deviceId(): string {
+  try {
+    const saved = localStorage.getItem('cinema-device');
+    if (saved) return saved;
+    const id = crypto.randomUUID();
+    localStorage.setItem('cinema-device', id);
+    return id;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
+function timeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return 'UTC';
+  }
+}
+
+function wsUrl(target: RoomLink): string {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${location.host}/ws/${target.roomId}.${target.secret}`;
+}
+
+function applyPatch(current: RoomState, patch: StatePatch): RoomState {
+  return {
+    ...current,
+    ...patch,
+    playback: patch.playback ? { ...current.playback, ...patch.playback } : current.playback,
+    seats: patch.seats ? { ...current.seats, ...patch.seats } : current.seats,
+  };
+}
+
+function onSample(sample: ClockSample): void {
+  clock.value = addSample(clock.value, sample, performance.now());
+}
+
+function onMessage(msg: ServerMessage): void {
+  if (msg.type === 'welcome') {
+    seat.value = msg.seat;
+    room.value = msg.state;
+    addEvent(`welcome: место ${msg.seat}`);
+  } else if (msg.type === 'state') {
+    if (room.value) room.value = applyPatch(room.value, msg.patch);
+  } else if (msg.type === 'error') {
+    error.value = msg.human;
+    addEvent(`error: ${msg.code}`);
+  }
+}
+
+function connect(target: RoomLink): void {
+  socket?.close();
+  socket = new RoomSocket({
+    url: wsUrl(target),
+    hello: {
+      deviceId: deviceId(),
+      name: name.value.trim() || 'Гость',
+      color: color.value,
+      caps: CAPS,
+      tz: timeZone(),
+      lastSeq: 0,
+    },
+    onMessage,
+    onStatus: (next) => {
+      status.value = next;
+      addEvent(`socket: ${next}`);
+    },
+    onClockSample: onSample,
+    isActive: () => !document.hidden || room.value?.playback.intent === 'play',
+  });
+  socket.connect();
+  document.addEventListener('visibilitychange', sendPresence);
+  window.addEventListener('pagehide', leaveRoom);
+  window.addEventListener('online', sendPresence);
+}
+
+function sendPresence(): void {
+  socket?.send({ type: 'presence', visible: !document.hidden, pip: false });
+  socket?.setActive();
+}
+
+export function parseRoute(): void {
+  const parsed = parseRoomLink(location.pathname);
+  if (parsed) {
+    link.value = parsed;
+    route.value = 'room';
+    addEvent('room: ссылка найдена');
+    return;
+  }
+  route.value = 'home';
+}
+
+export async function createRoom(): Promise<void> {
+  error.value = null;
+  try {
+    const response = await fetch('/api/room', { method: 'POST' });
+    if (!response.ok) throw new Error(String(response.status));
+    const data = (await response.json()) as { roomId: string; secret: string; path: string };
+    link.value = { roomId: data.roomId, secret: data.secret };
+    route.value = 'room';
+    history.pushState({}, '', data.path);
+    addEvent('room: создана');
+  } catch {
+    error.value = 'Не получилось создать комнату';
+  }
+}
+
+export function useLink(raw: string): void {
+  let parsed = parseRoomLink(raw);
+  if (!parsed) {
+    try {
+      parsed = parseRoomLink(new URL(raw, location.origin).pathname);
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!parsed) {
+    error.value = 'Ссылка не похожа на приглашение';
+    return;
+  }
+  link.value = parsed;
+  route.value = 'room';
+  history.pushState({}, '', `/r/${parsed.roomId}.${parsed.secret}`);
+}
+
+export function joinRoom(): void {
+  if (!link.value) return;
+  error.value = null;
+  connect(link.value);
+}
+
+export function leaveRoom(): void {
+  socket?.close();
+  socket = null;
+  document.removeEventListener('visibilitychange', sendPresence);
+  window.removeEventListener('pagehide', leaveRoom);
+  window.removeEventListener('online', sendPresence);
+}
+
+export async function copyLink(): Promise<void> {
+  if (!link.value) return;
+  const url = `${location.origin}/r/${link.value.roomId}.${link.value.secret}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    addEvent('room: ссылка скопирована');
+  } catch {
+    error.value = 'Не получилось скопировать — выдели ссылку вручную';
+  }
+}
+
+export function roomUrl(): string {
+  if (!link.value) return '';
+  return `${location.origin}/r/${link.value.roomId}.${link.value.secret}`;
+}

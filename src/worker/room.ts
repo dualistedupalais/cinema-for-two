@@ -1,0 +1,522 @@
+import {
+  PROTOCOL_VERSION,
+  SEAT_IDS,
+  type ClientCommand,
+  type ClientMessage,
+  type HelloMessage,
+  type Media,
+  type Playback,
+  type PlayerCaps,
+  type PresenceMessage,
+  type ReportMessage,
+  type RoomState,
+  type Seat,
+  type SeatId,
+  type SeatReport,
+  type ServerMessage,
+  type StateMessage,
+} from '../shared/protocol';
+import { hashSecret, timingSafeEqual } from '../shared/roomId';
+import { isOffline, lastSeenAt, offlineAfter } from './presence';
+import {
+  initStorage,
+  loadRoom,
+  loadSeats,
+  loadState,
+  saveRoom,
+  saveSeat as saveSeatRow,
+  saveState,
+  type RoomRow,
+} from './storage';
+
+export type ConnectionAttachment = {
+  seatId: SeatId | null;
+  deviceId: string;
+  connId: number;
+  lastSeen: number;
+};
+
+const DEFAULT_CAPS: PlayerCaps = {
+  fineRate: false,
+  preciseSeek: false,
+  seekAccuracySec: 1,
+  reportsBuffering: false,
+  canHideControls: false,
+  canDetectAds: false,
+  timeResolutionMs: 250,
+  supportsPiP: false,
+  hasVolume: false,
+  latencyMs: 0,
+};
+
+function emptyPlayback(): Playback {
+  return {
+    intent: 'pause',
+    pos: 0,
+    anchorAt: 0,
+    rate: 1,
+    epoch: 0,
+    seq: 0,
+    userSeq: 0,
+    by: null,
+    startAt: null,
+    ended: false,
+  };
+}
+
+function defaultColor(seatId: SeatId): string {
+  return seatId === 'A' ? '#e85d75' : '#5da9e8';
+}
+
+export function expectedPos(playback: Playback, now: number): number {
+  if (playback.intent !== 'play' || playback.startAt === null || now < playback.startAt) {
+    return playback.pos;
+  }
+  return playback.pos + ((now - playback.anchorAt) / 1000) * playback.rate;
+}
+
+export function isStaleCommand(
+  cmd: Pick<ClientCommand, 'epoch' | 'baseUserSeq'>,
+  playback: Pick<Playback, 'epoch' | 'userSeq'>,
+): boolean {
+  return cmd.epoch !== playback.epoch || cmd.baseUserSeq < playback.userSeq;
+}
+
+export function isCurrentConnection(
+  att: ConnectionAttachment | null,
+  seatConn: Record<SeatId, number>,
+): att is ConnectionAttachment & { seatId: SeatId } {
+  return att?.seatId !== null && att?.seatId !== undefined && seatConn[att.seatId] === att.connId;
+}
+
+export function rememberCommand(seen: Set<string>, order: string[], cmdId: string): void {
+  seen.add(cmdId);
+  order.push(cmdId);
+  if (order.length > 64) {
+    const old = order.shift();
+    if (old) seen.delete(old);
+  }
+}
+
+export class Room implements DurableObject {
+  private readonly state: DurableObjectState;
+  private room: RoomRow | null = null;
+  private media: Media | null = null;
+  private playback: Playback = emptyPlayback();
+  private seats: Record<SeatId, Seat | null> = { A: null, B: null };
+  private devices: Record<SeatId, string> = { A: '', B: '' };
+  private sockets = new Map<SeatId, WebSocket>();
+  private seatConn: Record<SeatId, number> = { A: 0, B: 0 };
+  private takeLog: Record<SeatId, number[]> = { A: [], B: [] };
+  private cmdIds = new Set<string>();
+  private cmdOrder: string[] = [];
+  private seq = 0;
+  private connSeq = 0;
+
+  constructor(state: DurableObjectState) {
+    this.state = state;
+    state.blockConcurrencyWhile(async () => {
+      initStorage(state.storage);
+      this.room = loadRoom(state.storage);
+      this.restoreSeats();
+      this.restoreSockets();
+      const saved = loadState(state.storage);
+      if (saved) {
+        this.media = saved.media;
+        this.playback = saved.playback;
+      }
+      state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('__ka', '__ka'));
+    });
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get('Upgrade') !== 'websocket') {
+      return new Response('upgrade required', { status: 426 });
+    }
+    const roomId = request.headers.get('x-room-id') ?? '';
+    const secret = request.headers.get('x-room-secret') ?? '';
+    if (!roomId || !secret) return new Response('bad room', { status: 400 });
+
+    const secretHash = await hashSecret(secret);
+    if (!this.room) {
+      this.room = {
+        roomId,
+        secretHash,
+        createdAt: Date.now(),
+        awayPolicy: 'wait',
+        theme: 'dark',
+      };
+      saveRoom(this.state.storage, this.room);
+    } else if (!timingSafeEqual(secretHash, this.room.secretHash)) {
+      return new Response('forbidden', { status: 403 });
+    }
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
+    this.state.acceptWebSocket(server);
+    server.serializeAttachment({
+      seatId: null,
+      deviceId: '',
+      connId: 0,
+      lastSeen: 0,
+    } satisfies ConnectionAttachment);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const ts = Date.now();
+    const now = ts;
+    if (typeof message !== 'string') return;
+    let msg: ClientMessage;
+    try {
+      msg = JSON.parse(message) as ClientMessage;
+    } catch {
+      return;
+    }
+
+    if (msg.type === 'hello') {
+      this.handleHello(ws, msg, now);
+      return;
+    }
+
+    const att = ws.deserializeAttachment() as ConnectionAttachment | null;
+    if (!isCurrentConnection(att, this.seatConn)) return;
+    const seat = this.seats[att.seatId];
+    if (!seat) return;
+    this.touch(seat, ws, now, att);
+
+    if (msg.type === 'ping') this.send(ws, { type: 'pong', t0: msg.t0, ts, id: msg.id });
+    else if (msg.type === 'report') this.handleReport(seat, msg, now);
+    else if (msg.type === 'presence') this.handlePresence(seat, msg, now);
+    else this.handleCommand(seat, msg as ClientCommand, now);
+  }
+
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    const att = ws.deserializeAttachment() as ConnectionAttachment | null;
+    if (!isCurrentConnection(att, this.seatConn)) return;
+    const seat = this.seats[att.seatId];
+    if (!seat) return;
+    const now = Date.now();
+    seat.online = false;
+    seat.visible = false;
+    seat.pip = false;
+    seat.lastSeen = now;
+    this.sockets.delete(att.seatId);
+    this.saveSeat(seat, att.deviceId);
+    this.broadcast({ seats: this.publicSeats() });
+    this.persist(now);
+    void this.scheduleAlarm();
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    await this.webSocketClose(ws);
+  }
+
+  async alarm(): Promise<void> {
+    const now = Date.now();
+    let changed = false;
+    for (const id of SEAT_IDS) {
+      const seat = this.seats[id];
+      if (!seat?.online) continue;
+      if (isOffline(seat, now)) {
+        seat.online = false;
+        seat.visible = false;
+        seat.pip = false;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.broadcast({ seats: this.publicSeats() });
+      this.persist(now);
+    }
+    await this.scheduleAlarm();
+  }
+
+  private handleHello(ws: WebSocket, msg: HelloMessage, now: number): void {
+    if (msg.v !== PROTOCOL_VERSION) {
+      this.send(ws, { type: 'error', code: 'version', human: 'Обнови страницу' });
+      ws.close(1008, 'version');
+      return;
+    }
+    if (!msg.deviceId) {
+      ws.close(1008, 'bad hello');
+      return;
+    }
+
+    const choice = this.chooseSeat(msg);
+    if ('error' in choice) {
+      const human = choice.error === 'taken' ? 'Место занято — подтверди, что это ты' : 'Оба места заняты';
+      this.send(ws, { type: 'error', code: choice.error, human });
+      ws.close(4001, choice.error);
+      return;
+    }
+    const seatId = choice.seatId;
+    const takeover = this.seats[seatId] !== null && this.devices[seatId] !== msg.deviceId;
+    if (takeover && !this.canTake(seatId, now)) {
+      this.send(ws, { type: 'error', code: 'rate', human: 'Слишком часто забираешь место' });
+      ws.close(1008, 'rate');
+      return;
+    }
+
+    const old = this.sockets.get(seatId);
+    if (old && old !== ws) old.close(4001, 'taken');
+    const existing = this.seats[seatId];
+    const connId = (this.connSeq += 1);
+    const seat: Seat = {
+      seatId,
+      name: msg.name ?? existing?.name ?? 'Гость',
+      color: msg.color ?? existing?.color ?? defaultColor(seatId),
+      online: true,
+      visible: true,
+      pip: false,
+      lastSeen: now,
+      tz: msg.tz,
+      ended: false,
+      caps: msg.caps,
+      rep: null,
+    };
+    this.seats[seatId] = seat;
+    this.devices[seatId] = msg.deviceId;
+    this.seatConn[seatId] = connId;
+    this.sockets.set(seatId, ws);
+    ws.serializeAttachment({
+      seatId,
+      deviceId: msg.deviceId,
+      connId,
+      lastSeen: now,
+    } satisfies ConnectionAttachment);
+    this.saveSeat(seat, msg.deviceId);
+    this.send(ws, {
+      type: 'welcome',
+      seat: seatId,
+      state: this.snapshot(),
+      serverNow: now,
+      v: PROTOCOL_VERSION,
+    });
+    this.broadcast({ seats: this.publicSeats() }, seatId);
+    this.persist(now);
+    void this.scheduleAlarm();
+  }
+
+  private chooseSeat(msg: HelloMessage): { seatId: SeatId } | { error: 'taken' | 'full' } {
+    if (msg.seatHint) {
+      const current = this.seats[msg.seatHint];
+      if (!current || this.devices[msg.seatHint] === msg.deviceId || msg.takeSeat) {
+        return { seatId: msg.seatHint };
+      }
+      return { error: 'taken' };
+    }
+    const free = SEAT_IDS.find((id) => this.seats[id] === null);
+    if (free) return { seatId: free };
+    const same = SEAT_IDS.find((id) => this.devices[id] === msg.deviceId);
+    return same ? { seatId: same } : { error: 'full' };
+  }
+
+  private canTake(seatId: SeatId, now: number): boolean {
+    const recent = this.takeLog[seatId].filter((at) => now - at < 300_000);
+    this.takeLog[seatId] = recent;
+    if (recent.length >= 3) return false;
+    recent.push(now);
+    return true;
+  }
+
+  private handleReport(seat: Seat, msg: ReportMessage, now: number): void {
+    const rep: SeatReport = {
+      epoch: msg.epoch,
+      state: msg.state,
+      reason: msg.reason,
+      pos: msg.pos,
+      rate: msg.rate,
+      bufferedAhead: msg.bufferedAhead,
+      rtt: msg.rtt,
+      at: now,
+      ended: msg.ended,
+      adSuspect: msg.adSuspect,
+      drift: msg.drift,
+      videoId: msg.videoId,
+      startLate: msg.startLate,
+    };
+    seat.rep = rep;
+    seat.ended = msg.ended;
+    this.broadcast({ seats: this.publicSeats() });
+    this.persist(now);
+    void this.scheduleAlarm();
+  }
+
+  private handlePresence(seat: Seat, msg: PresenceMessage, now: number): void {
+    seat.visible = msg.visible;
+    seat.pip = msg.pip ?? false;
+    seat.lastSeen = now;
+    this.broadcast({ seats: this.publicSeats() });
+    this.persist(now);
+    void this.scheduleAlarm();
+  }
+
+  private handleCommand(seat: Seat, cmd: ClientCommand, now: number): void {
+    if (this.cmdIds.has(cmd.cmdId)) return;
+    if (isStaleCommand(cmd, this.playback)) {
+      this.sendError(seat.seatId, 'stale', 'Партнёр был быстрее');
+      return;
+    }
+    rememberCommand(this.cmdIds, this.cmdOrder, cmd.cmdId);
+    this.playback.userSeq += 1;
+    this.playback.by = seat.seatId;
+
+    if (cmd.type === 'cmd.load') {
+      this.media = cmd.media;
+      this.playback = {
+        ...emptyPlayback(),
+        epoch: this.playback.epoch + 1,
+        userSeq: this.playback.userSeq,
+        seq: this.playback.seq + 1,
+        by: seat.seatId,
+        pos: 0,
+        anchorAt: now,
+      };
+    } else if (cmd.type === 'cmd.play') {
+      this.playback.intent = 'play';
+    } else if (cmd.type === 'cmd.pause') {
+      this.playback.intent = 'pause';
+      this.playback.pos = expectedPos(this.playback, now);
+      this.playback.anchorAt = now;
+      this.playback.startAt = null;
+    } else if (cmd.type === 'cmd.seek') {
+      this.playback.epoch += 1;
+      this.playback.pos = cmd.pos;
+      this.playback.anchorAt = now;
+      this.playback.startAt = null;
+    } else if (cmd.type === 'cmd.rate') {
+      this.playback.rate = cmd.rate;
+    } else if (cmd.type === 'cmd.resync') {
+      this.playback.epoch += 1;
+      this.playback.pos = expectedPos(this.playback, now);
+      this.playback.anchorAt = now;
+      this.playback.startAt = null;
+    }
+
+    this.playback.seq += 1;
+    this.broadcast({ playback: this.playback, media: this.media });
+    this.persist(now);
+  }
+
+  private touch(
+    seat: Seat,
+    ws: WebSocket,
+    now: number,
+    attachment: ConnectionAttachment,
+  ): void {
+    const before = seat.lastSeen;
+    const auto = this.state.getWebSocketAutoResponseTimestamp(ws);
+    seat.lastSeen = lastSeenAt(now, auto ? auto.getTime() : null);
+    ws.serializeAttachment({ ...attachment, lastSeen: seat.lastSeen } satisfies ConnectionAttachment);
+    if (now - before > 60_000) this.saveSeat(seat);
+  }
+
+  private restoreSeats(): void {
+    for (const row of loadSeats(this.state.storage)) {
+      this.devices[row.seatId] = row.deviceId;
+      this.seats[row.seatId] = {
+        seatId: row.seatId,
+        name: row.name,
+        color: row.color,
+        online: false,
+        visible: false,
+        pip: false,
+        lastSeen: row.lastSeen,
+        tz: row.tz,
+        ended: false,
+        caps: { ...DEFAULT_CAPS },
+        rep: null,
+      };
+    }
+  }
+
+  private restoreSockets(): void {
+    for (const ws of this.state.getWebSockets()) {
+      const att = ws.deserializeAttachment() as ConnectionAttachment | null;
+      if (!att?.seatId) continue;
+      const seat = this.seats[att.seatId];
+      if (!seat) continue;
+      seat.online = true;
+      seat.lastSeen = Math.max(seat.lastSeen, att.lastSeen);
+      this.seatConn[att.seatId] = att.connId;
+      this.sockets.set(att.seatId, ws);
+      const auto = this.state.getWebSocketAutoResponseTimestamp(ws);
+      if (auto) seat.lastSeen = Math.max(seat.lastSeen, auto.getTime());
+    }
+  }
+
+  private publicSeats(): Record<SeatId, Seat | null> {
+    const result: Record<SeatId, Seat | null> = { A: null, B: null };
+    for (const id of SEAT_IDS) {
+      const seat = this.seats[id];
+      if (seat) result[id] = { ...seat, caps: { ...seat.caps }, rep: seat.rep ? { ...seat.rep } : null };
+    }
+    return result;
+  }
+
+  private snapshot(): RoomState {
+    return {
+      media: this.media,
+      playback: { ...this.playback },
+      seats: this.publicSeats(),
+      progress: null,
+      queue: [],
+      chat: [],
+      history: [],
+      moments: [],
+    };
+  }
+
+  private saveSeat(seat: Seat, deviceId = this.devices[seat.seatId]): void {
+    saveSeatRow(this.state.storage, {
+      seatId: seat.seatId,
+      name: seat.name,
+      color: seat.color,
+      deviceId,
+      tz: seat.tz,
+      lastSeen: seat.lastSeen,
+    });
+  }
+
+  private persist(now: number): void {
+    saveState(this.state.storage, this.snapshot(), now);
+  }
+
+  private broadcast(patch: StateMessage['patch'], except?: SeatId): void {
+    this.seq += 1;
+    const msg: StateMessage = { type: 'state', seq: this.seq, patch };
+    for (const [id, ws] of this.sockets) {
+      if (id !== except) this.send(ws, msg);
+    }
+  }
+
+  private sendError(seatId: SeatId, code: 'stale', human: string): void {
+    const ws = this.sockets.get(seatId);
+    if (ws) this.send(ws, { type: 'error', code, human });
+  }
+
+  private send(ws: WebSocket, msg: ServerMessage): void {
+    try {
+      ws.send(JSON.stringify(msg));
+    } catch {
+      // socket may be closed between checks
+    }
+  }
+
+  private async scheduleAlarm(): Promise<void> {
+    const now = Date.now();
+    let next = Number.POSITIVE_INFINITY;
+    for (const id of SEAT_IDS) {
+      const seat = this.seats[id];
+      if (!seat?.online) continue;
+      next = Math.min(next, seat.lastSeen + offlineAfter(seat.visible));
+    }
+    if (!Number.isFinite(next)) {
+      await this.state.storage.deleteAlarm();
+      return;
+    }
+    const current = await this.state.storage.getAlarm();
+    if (current === null || next < current) await this.state.storage.setAlarm(next);
+  }
+}
