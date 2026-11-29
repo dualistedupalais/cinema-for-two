@@ -2,6 +2,7 @@
 
 Источник истины: `docs/DECISIONS.md` (v3.2). Одна задача = один файл/функция, ≤ 80 строк.
 Проверка каждой задачи: `npm run typecheck` + `npx vitest run <файл>`.
+Актуальный роадмап после объединения workflow: `docs/ROADMAP.md` (v1, 29.11.2026); review — `docs/REVIEW.md`.
 
 ## Этап −1 · Раскладка и каркас
 - [x] B1 — `docs/`, `prompts/`, `AGENTS.md`, пути в конфиге
