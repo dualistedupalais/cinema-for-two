@@ -1,6 +1,8 @@
-import type { PlayerCaps, RoomState, ServerMessage, StatePatch } from '../../shared/protocol';
+import type { RoomState, ServerMessage, StatePatch } from '../../shared/protocol';
 import { parseRoomLink, type RoomLink } from '../../shared/roomId';
 import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../worker/presence';
+import { probeCaps } from '../player/capabilities';
+import { rememberSystemEvent } from '../sync/systemEvents';
 import { addSample, type ClockSample } from '../net/clock';
 import { RoomSocket } from '../net/socket';
 import {
@@ -17,21 +19,10 @@ import {
   status,
 } from './store';
 
-const CAPS: PlayerCaps = {
-  fineRate: false,
-  preciseSeek: false,
-  seekAccuracySec: 1,
-  reportsBuffering: false,
-  canHideControls: false,
-  canDetectAds: false,
-  timeResolutionMs: 250,
-  supportsPiP: false,
-  hasVolume: false,
-  latencyMs: 0,
-};
-
 let socket: RoomSocket | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
+/** §3.2: last system/lifecycle event; source for isSystemPause in the reconciler. */
+let lastSystemEventAt: number | null = null;
 
 /** §3.3: prompt after 5 min idle + 20 min; any command/answer restarts it. */
 function markIdleActivity(): void {
@@ -106,7 +97,7 @@ function connect(target: RoomLink): void {
       deviceId: deviceId(),
       name: name.value.trim() || 'Гость',
       color: color.value,
-      caps: CAPS,
+      caps: probeCaps(document.createElement('video')),
       tz: timeZone(),
       lastSeq: 0,
     },
@@ -125,13 +116,27 @@ function connect(target: RoomLink): void {
   });
   socket.connect();
   document.addEventListener('visibilitychange', sendPresence);
+  window.addEventListener('pageshow', markSystemEvent);
   window.addEventListener('pagehide', leaveRoom);
+  window.addEventListener('webkitpresentationmodechanged', markSystemEvent);
+  document.addEventListener('enterpictureinpicture', markSystemEvent);
+  document.addEventListener('leavepictureinpicture', markSystemEvent);
   window.addEventListener('online', sendPresence);
 }
 
 function sendPresence(): void {
+  lastSystemEventAt = rememberSystemEvent(Date.now());
   socket?.send({ type: 'presence', visible: !document.hidden, pip: false });
   socket?.setActive();
+}
+
+/** §3.2: document.hidden alone is insufficient — events arrive with a delay. */
+function markSystemEvent(): void {
+  lastSystemEventAt = rememberSystemEvent(Date.now());
+}
+
+export function systemEventAt(): number | null {
+  return lastSystemEventAt;
 }
 
 export function parseRoute(): void {
@@ -196,7 +201,11 @@ export function leaveRoom(): void {
   idleTimer = null;
   idlePrompt.value = false;
   document.removeEventListener('visibilitychange', sendPresence);
+  window.removeEventListener('pageshow', markSystemEvent);
   window.removeEventListener('pagehide', leaveRoom);
+  window.removeEventListener('webkitpresentationmodechanged', markSystemEvent);
+  document.removeEventListener('enterpictureinpicture', markSystemEvent);
+  document.removeEventListener('leavepictureinpicture', markSystemEvent);
   window.removeEventListener('online', sendPresence);
 }
 
