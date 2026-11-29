@@ -149,6 +149,15 @@ export const strings = {
   recapHot: (emoji: string, count: number, pos: string) => `${emoji} ${count} на ${pos}`,
   recapToPartner: (name: string) => `К ${name}`,
   recapBringPartner: (name: string) => `Вернуть ${name} к общему`,
+  /** §20 №10: финал на двоих — оценки раскрываются одновременно. */
+  finaleTitle: 'Финал на двоих',
+  finaleRateLabel: (emoji: '😍' | '🙂' | '😐') =>
+    ({ '😍': 'Очень понравилось', '🙂': 'Понравилось', '😐': 'Так себе' })[emoji],
+  finaleSkip: 'Пропустить',
+  finaleSent: 'Оценка отправлена, ждём партнёра',
+  finaleYou: 'Ты',
+  finaleSkipped: (name: string) => `${name} пропустил`,
+  finaleWaiting: (name: string) => `Ждём ${name}…`,
   statusOffline: 'не в сети',
   statusTelegram: 'в Telegram',
   statusTyping: 'печатает',

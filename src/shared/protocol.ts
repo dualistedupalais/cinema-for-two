@@ -136,6 +136,14 @@ export interface Moment {
   seenBy: SeatId[];
 }
 
+/** §20 №10: both ratings open together at `ended`, or on the next entry. */
+export type FinaleEmoji = '😍' | '🙂' | '😐';
+export interface FinaleState {
+  ratings: Partial<Record<SeatId, FinaleEmoji>>;
+  skipped: SeatId[];
+  revealed: boolean;
+}
+
 export interface RoomState {
   media: Media | null;
   playback: Playback;
@@ -145,6 +153,7 @@ export interface RoomState {
   chat: ChatMessage[];
   history: HistoryEntry[];
   moments: Moment[];
+  finale?: FinaleState;
 }
 
 export interface HelloMessage {
@@ -224,6 +233,8 @@ export interface QueueAddMessage { type: 'queue.add'; media: Media }
 export interface QueueMoveMessage { type: 'queue.move'; id: string; dir: -1 | 1 }
 /** §20 №17: mark a partner's capsule as seen; server dedupes by seat. */
 export interface SeenMessage { type: 'seen'; id: string }
+/** §20 №10: absent `emoji` means «Пропустить»; no rating is stored. */
+export interface RatingMessage { type: 'rating'; emoji?: FinaleEmoji }
 
 export type ClientMessage =
   | HelloMessage
@@ -238,7 +249,8 @@ export type ClientMessage =
   | ProgressMessage
   | QueueAddMessage
   | QueueMoveMessage
-  | SeenMessage;
+  | SeenMessage
+  | RatingMessage;
 
 export interface WelcomeMessage {
   type: 'welcome';

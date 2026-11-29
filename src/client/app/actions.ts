@@ -340,6 +340,11 @@ export function sendTyping(on: boolean): void {
   if (on) typingTimer = setTimeout(() => sendTyping(false), 3_000);
 }
 
+/** §20 №10: finale rating; no emoji means «Пропустить». */
+export function sendRating(emoji?: '😍' | '🙂' | '😐'): void {
+  socket?.send({ type: 'rating', ...(emoji ? { emoji } : {}) });
+}
+
 /** §20 №17: capsule acknowledged locally, then relayed so it never pops up again. */
 export function sendSeen(id: string): void {
   if (id) socket?.send({ type: 'seen', id });

@@ -16,6 +16,7 @@ import { Together } from '../ui/Together';
 import { Recap } from '../ui/Recap';
 import { Hint } from '../ui/Hint';
 import { Capsule } from '../ui/Capsule';
+import { Finale } from '../ui/Finale';
 import { CapsuleWatcher } from './capsules';
 import { HintWatcher } from './hintWatcher';
 import { useExplain } from './useExplain';
@@ -26,8 +27,8 @@ import { partnerTime } from './partnerTime';
 import {
   addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearHint, clearReaction,
   clearRecap, clearTogether, loadLink, moveQueueItem, releaseHold, seekTo, sendChat, sendHold,
-  sendProposal, sendReact, sendSeen, sendToServer, sendTyping, setManual, syncNow,
-  systemEventAt, toggleLightsOut, togglePlay, watchAgain,
+  sendProposal, sendRating, sendReact, sendSeen, sendToServer, sendTyping, setManual,
+  syncNow, systemEventAt, toggleLightsOut, togglePlay, watchAgain,
 } from './actions';
 import { blocked, clock, countdown, duration, hint, lightsOut, localPos, manual, playerState, proposal, reaction, recap, resume, room, route, seat, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
 
@@ -180,6 +181,23 @@ export function App() {
             <Countdown value={countdown.value} />
             <Together value={together.value} format={fmtTime} />
             <Capsule value={capsule} format={fmtTime} />
+            <Finale
+              value={{
+                ended: !!playback?.ended,
+                finale: room.value.finale ?? null,
+                self: seat.value ?? 'A',
+                names: {
+                  A: room.value.seats.A?.name ?? 'A',
+                  B: room.value.seats.B?.name ?? 'B',
+                },
+                colors: {
+                  A: room.value.seats.A?.color ?? '#8d8d99',
+                  B: room.value.seats.B?.color ?? '#8d8d99',
+                },
+              }}
+              onRate={sendRating}
+              onSkip={() => sendRating()}
+            />
           </Stage>
           <Prompts
             proposal={proposal.value}

@@ -4,6 +4,8 @@ import {
   type ChatMessage,
   type ClientCommand,
   type ClientMessage,
+  type FinaleEmoji,
+  type FinaleState,
   type HelloMessage,
   type HistoryEntry,
   type Media,
@@ -13,6 +15,7 @@ import {
   type Playback,
   type PlayerCaps,
   type PresenceMessage,
+  type RatingMessage,
   type ReportMessage,
   type RoomState,
   type Seat,
@@ -90,6 +93,26 @@ function defaultColor(seatId: SeatId): string {
   return seatId === 'A' ? '#e85d75' : '#5da9e8';
 }
 
+/** §20 №10: emoji → saved history rating. */
+const FINALE_RATINGS: Readonly<Record<FinaleEmoji, NonNullable<HistoryEntry['rating']>>> = {
+  '😍': 'love',
+  '🙂': 'ok',
+  '😐': 'meh',
+};
+
+function emptyFinale(): FinaleState {
+  return { ratings: {}, skipped: [], revealed: false };
+}
+
+function finaleResponded(finale: FinaleState, id: SeatId): boolean {
+  return finale.ratings[id] !== undefined || finale.skipped.includes(id);
+}
+
+/** §20 №10: `in` would also accept prototype keys like «constructor». */
+function isFinaleEmoji(value: string | undefined): value is FinaleEmoji {
+  return value !== undefined && Object.prototype.hasOwnProperty.call(FINALE_RATINGS, value);
+}
+
 /** §6.10: earliest blocker-TTL deadline; Infinity if none. Pure, for alarm scheduling. */
 export function nextBlockTtlDeadline(map: BlockTtlMap): number {
   let next = Number.POSITIVE_INFINITY;
@@ -165,6 +188,7 @@ export class Room implements DurableObject {
   private moments: Moment[] = [];
   private queue: QueueItem[] = [];
   private history: HistoryEntry[] = [];
+  private finale: FinaleState = emptyFinale();
   private progress: Progress | null = null;
   /** §20 №9: last moment-reaction per seat, in memory only. */
   private lastReact: Partial<Record<SeatId, { emoji: string; pos: number; at: number }>> = {};
@@ -200,6 +224,7 @@ export class Room implements DurableObject {
         this.momentTotal = this.moments.length;
         this.queue = saved.queue ?? [];
         this.history = saved.history ?? [];
+        this.finale = saved.finale ?? emptyFinale();
         this.progress = saved.progress ?? null;
       }
       state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('__ka', '__ka'));
@@ -271,6 +296,7 @@ export class Room implements DurableObject {
     else if (msg.type === 'report') this.handleReport(seat, msg, now);
     else if (msg.type === 'presence') this.handlePresence(seat, msg, now);
     else if (msg.type === 'seen') this.handleSeen(seat, msg.id);
+    else if (msg.type === 'rating') this.handleRating(seat, msg, now);
     else if (msg.type === 'chat' || msg.type === 'react' || msg.type === 'hold') {
       this.handleSocial(seat, msg, now);
     } else if (msg.type === 'proposal' || msg.type === 'progress') {
@@ -404,6 +430,12 @@ export class Room implements DurableObject {
       lastSeen: now,
     } satisfies ConnectionAttachment);
     this.saveSeat(seat, msg.deviceId);
+    const other: SeatId = seatId === 'A' ? 'B' : 'A';
+    // §20 №10: a disconnect clears `playback.ended`, but a prior rating proves the film ended.
+    if (!this.finale.revealed && finaleResponded(this.finale, other)) {
+      this.revealFinale(now);
+      this.broadcast({ finale: this.finale }, seatId);
+    }
     this.send(ws, {
       type: 'welcome',
       seat: seatId,
@@ -489,6 +521,35 @@ export class Room implements DurableObject {
     moment.seenBy.push(seat.seatId);
     this.broadcast({ moments: this.moments });
     this.persist(Date.now());
+  }
+
+  /** §20 №10: ratings open together, then one history entry; «Пропустить» stores nothing. */
+  private handleRating(seat: Seat, msg: RatingMessage, now: number): void {
+    if (!this.playback.ended || finaleResponded(this.finale, seat.seatId)) return;
+    if (isFinaleEmoji(msg.emoji)) this.finale.ratings[seat.seatId] = msg.emoji;
+    else this.finale.skipped.push(seat.seatId);
+    if (SEAT_IDS.every((id) => finaleResponded(this.finale, id))) this.revealFinale(now);
+    this.broadcast({ finale: this.finale });
+    this.persist(now);
+  }
+
+  private revealFinale(now: number): void {
+    if (this.finale.revealed) return;
+    this.finale.revealed = true;
+    const rating = Object.values(this.finale.ratings)[0];
+    if (!rating || !this.media) return;
+    this.history = [
+      ...this.history,
+      {
+        id: `finale-${now}`,
+        mediaKey: mediaKey(this.media),
+        title: this.media.title,
+        at: now,
+        watchedSec: this.media.duration ?? 0,
+        rating: FINALE_RATINGS[rating],
+      },
+    ].slice(-50);
+    this.broadcast({ history: this.history });
   }
 
   private handleSocial(
@@ -617,6 +678,7 @@ export class Room implements DurableObject {
     this.playback.by = seat.seatId;
 
     let resumeTo: { pos: number; at: number; duration?: number } | null = null;
+    const finaleBefore = this.finale;
     if (cmd.type === 'cmd.load') resumeTo = this.loadMedia(cmd.media, seat.seatId, now);
     else if (cmd.type === 'cmd.play') {
       this.playback.intent = 'play';
@@ -645,7 +707,11 @@ export class Room implements DurableObject {
     }
 
     this.playback.seq += 1;
-    this.broadcast({ playback: this.playback, media: this.media });
+    this.broadcast({
+      playback: this.playback,
+      media: this.media,
+      ...(this.finale !== finaleBefore ? { finale: this.finale } : {}),
+    });
     if (resumeTo) {
       const ws = this.sockets.get(seat.seatId);
       if (ws) this.send(ws, { type: 'resume', ...resumeTo });
@@ -658,6 +724,7 @@ export class Room implements DurableObject {
     const key = mediaKey(media);
     const saved = this.progress?.mediaKey === key && this.progress.pos > 0 ? this.progress : null;
     this.media = media;
+    this.finale = emptyFinale();
     this.playback = {
       ...emptyPlayback(),
       epoch: this.playback.epoch + 1,
@@ -871,6 +938,7 @@ export class Room implements DurableObject {
       chat: this.chat,
       history: this.history,
       moments: this.moments,
+      finale: this.finale,
     };
   }
 
