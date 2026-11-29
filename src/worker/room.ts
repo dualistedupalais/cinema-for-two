@@ -16,6 +16,7 @@ import {
   type ServerMessage,
   type StateMessage,
 } from '../shared/protocol';
+import { expectedPos } from '../shared/playbackMath';
 import { hashSecret, timingSafeEqual } from '../shared/roomId';
 import {
   IDLE_AFTER_MS,
@@ -75,13 +76,6 @@ function emptyPlayback(): Playback {
 
 function defaultColor(seatId: SeatId): string {
   return seatId === 'A' ? '#e85d75' : '#5da9e8';
-}
-
-export function expectedPos(playback: Playback, now: number): number {
-  if (playback.intent !== 'play' || playback.startAt === null || now < playback.startAt) {
-    return playback.pos;
-  }
-  return playback.pos + ((now - playback.anchorAt) / 1000) * playback.rate;
 }
 
 export function isStaleCommand(

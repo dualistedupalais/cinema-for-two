@@ -27,7 +27,7 @@
 - [x] S1.12 — ротация секрета §2.1 (сохраняет историю)
 
 ## Этап 2 · Ядро синхронизации до UI
-- [ ] S2.1 — `shared/playbackMath.ts`
+- [x] S2.1 — `shared/playbackMath.ts`
 - [ ] S2.2 — `shared/evaluate.ts`
 - [ ] S2.3 — `client/sync/*`
 - [ ] S2.4 — `FakeAdapter` + симулятор
