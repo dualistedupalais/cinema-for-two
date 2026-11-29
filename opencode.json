@@ -49,8 +49,7 @@
     "qa": {
       "description": "Тесты vitest, проверка tsc strict, сценарии симулятора, поиск багов и регрессий",
       "mode": "subagent",
-      "model": "opencode/mimo-v2.6-flash-free",
-      "variant": "low",
+      "model": "opencode/big-pickle",
       "prompt": "{file:./prompts/qa.md}"
     }
   }
