@@ -16,7 +16,8 @@ import {
   type ServerMessage,
   type StateMessage,
 } from '../shared/protocol';
-import { expectedPos } from '../shared/playbackMath';
+import { evaluate, isBlocker } from '../shared/evaluate';
+import { expectedPos, leadMs as computeLeadMs } from '../shared/playbackMath';
 import { hashSecret, timingSafeEqual } from '../shared/roomId';
 import {
   IDLE_AFTER_MS,
@@ -117,6 +118,9 @@ export class Room implements DurableObject {
   private connSeq = 0;
   private lastCommandAt = Date.now();
   private idleSince: number | null = null;
+  private autoStart = true;
+  private clearSince: number | null = null;
+  private cancels: number[] = [];
 
   constructor(state: DurableObjectState) {
     this.state = state;
@@ -184,6 +188,7 @@ export class Room implements DurableObject {
 
     if (msg.type === 'hello') {
       this.handleHello(ws, msg, now);
+      this.runEvaluate(now);
       this.refreshIdle(now);
       return;
     }
@@ -198,6 +203,7 @@ export class Room implements DurableObject {
     else if (msg.type === 'report') this.handleReport(seat, msg, now);
     else if (msg.type === 'presence') this.handlePresence(seat, msg, now);
     else this.handleCommand(seat, msg as ClientCommand, now);
+    this.runEvaluate(now);
     this.refreshIdle(now);
   }
 
@@ -215,6 +221,7 @@ export class Room implements DurableObject {
     this.saveSeat(seat, att.deviceId);
     this.broadcast({ seats: this.publicSeats() });
     this.persist(now);
+    this.runEvaluate(now);
     this.refreshIdle(now);
     void this.scheduleAlarm();
   }
@@ -240,6 +247,7 @@ export class Room implements DurableObject {
       this.broadcast({ seats: this.publicSeats() });
       this.persist(now);
     }
+    this.runEvaluate(now);
     this.refreshIdle(now);
     await this.scheduleAlarm();
   }
@@ -425,6 +433,35 @@ export class Room implements DurableObject {
     this.persist(now);
   }
 
+  /** §6.7: evaluate() after every message/disconnect/alarm; only it assigns startAt. */
+  private runEvaluate(now: number): void {
+    const online = SEAT_IDS.map((id) => this.seats[id]).filter((s): s is Seat => !!s && s.online);
+    const awayPolicy = this.room?.awayPolicy ?? 'wait';
+    const blocked = online.some((s) => isBlocker(s, this.playback.epoch, this.playback.startAt, now, awayPolicy));
+    if (blocked || online.length === 0) this.clearSince = null;
+    else this.clearSince ??= now;
+    const rttMax = Math.max(0, ...online.map((s) => s.rep?.rtt ?? 0));
+    const before = this.playback;
+    const result = evaluate({
+      playback: before,
+      seats: online,
+      now,
+      autoStart: this.autoStart,
+      awayPolicy,
+      leadMs: computeLeadMs(rttMax),
+      clearSince: this.clearSince,
+      cancels: this.cancels,
+    });
+    this.autoStart = result.autoStart;
+    this.cancels = result.cancels;
+    const p = result.playback;
+    if (p.startAt !== before.startAt || p.epoch !== before.epoch || p.pos !== before.pos || p.anchorAt !== before.anchorAt) {
+      this.playback = p;
+      this.broadcast({ playback: p });
+      this.persist(now);
+    }
+  }
+
   private wakeIdle(now: number): void {
     this.lastCommandAt = now;
     this.idleSince = null;
@@ -581,6 +618,7 @@ export class Room implements DurableObject {
       const deadline = nextIdleDeadline(this.idleSince, now);
       if (deadline !== null) next = Math.min(next, deadline);
     }
+    if (this.playback.startAt !== null) next = Math.min(next, this.playback.startAt);
     if (!Number.isFinite(next)) {
       await this.state.storage.deleteAlarm();
       return;
