@@ -38,4 +38,11 @@ export const strings = {
   syncNow: 'Синхронизировать сейчас',
   manualMode: 'Ручной режим',
   unblock: 'Нажми ▶, чтобы продолжить',
+  seatTakenHint: 'Кажется, это ты — просто с другого устройства',
+  takeMine: 'Это я, забрать место',
+  seatsFullHint: 'Оба места заняты. Выбери, какое забрать',
+  takeSeatA: 'Забрать место A',
+  takeSeatB: 'Забрать место B',
+  evictedAt: (time: string) => `Место забрали в ${time}`,
+  returnSeat: 'Вернуть',
 } as const;

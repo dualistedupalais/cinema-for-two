@@ -1,4 +1,4 @@
-import type { ClientMessage, RoomState, ServerMessage, StatePatch } from '../../shared/protocol';
+import type { ClientMessage, RoomState, SeatId, ServerMessage, StatePatch } from '../../shared/protocol';
 import { parseRoomLink, type RoomLink } from '../../shared/roomId';
 import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../worker/presence';
 import { probeCaps } from '../player/capabilities';
@@ -14,6 +14,7 @@ import {
   clock,
   color,
   error,
+  evictedAt,
   idlePrompt,
   link,
   manual,
@@ -22,10 +23,13 @@ import {
   route,
   seat,
   status,
+  takeover,
 } from './store';
 
 let socket: RoomSocket | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
+/** §2.2: seat requested by the previous join, reused for takeover/return. */
+let seatHint: SeatId | null = null;
 /** §3.2: last system/lifecycle event; source for isSystemPause in the reconciler. */
 let lastSystemEventAt: number | null = null;
 
@@ -90,11 +94,13 @@ function onMessage(msg: ServerMessage): void {
     if (msg.patch.playback) markIdleActivity();
   } else if (msg.type === 'error') {
     error.value = humanError(msg.code, msg.human);
+    if (msg.code === 'taken') takeover.value = { seat: seatHint, reason: 'taken' };
+    else if (msg.code === 'full') takeover.value = { seat: null, reason: 'full' };
     addEvent(`error: ${msg.code}`);
   }
 }
 
-function connect(target: RoomLink): void {
+function connect(target: RoomLink, take = false): void {
   socket?.close();
   socket = new RoomSocket({
     url: wsUrl(target),
@@ -102,11 +108,20 @@ function connect(target: RoomLink): void {
       deviceId: deviceId(),
       name: name.value.trim() || 'Гость',
       color: color.value,
+      ...(seatHint ? { seatHint } : {}),
+      takeSeat: take,
       caps: probeCaps(document.createElement('video')),
       tz: timeZone(),
       lastSeq: 0,
     },
     onMessage,
+    onClose: (code, reason) => {
+      // A rejected takeover also closes with 4001 'taken', but that client has no seat.
+      if (code !== 4001 || reason !== 'taken' || seat.value === null) return;
+      evictedAt.value = new Date().toLocaleTimeString('ru-RU');
+      seat.value = null;
+      addEvent('socket: место забрали');
+    },
     onStatus: (next) => {
       status.value = next;
       if (next === 'closed' || next === 'error') {
@@ -188,10 +203,14 @@ export function useLink(raw: string): void {
   history.pushState({}, '', `/r/${parsed.roomId}.${parsed.secret}`);
 }
 
-export function joinRoom(): void {
+/** §2.2: `take` requires an explicit tap; `hint` is the seat being reclaimed. */
+export function joinRoom(take = false, hint: SeatId | null = null): void {
   if (!link.value) return;
+  if (hint !== null) seatHint = hint;
   error.value = null;
-  connect(link.value);
+  takeover.value = null;
+  evictedAt.value = null;
+  connect(link.value, take);
 }
 
 export function answerIdle(): void {
@@ -205,6 +224,8 @@ export function leaveRoom(): void {
   if (idleTimer !== null) clearTimeout(idleTimer);
   idleTimer = null;
   idlePrompt.value = false;
+  takeover.value = null;
+  evictedAt.value = null;
   document.removeEventListener('visibilitychange', sendPresence);
   window.removeEventListener('pageshow', markSystemEvent);
   window.removeEventListener('pagehide', leaveRoom);

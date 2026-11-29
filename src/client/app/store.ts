@@ -17,6 +17,10 @@ export const clock = signal<ClockState>(emptyClockState());
 export const events = signal<string[]>([]);
 export const debugOpen = signal(false);
 export const idlePrompt = signal(false);
+/** §2.2: explicit seat takeover confirmation; `seat: null` means the room is full. */
+export const takeover = signal<{ seat: SeatId | null; reason: 'taken' | 'full' } | null>(null);
+/** §2.2:evicted client waits for a tap, with the time shown in the banner. */
+export const evictedAt = signal<string | null>(null);
 /** §7.3: manual mode disables drift correction; only UI hints remain. */
 export const manual = signal(false);
 /** §8.2: reconciler state machine, mirrored for the UI. */

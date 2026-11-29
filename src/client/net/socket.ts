@@ -12,6 +12,8 @@ export interface SocketOptions {
   hello: Omit<HelloMessage, 'type' | 'v'>;
   onMessage: (msg: ServerMessage) => void;
   onStatus?: (status: SocketStatus) => void;
+  /** §2.2: terminal close (4001) must reach the UI with its reason (taken/full/rotated). */
+  onClose?: (code: number, reason: string) => void;
   onClockSample?: (sample: ClockSample) => void;
   isActive?: () => boolean;
 }
@@ -84,6 +86,7 @@ export class RoomSocket {
       this.clearTimers();
       this.ws = null;
       if (this.stopped || event.code === 4001 || (event.code === 1000 && event.reason === 'idle')) {
+        if (!this.stopped && event.code === 4001) this.options.onClose?.(event.code, event.reason);
         this.setStatus('closed');
         return;
       }

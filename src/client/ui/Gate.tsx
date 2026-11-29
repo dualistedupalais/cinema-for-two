@@ -2,12 +2,14 @@ import { useSignal } from '@preact/signals';
 import {
   color,
   error,
+  evictedAt,
   idlePrompt,
   link,
   name,
   route,
   seat,
   status,
+  takeover,
 } from '../app/store';
 import { answerIdle, copyLink, createRoom, joinRoom, roomUrl, rotateLink, useLink } from '../app/actions';
 import { strings } from './strings';
@@ -41,9 +43,43 @@ export function Gate() {
     );
   }
 
+  const notice = takeover.value;
+  const evicted = evictedAt.value;
+
   return (
     <main class="gate">
       <h1>{strings.appName}</h1>
+      {notice ? (
+        <section class="card idle-card" role="status">
+          {notice.reason === 'full' ? (
+            <>
+              <p class="muted">{strings.seatsFullHint}</p>
+              <div class="link-actions">
+                <button class="primary" onClick={() => joinRoom(true, 'A')}>
+                  {strings.takeSeatA}
+                </button>
+                <button class="primary" onClick={() => joinRoom(true, 'B')}>
+                  {strings.takeSeatB}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p class="muted">{strings.seatTakenHint}</p>
+              <button class="primary" onClick={() => joinRoom(true)}>
+                {strings.takeMine}
+              </button>
+            </>
+          )}
+        </section>
+      ) : evicted ? (
+        <section class="card idle-card" role="status">
+          <p class="muted">{strings.evictedAt(evicted)}</p>
+          <button class="primary" onClick={() => joinRoom(true)}>
+            {strings.returnSeat}
+          </button>
+        </section>
+      ) : null}
       <p class="muted">{strings.linkHint}</p>
       {link.value && (
         <div class="link-row">
@@ -73,13 +109,13 @@ export function Gate() {
           value={color.value}
           onInput={(event) => (color.value = event.currentTarget.value)}
         />
-        <button class="primary" disabled={busy} onClick={joinRoom}>
+        <button class="primary" disabled={busy} onClick={() => joinRoom()}>
           {status.value === 'open' ? strings.connected : strings.joinRoom}
         </button>
         {seat.value && <p class="muted">{strings.seat}: {seat.value}</p>}
         {status.value === 'reconnecting' && <p class="muted">{strings.reconnecting}</p>}
         {status.value === 'closed' && <p class="muted">{strings.closed}</p>}
-        {error.value && <p class="error">{error.value}</p>}
+        {error.value && !notice && !evicted && <p class="error">{error.value}</p>}
       </section>
       {idlePrompt.value && (
         <section class="card idle-card">
