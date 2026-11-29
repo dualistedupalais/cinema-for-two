@@ -9,14 +9,15 @@ import { StatusBar } from '../ui/StatusBar';
 import { Chat } from '../ui/Chat';
 import { Reactions } from '../ui/Reactions';
 import { Prompts } from '../ui/Prompts';
+import { Countdown } from '../ui/Countdown';
 import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
 import { fingerToast, seatStatus } from './seatStatus';
 import {
-  answerProposal, answerResume, clearReaction, seekTo, sendChat, sendHold, sendReact,
-  sendToServer, setManual, syncNow, systemEventAt, togglePlay,
+  answerProposal, answerResume, cancelCountdown, clearReaction, releaseHold, seekTo, sendChat,
+  sendHold, sendReact, sendToServer, setManual, syncNow, systemEventAt, togglePlay,
 } from './actions';
-import { blocked, duration, localPos, manual, playerState, proposal, reaction, resume, room, route, seat, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
+import { blocked, countdown, duration, localPos, manual, playerState, proposal, reaction, resume, room, route, seat, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
 
 function fmtTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -44,6 +45,12 @@ export function App() {
   }, [reaction.value]);
 
   const playback = room.value?.playback;
+  useEffect(() => {
+    if (!playback?.hold) cancelCountdown();
+  }, [playback?.hold]);
+
+  useEffect(() => () => cancelCountdown(), []);
+
   useEffect(() => {
     if (!playback || !room.value) return;
     const key = `${playback.seq}-${playback.by}-${playback.intent}`;
@@ -93,7 +100,9 @@ export function App() {
               hold={room.value?.playback.hold ?? null}
               onReact={(emoji, kind) => sendReact(emoji, localPos.value, kind)}
               onHold={sendHold}
+              onResume={room.value?.playback.hold ? releaseHold : undefined}
             />
+            <Countdown value={countdown.value} />
           </Stage>
           <Prompts
             proposal={proposal.value}

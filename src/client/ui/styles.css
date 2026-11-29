@@ -288,6 +288,42 @@ button:disabled {
   pointer-events: auto;
 }
 
+/* §12.3/§20 №5: отсчёт поверх сцены, без блокировки касаний. */
+.countdown {
+  position: fixed;
+  z-index: 5;
+  top: var(--vvt, 0px);
+  left: 0;
+  right: 0;
+  height: var(--vvh, 100%);
+  display: grid;
+  place-items: center;
+  background: rgba(13, 13, 18, 0.35);
+  pointer-events: none;
+}
+
+.countdown-number {
+  padding: 0.12em 0.28em;
+  border-radius: 999px;
+  background: rgba(23, 23, 33, 0.72);
+  color: var(--text);
+  font-size: clamp(88px, 22vmin, 180px);
+  font-weight: 700;
+  line-height: 1;
+  animation: countdown-in 140ms ease-out;
+}
+
+@keyframes countdown-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .controls {
   --keyboard: max(0px, calc(100vh - var(--vvh, 100vh)));
   position: fixed;
@@ -675,12 +711,26 @@ button:disabled {
   text-shadow: 0 0 24px currentColor;
 }
 
+.reaction-hold-plate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
 .reaction-hold {
   margin: 0;
   padding: 6px 12px;
   border-radius: 999px;
   background: rgba(23, 23, 33, 0.9);
   font-size: 15px;
+  animation: chat-in 140ms ease-out;
+}
+
+.reaction-resume {
+  pointer-events: auto;
+  min-height: 44px;
   animation: chat-in 140ms ease-out;
 }
 

@@ -79,6 +79,7 @@ export const strings = {
   holdPopcorn: '🍿',
   holdAction: (emoji: string) => `Пауза: ${emoji}`,
   holdPlate: (emoji: string) => `⏳ ${emoji} — пауза`,
+  countdownLabel: 'Отсчёт',
   proposalAsk: (pos: string) => `Вернуться на ${pos}?`,
   proposalYes: 'Да',
   proposalNo: 'Нет',

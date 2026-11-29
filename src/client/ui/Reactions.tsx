@@ -20,6 +20,7 @@ export interface ReactionsProps {
   hold?: HeldReaction | null;
   onReact: (emoji: string, kind: 'moment' | 'pulse') => void;
   onHold: (emoji: string) => void;
+  onResume?: () => void;
 }
 
 const EMOJI = [
@@ -46,9 +47,16 @@ export function Reactions(props: ReactionsProps): JSX.Element {
         </div>
       )}
       {props.hold && (
-        <p class="reaction-hold" role="status">
-          {strings.holdPlate(props.hold.emoji)}
-        </p>
+        <div class="reaction-hold-plate">
+          <p class="reaction-hold" role="status">
+            {strings.holdPlate(props.hold.emoji)}
+          </p>
+          {props.onResume && (
+            <button class="primary reaction-resume" type="button" onClick={props.onResume}>
+              {strings.resumeContinue}
+            </button>
+          )}
+        </div>
       )}
       <div class="reaction-row">
         {EMOJI.map((item) => (

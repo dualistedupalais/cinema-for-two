@@ -8,12 +8,14 @@ import { humanError } from './errors';
 import { pushHuman } from './playerBridge';
 import { rememberSystemEvent } from '../sync/systemEvents';
 import { pulseHaptic } from '../../platform/haptics';
+import { countdownDigit, COUNTDOWN_MS } from './countdown';
 import { addSample, type ClockSample } from '../net/clock';
 import { RoomSocket } from '../net/socket';
 import {
   addEvent,
   clock,
   color,
+  countdown,
   error,
   evictedAt,
   idlePrompt,
@@ -352,6 +354,34 @@ export function answerProposal(accept: boolean): void {
 
 export function clearReaction(): void {
   reaction.value = null;
+}
+
+/** §20 №5: a visual 3-2-1; the play intent is sent only after the last digit. */
+let countdownTimer: ReturnType<typeof setInterval> | null = null;
+
+export function releaseHold(): void {
+  if (!room.value?.playback.hold || countdownTimer !== null) return;
+  const started = Date.now();
+  countdown.value = 3;
+  pulseHaptic();
+  countdownTimer = setInterval(() => {
+    const digit = countdownDigit(Date.now() - started);
+    if (digit === null) {
+      cancelCountdown();
+      togglePlay();
+      return;
+    }
+    if (digit !== countdown.value) {
+      countdown.value = digit;
+      pulseHaptic();
+    }
+  }, 100);
+}
+
+export function cancelCountdown(): void {
+  if (countdownTimer !== null) clearInterval(countdownTimer);
+  countdownTimer = null;
+  countdown.value = null;
 }
 
 export function togglePlay(): void {

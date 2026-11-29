@@ -42,6 +42,8 @@ export const reaction = signal<{ emoji: string; pos: number; by: SeatId; kind: '
 export const proposal = signal<{ by: SeatId; pos: number; at: number } | null>(null);
 /** §20 №2: saved progress wins over `t=` in the link; the client offers a choice. */
 export const resume = signal<{ pos: number; at: number } | null>(null);
+/** §12.3/§20 №5: visual 3-2-1 before the human play intent that releases a hold. */
+export const countdown = signal<3 | 2 | 1 | null>(null);
 
 export function addEvent(text: string): void {
   const stamp = new Date().toLocaleTimeString('ru-RU');
