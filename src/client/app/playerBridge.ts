@@ -5,7 +5,7 @@ import { clockFresh, median, rtt, serverNow } from '../net/clock';
 import { Html5Adapter } from '../player/html5';
 import { VkAdapter, VkUnavailableError } from '../player/vk';
 import { browserVkHost } from '../player/vkHost';
-import { YouTubeAdapter } from '../player/youtube';
+import { YouTubeAdapter, YT_API_ERROR } from '../player/youtube';
 import { browserYouTubeHost } from '../player/youtubeApi';
 import type { PlayerAdapter, PlayerState } from '../player/PlayerAdapter';
 import { createVkShieldBridge, type ShieldContext } from './vkShieldBridge';
@@ -93,6 +93,7 @@ function ensureAdapter(media: Media | null): void {
     vkErrorUrl.value = null;
     adapter = new YouTubeAdapter(browserYouTubeHost(), stage ?? config.video, location.origin, {
       onError: (text) => { vkNotice.value = text; addEvent(text); },
+      onRecovered: () => { if (vkNotice.value === YT_API_ERROR) vkNotice.value = null; },
       onAd: () => { ytAd = true; vkNotice.value = AD_TEXT; addEvent('YouTube: подозрение рекламы (§10.4)'); },
       onAdEnd: () => { ytAd = false; vkNotice.value = null; },
     });
@@ -189,7 +190,7 @@ function tick(): void {
     onLoadError: (err) => {
       if (/abort/i.test(err.message)) return;
       if (adapterKind === 'youtube') {
-        vkNotice.value = 'YouTube не загрузился — проверьте адблок';
+        vkNotice.value = 'YouTube не загрузился. Попробуйте открыть видео отдельно.';
         addEvent('YouTube: таймаут инициализации IFrame API (§10.3)');
         return;
       }

@@ -323,6 +323,48 @@ describe('YouTubeAdapter (§8, §10)', () => {
     expect(h.adapter.getTime()).toBeNull();
   });
 
+  it('reports an incomplete player API instead of throwing during time polling', async () => {
+    const errors: string[] = [];
+    const h = makeHarness({ onError: (text) => errors.push(text) });
+    await loadReady(h);
+    Reflect.deleteProperty(h.player, 'getCurrentTime');
+
+    expect(() => h.adapter.getTime()).not.toThrow();
+    expect(h.adapter.getTime()).toBeNull();
+    expect(errors).toEqual([
+      'Встроенный плеер YouTube не отвечает. Попробуйте открыть видео отдельно.',
+    ]);
+  });
+
+  it('missing getVideoData is not a player failure — no false banner (§10.4)', async () => {
+    const errors: string[] = [];
+    const h = makeHarness({ onError: (text) => errors.push(text) });
+    await loadReady(h);
+    Reflect.deleteProperty(h.player, 'getVideoData');
+
+    expect(() => h.adapter.getPlayerState()).not.toThrow();
+    expect(errors).toEqual([]);
+    expect(h.adapter.getPlayerState()).not.toBe('ERROR');
+  });
+
+  it('recovers from a transient missing API: banner cleared, state no longer ERROR', async () => {
+    const recovered = vi.fn();
+    const errors: string[] = [];
+    const h = makeHarness({ onError: (text) => errors.push(text), onRecovered: recovered });
+    await loadReady(h);
+    const original = h.player.getCurrentTime;
+    Reflect.deleteProperty(h.player, 'getCurrentTime');
+    expect(h.adapter.getTime()).toBeNull();
+    expect(errors).toHaveLength(1);
+    expect(h.adapter.getPlayerState()).toBe('ERROR');
+
+    h.player.getCurrentTime = original;
+    h.player.time = 7;
+    expect(h.adapter.getTime()).toBe(7);
+    expect(recovered).toHaveBeenCalledTimes(1);
+    expect(h.adapter.getPlayerState()).not.toBe('ERROR');
+  });
+
   it('setRate picks the nearest supported rate and returns true only on exact match', async () => {
     const h = makeHarness();
     await loadReady(h);

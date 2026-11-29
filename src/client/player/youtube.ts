@@ -6,10 +6,15 @@ import { youtubeError } from './youtubeErrors';
 export interface YouTubeAdapterEvents {
   /** §10.3/§10.4: human error text and the ad heuristic reach the UI, not the server. */
   onError?: (text: string) => void;
+  /** Essential API methods came back — the UI may drop the error banner. */
+  onRecovered?: () => void;
   onAd?: () => void;
   /** §10.4: the ad ended — position is unchanged, a synchronous start is enough. */
   onAdEnd?: () => void;
 }
+
+/** §10.3: shared between the adapter and the UI so recovery can clear the banner. */
+export const YT_API_ERROR = 'Встроенный плеер YouTube не отвечает. Попробуйте открыть видео отдельно.';
 
 export const YOUTUBE_CAPS: PlayerCaps = {
   fineRate: false,
@@ -126,7 +131,10 @@ export class YouTubeAdapter implements PlayerAdapter {
 
   /** §10.4: a foreign `video_id` is the only positive ad heuristic in the API. */
   private checkAd(): void {
-    const actual = this.player?.getVideoData().video_id;
+    if (!this.player) return;
+    // §10.4: ad detection is optional — a missing getter is not a player failure.
+    if (typeof this.player.getVideoData !== 'function') return;
+    const actual = this.player.getVideoData().video_id;
     if (!this.expectedId || !actual) return;
     if (actual !== this.expectedId && !this.adSuspected) {
       this.adSuspected = true;
@@ -144,6 +152,7 @@ export class YouTubeAdapter implements PlayerAdapter {
 
   async play(): Promise<'playing' | 'blocked' | 'timeout'> {
     if (this.blocked) return 'blocked';
+    if (this.apiMissing()) return 'timeout';
     this.player?.playVideo();
     this.clearBlockWatchdog();
     this.blockWatchdog = setTimeout(() => {
@@ -171,13 +180,35 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
 
   getTime(): number | null {
+    if (this.apiMissing()) return null;
     const time = this.player?.getCurrentTime();
     return Number.isFinite(time) ? time ?? null : null;
   }
 
   getDuration(): number | null {
+    if (this.apiMissing()) return null;
     const duration = this.player?.getDuration();
     return Number.isFinite(duration) ? duration ?? null : null;
+  }
+
+  /** One error per outage; clear both state and banner as soon as the API works again. */
+  private apiMissing(): boolean {
+    const p = this.player;
+    if (!p) return false;
+    const methods = ['playVideo', 'getCurrentTime', 'getDuration'];
+    const ok = methods.every((name) => typeof (p as unknown as Record<string, unknown>)[name] === 'function');
+    if (ok) {
+      if (this.ytError) {
+        this.ytError = false;
+        this.events.onRecovered?.();
+      }
+      return false;
+    }
+    if (!this.ytError) {
+      this.ytError = true;
+      this.events.onError?.(YT_API_ERROR);
+    }
+    return true;
   }
 
   getBufferedAhead(): number | null {
