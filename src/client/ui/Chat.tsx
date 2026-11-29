@@ -7,6 +7,7 @@ import { strings } from './strings';
 export interface ChatProps {
   messages: ChatMessage[];
   self: SeatId;
+  colors: Record<SeatId, string>;
   onSend: (text: string) => void;
   /** §20 №1: ретранслируем «печатает»; авто-сброс таймера — в actions.sendTyping. */
   onTyping?: (typing: boolean) => void;
@@ -46,6 +47,7 @@ export function Chat(props: ChatProps): JSX.Element {
               class={`chat-bubble ${message.by === 'A' ? 'chat-by-a' : 'chat-by-b'} ${
                 message.by === props.self ? 'chat-mine' : ''
               }`}
+              style={{ borderColor: props.colors[message.by] }}
             >
               <span class="chat-text">{message.text}</span>
               {pos !== null ? (

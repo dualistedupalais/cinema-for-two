@@ -25,11 +25,9 @@ function ids(oid: string, videoId: string, hash?: string | null): VkVideoRef | n
 
 /** Accepts `video_ext.php`/export code and ordinary `.../video-oid_id` links. */
 export function parseVkVideoPage(input: string): VkVideoRef | null {
-  const embed = parseVkEmbed(input);
-  if (embed) return ids(embed.oid, embed.videoId, embed.hash ?? null);
-
+  const text = input.trim();
   try {
-    const url = new URL(input.trim());
+    const url = new URL(text);
     if (url.protocol !== 'https:' || !HOSTS.has(url.hostname)) return null;
     if (url.username || url.password || url.port) return null;
     const path = PAGE_PATH.exec(url.pathname);
@@ -38,9 +36,15 @@ export function parseVkVideoPage(input: string): VkVideoRef | null {
       const z = PAGE_QUERY.exec(url.searchParams.get('z') ?? '');
       if (z) return ids(z[1], z[2]);
     }
+    if (url.hostname === 'vkvideo.ru' && url.pathname === '/video_ext.php') {
+      const embed = parseVkEmbed(text);
+      if (embed) return ids(embed.oid, embed.videoId, embed.hash ?? null);
+    }
     return null;
   } catch {
-    return null;
+    // Export snippet: only here parseVkEmbed extracts `<iframe src>` for us.
+    const embed = parseVkEmbed(text);
+    return embed ? ids(embed.oid, embed.videoId, embed.hash ?? null) : null;
   }
 }
 

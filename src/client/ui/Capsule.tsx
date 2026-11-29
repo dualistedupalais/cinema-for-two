@@ -21,6 +21,7 @@ export function Capsule(props: CapsuleProps): JSX.Element | null {
   return (
     <section
       class={`capsule ${value.by === 'A' ? 'chat-by-a' : 'chat-by-b'}`}
+      style={{ borderColor: value.color }}
       role="status"
       aria-live="polite"
     >

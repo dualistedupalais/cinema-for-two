@@ -6,7 +6,7 @@ import { VkAdapter } from '../player/vk';
 import { browserVkHost } from '../player/vkHost';
 import { YouTubeAdapter } from '../player/youtube';
 import { browserYouTubeHost } from '../player/youtubeApi';
-import type { PlayerAdapter } from '../player/PlayerAdapter';
+import type { PlayerAdapter, PlayerState } from '../player/PlayerAdapter';
 import { createVkShieldBridge, type ShieldContext } from './vkShieldBridge';
 import { HTML5_PROFILE, VK_PROFILE as VK_DRIFT_PROFILE, YT_PROFILE } from '../sync/drift';
 import { reconcile } from '../sync/reconciler';
@@ -25,6 +25,8 @@ export interface BridgeConfig {
 let config: BridgeConfig | null = null;
 let adapter: PlayerAdapter | null = null;
 let adapterKind: MediaKind | null = null;
+/** §8.2: last state handed to the reconciler; dedupes the 500 ms poll. */
+let observed: PlayerState = 'IDLE';
 let state: ReconcileState = INITIAL_RECONCILE_STATE;
 let key = '';
 let controller: AbortController | null = null;
@@ -112,6 +114,7 @@ function ensureAdapter(media: Media | null): void {
   vkGate.value = shield.gate;
   adapterKind = kind;
   state = INITIAL_RECONCILE_STATE;
+  observed = 'IDLE';
   key = '';
 }
 
@@ -121,6 +124,13 @@ function tick(): void {
   if (!adapter) return;
   const mono = performance.now();
   const local = performance.timeOrigin + mono;
+  // §8.2: without this event the reconciler stays IDLE, reports `loading`,
+  // and the DO never clears the barrier — so `startAt` / `play()` never happen.
+  const nextObserved = adapter.getPlayerState?.() ?? 'IDLE';
+  if (nextObserved !== observed) {
+    observed = nextObserved;
+    queue.push({ kind: 'playerState', state: nextObserved, at: local });
+  }
   const playback = room.value.playback;
   const playbackKey = `${playback.epoch}:${playback.startAt ?? '-'}`;
   if (playbackKey !== startKey) {
@@ -227,6 +237,12 @@ export function pushHuman(event: ReconcileEvent): void {
   tick();
 }
 
+/** §8.2/§12.3: one human tap leaves BLOCKED; no server command, no toggle-to-pause. */
+export function unblockPlayer(): void {
+  void (adapter?.unblock ? adapter.unblock() : adapter?.play());
+  tick();
+}
+
 /** §9.2(7)/§9.3: the four shield gates; human taps never send commands here. */
 export function vkShieldAction(kind: 'sound' | 'settings' | 'ad' | 'notAd' | 'dismiss'): void {
   const ctx = shieldContext();
@@ -263,6 +279,7 @@ export function stopBridge(): void {
   config = null;
   adapter = null;
   adapterKind = null;
+  observed = 'IDLE';
   state = INITIAL_RECONCILE_STATE;
   key = '';
   queue = [];

@@ -16,6 +16,7 @@ export interface ResumePrompt {
 export interface PromptsProps {
   proposal: ProposalPrompt | null;
   resume: ResumePrompt | null;
+  colors: Record<SeatId, string>;
   onProposal: (accept: boolean) => void;
   onResume: (useSaved: boolean) => void;
   format: (sec: number) => string;
@@ -40,6 +41,7 @@ export function Prompts(props: PromptsProps): JSX.Element | null {
       {props.proposal && (
         <section
           class={`prompt-plate ${props.proposal.by === 'A' ? 'chat-by-a' : 'chat-by-b'}`}
+          style={{ borderColor: props.colors[props.proposal.by] }}
         >
           <p class="prompt-text">{strings.proposalAsk(props.format(props.proposal.pos))}</p>
           <div class="prompt-actions">

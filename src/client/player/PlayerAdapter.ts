@@ -13,6 +13,10 @@ export interface PlayerAdapter {
   setMuted(muted: boolean): void;
   destroy(): void;
   readonly caps: PlayerCaps;
+  /** §8.2: current adapter state, observed by the one bridge that drives it. */
+  getPlayerState?(): PlayerState;
+  /** §8.2: one human tap is the only way out of BLOCKED. */
+  unblock?(): Promise<'playing' | 'blocked' | 'timeout'>;
 }
 
 /** §8.2: state machine shared by the reconciler and adapters. */

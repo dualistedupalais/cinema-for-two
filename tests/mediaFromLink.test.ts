@@ -67,6 +67,42 @@ describe('mediaFromLink — VK (§20.2, §9.5)', () => {
     });
   });
 
+  it.each([
+    [
+      'vkvideo.ru/video-123456_789012',
+      'https://vkvideo.ru/video-123456_789012',
+      { oid: '-123456', videoId: '789012' },
+    ],
+    [
+      'vkvideo.ru/video123_789',
+      'https://vkvideo.ru/video123_789',
+      { oid: '123', videoId: '789' },
+    ],
+    [
+      'vk.com/video-1_2',
+      'https://vk.com/video-1_2',
+      { oid: '-1', videoId: '2' },
+    ],
+    [
+      'm.vkvideo.ru/video1_2',
+      'https://m.vkvideo.ru/video1_2',
+      { oid: '1', videoId: '2' },
+    ],
+  ])('user-reported VK page URL %s → parsed vk media', (_name, url, ids) => {
+    expect(mediaFromLink(url)).toEqual({
+      id: `vk:${ids.oid}_${ids.videoId}`,
+      kind: 'vk',
+      title: `VK ${ids.videoId}`,
+      duration: 0,
+      source: {
+        kind: 'vk',
+        oid: ids.oid,
+        videoId: ids.videoId,
+        embedUrl: `${VK_BASE}?oid=${ids.oid}&id=${ids.videoId}&hd=2&js_api=1&t=0`,
+      },
+    });
+  });
+
   it('t= in VK URL is rebuilt to 0, never trusted (§20 №2)', () => {
     const withTime = mediaFromLink(`${VK_BASE}?oid=9&id=8&t=90`);
     const withoutTime = mediaFromLink(`${VK_BASE}?oid=9&id=8&t=0`);
@@ -117,13 +153,20 @@ describe('mediaFromLink — YouTube (§20.2, §10.1–10.2)', () => {
   });
 
   it.each([
-    ['http watch', `http://youtube.com/watch?v=${YT_ID}`],
-    ['http youtu.be', `http://youtu.be/${YT_ID}`],
     ['protocol-relative watch', `//www.youtube.com/watch?v=${YT_ID}`],
     ['host spoof', `https://youtube.com.evil.test/watch?v=${YT_ID}`],
     ['bad id', 'https://www.youtube.com/watch?v=short'],
   ])('%s → null', (_name, url) => {
     expect(mediaFromLink(url, YT_ORIGIN)).toBeNull();
+  });
+
+  it.each([
+    ['watch http', `http://www.youtube.com/watch?v=${YT_ID}`],
+    ['youtu.be http', `http://youtu.be/${YT_ID}`],
+    ['shorts', `https://www.youtube.com/shorts/${YT_ID}`],
+    ['watch with t=90', `https://www.youtube.com/watch?v=${YT_ID}&t=90`],
+  ])('user-reported YouTube form %s → parsed yt media', (_name, url) => {
+    expect(mediaFromLink(url, YT_ORIGIN)).toEqual(ytMedia(YT_ORIGIN));
   });
 });
 
@@ -163,8 +206,6 @@ describe('mediaFromLink — rejection (§20.2)', () => {
     ['whitespace', '   \n\t '],
     ['garbage', 'not a link at all'],
     ['relative url', '/films/movie.mp4'],
-    ['vk.com video page', 'https://vk.com/video-1_2'],
-    ['http youtube watch', `http://youtube.com/watch?v=${YT_ID}`],
     ['ftp', 'ftp://cdn.example.test/movie.mp4'],
     ['data url', 'data:video/mp4;base64,AAAA'],
     ['javascript', 'javascript:alert(1)'],

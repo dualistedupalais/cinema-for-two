@@ -41,7 +41,7 @@ function candidate(url: URL): string | null {
 export function parseYouTubeLink(input: string, origin?: string): YouTubeLink | null {
   try {
     const url = new URL(input.trim());
-    if (url.protocol !== 'https:' || !HOSTS.has(url.hostname)) return null;
+    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !HOSTS.has(url.hostname)) return null;
     const videoId = candidate(url);
     if (!videoId || !ID.test(videoId)) return null;
     const params = [
