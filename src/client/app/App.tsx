@@ -18,7 +18,7 @@ import { Finale } from '../ui/Finale';
 import { CapsuleWatcher } from './capsules';
 import { HintWatcher } from './hintWatcher';
 import { useExplain } from './useExplain';
-import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridge';
+import { initBridge, stopBridge, unblockPlayer, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
 import { fingerToast, seatStatus } from './seatStatus';
 import { partnerTime } from './partnerTime';
@@ -167,7 +167,7 @@ export function App() {
             videoRef={video}
             statusText={statusText.value}
             blocked={blocked.value}
-            onUnblock={togglePlay}
+            onUnblock={unblockPlayer}
           >
             <VkShield
               gate={vkGate.value}

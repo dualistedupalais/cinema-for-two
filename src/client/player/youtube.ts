@@ -1,5 +1,5 @@
 import type { Media, PlayerCaps } from '../../shared/protocol';
-import type { PlayerAdapter } from './PlayerAdapter';
+import type { PlayerAdapter, PlayerState } from './PlayerAdapter';
 import type { YouTubeHost, YouTubePlayer } from './youtubeApi';
 import { youtubeError } from './youtubeErrors';
 
@@ -38,6 +38,9 @@ export class YouTubeAdapter implements PlayerAdapter {
   private polling: ReturnType<typeof setInterval> | null = null;
   private watchdog: ReturnType<typeof setTimeout> | null = null;
   private resolveReady: (() => void) | null = null;
+  /** §10.2: YT state codes: -1 unstarted, 5 cued, 1 playing, 2 paused, 3 buffering. */
+  private ytState = -1;
+  private ytError = false;
 
   constructor(
     private readonly host: YouTubeHost,
@@ -51,20 +54,29 @@ export class YouTubeAdapter implements PlayerAdapter {
     // §10.2: a new video uses loadVideoById in the SAME iframe, not a new player.
     if (this.player) {
       this.expectedId = media.source.videoId;
+      this.ytState = -1;
+      this.ytError = false;
       this.blocked = false;
       this.adSuspected = false;
       this.player.loadVideoById(this.expectedId, startPos);
       return;
     }
     this.expectedId = media.source.videoId;
+    this.ytState = -1;
+    this.ytError = false;
     this.mount = document.createElement('div');
     this.parent.appendChild(this.mount);
-    this.player = await this.host.create(this.mount, this.expectedId, this.origin, {
-      onReady: () => this.ready(),
-      onStateChange: (state) => this.stateChanged(state),
-      onError: (code) => this.failed(code),
-      onAutoplayBlocked: () => this.block(),
-    });
+    try {
+      this.player = await this.host.create(this.mount, this.expectedId, this.origin, {
+        onReady: () => this.ready(),
+        onStateChange: (state) => this.stateChanged(state),
+        onError: (code) => this.failed(code),
+        onAutoplayBlocked: () => this.block(),
+      });
+    } catch (error) {
+      this.ytError = true;
+      throw error;
+    }
     await new Promise<void>((resolve, reject) => {
       this.resolveReady = resolve;
       this.watchdog = setTimeout(() => reject(new Error('YouTubeAdapter: no ready in 4s')), INIT_MS);
@@ -82,11 +94,13 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
 
   private stateChanged(state: number): void {
+    this.ytState = state;
     if (state === 1) this.blocked = false;
     this.checkAd();
   }
 
   private failed(code: number): void {
+    this.ytError = true;
     const text = youtubeError(code);
     if (text) this.events.onError?.(text);
   }
@@ -118,6 +132,12 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (this.blocked) return 'blocked';
     this.player?.playVideo();
     return 'playing';
+  }
+
+  /** §8.2: only a human tap leaves BLOCKED; `play()` alone stays inert. */
+  async unblock(): Promise<'playing' | 'blocked' | 'timeout'> {
+    this.blocked = false;
+    return this.play();
   }
 
   async pause(): Promise<void> {
@@ -155,6 +175,16 @@ export class YouTubeAdapter implements PlayerAdapter {
     else this.player?.unMute();
   }
 
+  /** §8.2: IFrame API has no generic state getter — the handler is the source. */
+  getPlayerState(): PlayerState {
+    if (this.ytError) return 'ERROR';
+    if (this.blocked) return 'BLOCKED';
+    if (!this.player) return 'LOADING';
+    if (this.ytState === 1) return 'PLAYING';
+    if (this.ytState === 3) return 'STALLED';
+    return 'READY';
+  }
+
   destroy(): void {
     if (this.polling !== null) clearInterval(this.polling);
     if (this.watchdog !== null) clearTimeout(this.watchdog);
@@ -166,6 +196,8 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.mount?.remove();
     this.mount = null;
     this.expectedId = null;
+    this.ytState = -1;
+    this.ytError = false;
     this.blocked = false;
     this.adSuspected = false;
   }

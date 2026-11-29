@@ -1,5 +1,5 @@
 import type { Media } from '../../shared/protocol';
-import type { PlayerAdapter } from './PlayerAdapter';
+import type { PlayerAdapter, PlayerState } from './PlayerAdapter';
 import {
   isVkMessage, parseVkMessage, vkCommand, vkEmbedUrl, VK_ORIGIN, VK_PROFILE,
 } from './vkProtocol';
@@ -43,6 +43,7 @@ export class VkAdapter implements PlayerAdapter {
   private loadAt: number | null = null;
   private source: { oid: string; videoId: string; hash?: string } | null = null;
   private startPos = 0;
+  private loadFailed = false;
 
   constructor(private readonly host: VkHost, private readonly events: VkAdapterEvents = {}) {}
 
@@ -55,6 +56,7 @@ export class VkAdapter implements PlayerAdapter {
     const { oid, videoId, hash } = media.source;
     this.source = { oid, videoId, ...(hash ? { hash } : {}) };
     this.startPos = startPos;
+    this.loadFailed = false;
     this.expectedVideoId = `${oid}_${videoId}`;
     this.loadAt = this.host.now();
     frame.src = vkEmbedUrl(oid, videoId, hash, startPos);
@@ -107,6 +109,7 @@ export class VkAdapter implements PlayerAdapter {
   }
 
   private fail(error: Error): void {
+    this.loadFailed = true;
     this.clearWatchdog();
     this.rejectLoad?.(error);
     this.resolveLoad = null;
@@ -116,6 +119,11 @@ export class VkAdapter implements PlayerAdapter {
   async play(): Promise<'playing' | 'blocked' | 'timeout'> {
     this.post(vkCommand('play'));
     return this.state.blocked ? 'blocked' : 'playing';
+  }
+
+  async unblock(): Promise<'playing' | 'blocked' | 'timeout'> {
+    this.state = { ...this.state, blocked: false };
+    return this.play();
   }
 
   async pause(): Promise<void> {
@@ -149,6 +157,16 @@ export class VkAdapter implements PlayerAdapter {
     this.post(vkCommand(muted ? 'mute' : 'unmute'));
   }
 
+  /** §8.2: VK reports `state` in snapshots; `inited` alone means READY. */
+  getPlayerState(): PlayerState {
+    if (this.loadFailed) return 'ERROR';
+    if (this.state.blocked) return 'BLOCKED';
+    const snap = this.state.snapshot;
+    if (!snap) return 'LOADING';
+    if (snap.state === 'playing') return 'PLAYING';
+    return 'READY';
+  }
+
   destroy(): void {
     this.clearWatchdog();
     this.unlisten?.();
@@ -161,5 +179,6 @@ export class VkAdapter implements PlayerAdapter {
     this.expectedVideoId = null;
     this.loadAt = null;
     this.source = null;
+    this.loadFailed = false;
   }
 }

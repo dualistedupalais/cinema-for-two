@@ -1,5 +1,5 @@
 import type { Media, PlayerCaps } from '../../shared/protocol';
-import type { PlayerAdapter } from './PlayerAdapter';
+import type { PlayerAdapter, PlayerState } from './PlayerAdapter';
 
 /** §8.3/§11: one persistent <video>; hlsEngine (native/hls.js) is wired in a later step. */
 export class Html5Adapter implements PlayerAdapter {
@@ -18,6 +18,7 @@ export class Html5Adapter implements PlayerAdapter {
 
   private mediaId: string | null = null;
   private blobUrl: string | null = null;
+  private blocked = false;
 
   constructor(private readonly video: HTMLVideoElement) {
     video.playsInline = true;
@@ -31,6 +32,7 @@ export class Html5Adapter implements PlayerAdapter {
     }
     this.releaseBlob();
     this.mediaId = media.id;
+    this.blocked = false;
     const src = media.source.url;
     if (media.source.kind === 'local') this.blobUrl = src;
     this.video.removeAttribute('src');
@@ -43,13 +45,21 @@ export class Html5Adapter implements PlayerAdapter {
   async play(): Promise<'playing' | 'blocked' | 'timeout'> {
     try {
       await this.video.play();
+      this.blocked = false;
       return 'playing';
     } catch {
+      this.blocked = true; // §12.3: autoplay refusal must show the tap overlay
       return 'blocked';
     }
   }
 
+  async unblock(): Promise<'playing' | 'blocked' | 'timeout'> {
+    this.blocked = false;
+    return this.play();
+  }
+
   async pause(): Promise<void> {
+    this.blocked = false;
     this.video.pause();
   }
 
@@ -84,6 +94,16 @@ export class Html5Adapter implements PlayerAdapter {
 
   setMuted(muted: boolean): void {
     this.video.muted = muted;
+  }
+
+  /** §8.2: the <video> itself is the state machine; no separate copy. */
+  getPlayerState(): PlayerState {
+    const v = this.video;
+    if (v.error) return 'ERROR';
+    if (this.blocked && v.paused) return 'BLOCKED';
+    if (v.seeking) return 'SEEKING';
+    if (v.paused) return v.readyState >= 3 ? 'READY' : 'LOADING';
+    return v.readyState >= 3 ? 'PLAYING' : 'STALLED';
   }
 
   destroy(): void {
