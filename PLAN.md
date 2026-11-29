@@ -28,7 +28,7 @@
 
 ## Этап 2 · Ядро синхронизации до UI
 - [x] S2.1 — `shared/playbackMath.ts`
-- [ ] S2.2 — `shared/evaluate.ts`
+- [x] S2.2 — `shared/evaluate.ts`
 - [ ] S2.3 — `client/sync/*`
 - [ ] S2.4 — `FakeAdapter` + симулятор
 - [ ] S2.5 — 24 сценария §16.1
