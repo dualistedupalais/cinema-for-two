@@ -260,6 +260,20 @@ export const strings = {
   stageFullscreen: 'На весь экран',
   stageFullscreenIcon: '⛶',
   stagePipIcon: '▣',
+  /** Встроенный браузер VK: навигация по своим адресам, без фейкового прогресса. */
+  vkBrowserBack: 'Назад',
+  vkBrowserForward: 'Вперёд',
+  vkBrowserReload: 'Обновить',
+  vkBrowserBackIcon: '←',
+  vkBrowserForwardIcon: '→',
+  vkBrowserReloadIcon: '⟳',
+  vkBrowserAddress: 'Ссылка на видео VK',
+  vkBrowserFrame: 'Плеер VK Видео',
+  vkBrowserHint: 'Вставь ссылку на видео VK — откроем плеер здесь',
+  vkBrowserBadLink: 'Не понял ссылку: нужно vkvideo.ru/video-… или код «Поделиться»',
+  vkBrowserTimeout: 'VK не ответил — попробуй обновить',
+  vkBrowserNote: 'Назад и вперёд — по адресам, открытым здесь',
+  vkBrowserLoading: 'Загружаем…',
 } as const;
 
 /** §20 №1: живые статусы у аватарки. */

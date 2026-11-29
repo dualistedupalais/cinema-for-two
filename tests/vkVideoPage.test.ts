@@ -1,0 +1,186 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parseVkVideoPage, vkPlayerUrl, type VkVideoRef } from '../src/shared/vkVideoPage';
+
+const PLAYER = 'https://vkvideo.ru/video_ext.php';
+const canonical = (oid: string, id: string, hash?: string): string =>
+  `${PLAYER}?oid=${oid}&id=${id}${hash ? `&hash=${hash}` : ''}&hd=2&js_api=1&t=0`;
+
+function forbidImpureApis(): void {
+  vi.spyOn(Date, 'now');
+  vi.stubGlobal('fetch', () => {
+    throw new Error('network access');
+  });
+  vi.stubGlobal('document', new Proxy({}, { get: () => { throw new Error('DOM access'); } }));
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('parseVkVideoPage — страницы VK (§9.5)', () => {
+  it('1: https://vkvideo.ru/video-123_456 → oid/videoId, hash отсутствует', () => {
+    expect(parseVkVideoPage('https://vkvideo.ru/video-123_456')).toEqual({
+      oid: '-123',
+      videoId: '456',
+    });
+  });
+
+  it('2: положительный oid без минуса → сохраняется как строка', () => {
+    expect(parseVkVideoPage('https://vkvideo.ru/video123_456')).toEqual({
+      oid: '123',
+      videoId: '456',
+    });
+  });
+
+  it('3: www., trailing slash и vk.com → тот же ref', () => {
+    const expected = { oid: '-1', videoId: '2' };
+    for (const url of [
+      'https://www.vkvideo.ru/video-1_2/',
+      'https://vk.com/video-1_2',
+      'https://www.vk.com/video-1_2',
+    ]) {
+      expect(parseVkVideoPage(url)).toEqual(expected);
+    }
+  });
+
+  it('4: /video?z=video-oid_id → ref', () => {
+    expect(parseVkVideoPage('https://vkvideo.ru/video?z=video-123_456')).toEqual({
+      oid: '-123',
+      videoId: '456',
+    });
+  });
+
+  it('5: пробелы по краям и лишние query-параметры не мешают', () => {
+    expect(parseVkVideoPage('  https://vkvideo.ru/video-7_8/?foo=bar  ')).toEqual({
+      oid: '-7',
+      videoId: '8',
+    });
+    expect(parseVkVideoPage('https://vkvideo.ru/video?foo=bar&z=video-7_8')).toEqual({
+      oid: '-7',
+      videoId: '8',
+    });
+  });
+
+  it('6: мусорный z в page-ссылке → null', () => {
+    expect(parseVkVideoPage('https://vkvideo.ru/video?z=video-7_8%20')).toBeNull();
+    expect(parseVkVideoPage('https://vkvideo.ru/video?z=video-7_x')).toBeNull();
+  });
+
+  it('7: bare video_ext.php с hash и t=47.9 → ref, t не попадает в ref', () => {
+    expect(parseVkVideoPage(`${PLAYER}?oid=-1&id=2&hash=AbC_123-x&hd=0&js_api=0&t=47.9`)).toEqual({
+      oid: '-1',
+      videoId: '2',
+      hash: 'AbC_123-x',
+    });
+  });
+
+  it('8: iframe-код с &amp; → ref (без DOM)', () => {
+    const snippet =
+      `<iframe src="${PLAYER}?oid=12345&amp;id=67890&amp;hash=abc&amp;t=9" width="640"></iframe>`;
+    expect(parseVkVideoPage(snippet)).toEqual({ oid: '12345', videoId: '67890', hash: 'abc' });
+  });
+
+  it('9: embed без hash → поле hash вообще отсутствует', () => {
+    const ref = parseVkVideoPage(`${PLAYER}?oid=42&id=7&hd=2&js_api=1&t=0`);
+    expect(ref).toEqual({ oid: '42', videoId: '7' });
+    expect(ref !== null && 'hash' in ref).toBe(false);
+  });
+
+  it('10: отрицательный videoId и нецифры → null', () => {
+    for (const url of [
+      `${PLAYER}?oid=1&id=-2`,
+      `${PLAYER}?oid=1&id=2x`,
+      'https://vkvideo.ru/video-1_-2',
+      'https://vkvideo.ru/video-1a_2',
+      'https://vkvideo.ru/video-1_2.3',
+    ]) {
+      expect(parseVkVideoPage(url)).toBeNull();
+    }
+  });
+
+  it('11: hash вне алфавита [A-Za-z0-9_-] → null', () => {
+    for (const hash of ['a b', 'a/b', 'a+b', 'a.b', '%20', 'a#b']) {
+      expect(parseVkVideoPage(`${PLAYER}?oid=1&id=2&hash=${encodeURIComponent(hash)}`)).toBeNull();
+    }
+  });
+
+  it('12: http, чужие хосты, порт, логин, мусор → null', () => {
+    for (const input of [
+      'http://vkvideo.ru/video-1_2',
+      'https://vk.com.evil.test/video-1_2',
+      'https://evil.test/?next=https://vkvideo.ru/video-1_2',
+      'https://vkvideo.ru:8443/video-1_2',
+      'https://user:pass@vkvideo.ru/video-1_2',
+      'https://vkvideo.ru/video-1_2/extra',
+      'https://vkvideo.ru/',
+      '',
+      '   ',
+      'video-1_2',
+      'https://vkvideo.ru/video/',
+    ]) {
+      expect(parseVkVideoPage(input)).toBeNull();
+    }
+  });
+
+  it('13: детерминизм — 50 вызовов дают одинаковый результат', () => {
+    const input = 'https://vkvideo.ru/video-42_7';
+    const first = parseVkVideoPage(input);
+    for (let i = 0; i < 50; i += 1) expect(parseVkVideoPage(input)).toEqual(first);
+    expect(input).toBe('https://vkvideo.ru/video-42_7');
+  });
+
+  it('14: чистота — без Date.now/fetch/DOM', () => {
+    const now = vi.spyOn(Date, 'now');
+    forbidImpureApis();
+    expect(parseVkVideoPage('https://vk.com/video-1_2')).toEqual({ oid: '-1', videoId: '2' });
+    expect(parseVkVideoPage(`${PLAYER}?oid=1&id=2&hash=abc`)).toEqual({
+      oid: '1',
+      videoId: '2',
+      hash: 'abc',
+    });
+    expect(now).not.toHaveBeenCalled();
+  });
+});
+
+describe('vkPlayerUrl — канонический iframe URL (§9.1)', () => {
+  it('15: без hash → точный порядок параметров и t=0', () => {
+    expect(vkPlayerUrl({ oid: '-123', videoId: '456' })).toBe(canonical('-123', '456'));
+  });
+
+  it('16: с hash → hash между id и hd', () => {
+    expect(vkPlayerUrl({ oid: '-1', videoId: '2', hash: 'AbC_123-x' })).toBe(
+      canonical('-1', '2', 'AbC_123-x'),
+    );
+  });
+
+  it('17: пустой hash опускается', () => {
+    expect(vkPlayerUrl({ oid: '1', videoId: '2', hash: '' })).toBe(canonical('1', '2'));
+  });
+
+  it('18: roundtrip — parse(page/embed) → vkPlayerUrl === embedUrl из parseVkEmbed', () => {
+    const ref = parseVkVideoPage('https://vkvideo.ru/video-9_8');
+    expect(ref).not.toBeNull();
+    if (ref) expect(vkPlayerUrl(ref)).toBe(canonical('-9', '8'));
+
+    const snippet = `<iframe src="${PLAYER}?oid=5&amp;id=6&amp;hash=h1&amp;t=90"></iframe>`;
+    const embedRef = parseVkVideoPage(snippet);
+    expect(embedRef).not.toBeNull();
+    if (embedRef) expect(vkPlayerUrl(embedRef)).toBe(canonical('5', '6', 'h1'));
+  });
+
+  it('19: замороженный ref не мутирует, результат детерминирован', () => {
+    const ref: VkVideoRef = Object.freeze({ oid: '-1', videoId: '2', hash: 'abc' });
+    const before = JSON.stringify(ref);
+    const first = vkPlayerUrl(ref);
+    for (let i = 0; i < 50; i += 1) expect(vkPlayerUrl(ref)).toBe(first);
+    expect(JSON.stringify(ref)).toBe(before);
+  });
+
+  it('20: чистота — без Date.now/fetch/DOM', () => {
+    const now = vi.spyOn(Date, 'now');
+    forbidImpureApis();
+    expect(vkPlayerUrl({ oid: '1', videoId: '2' })).toBe(canonical('1', '2'));
+    expect(now).not.toHaveBeenCalled();
+  });
+});
