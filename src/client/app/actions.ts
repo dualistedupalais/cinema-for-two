@@ -331,7 +331,7 @@ let lastPulseAt = 0;
 
 export function sendChat(text: string): void {
   const clean = text.trim().slice(0, 500);
-  if (clean) socket?.send({ type: 'chat', text: clean });
+  if (clean) socket?.send({ type: 'chat', text: clean, pos: localPos.value });
 }
 
 export function sendReact(emoji: string, pos: number, kind: 'moment' | 'pulse' = 'moment'): void {

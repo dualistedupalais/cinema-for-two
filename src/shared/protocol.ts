@@ -111,6 +111,8 @@ export interface ChatMessage {
   by: SeatId;
   text: string;
   at: number;
+  /** §20 №16: timecode of the sending seat; absent in old saved messages. */
+  pos?: number | null;
 }
 
 export interface HistoryEntry {
@@ -201,7 +203,7 @@ export type ClientCommand =
   | (CommandBase & { type: 'cmd.resync' });
 
 /** §20: human actions that are not playback commands (approved protocol extension). */
-export interface ChatSendMessage { type: 'chat'; text: string }
+export interface ChatSendMessage { type: 'chat'; text: string; pos?: number }
 export interface ReactMessage {
   type: 'react';
   emoji: string;

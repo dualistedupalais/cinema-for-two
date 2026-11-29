@@ -192,7 +192,7 @@ export function App() {
             onAddLink={addLinkToQueue}
             onMove={moveQueueItem}
           />
-          <Chat messages={room.value.chat} self={seat.value ?? 'A'} onSend={sendChat} />
+          <Chat messages={room.value.chat} self={seat.value ?? 'A'} onSend={sendChat} format={fmtTime} />
           <LightsOut on={lightsOut.value} onToggle={toggleLightsOut} />
           <Controls
             playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}

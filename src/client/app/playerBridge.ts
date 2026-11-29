@@ -61,7 +61,7 @@ function wireSend(msg: ClientMessage): void {
 }
 
 function status(player: string): string | null {
-  if (player === 'WAITING_PARTNER') return 'Ждём партнёра…';
+  // §20 №16: offline partner is not a barrier, so no «ждём партнёра» banner.
   if (player === 'STALLED') return 'Буферизация…';
   if (player === 'BLOCKED') return 'Нажми, чтобы запустить';
   if (player === 'ERROR') return 'Не получилось воспроизвести';

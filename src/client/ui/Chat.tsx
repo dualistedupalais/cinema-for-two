@@ -9,6 +9,8 @@ export interface ChatProps {
   self: SeatId;
   onSend: (text: string) => void;
   sealed?: boolean;
+  /** §20 №16: format a message timecode; omitted → raw seconds. */
+  format?: (sec: number) => string;
 }
 
 const VISIBLE = 20;
@@ -32,16 +34,25 @@ export function Chat(props: ChatProps): JSX.Element {
   return (
     <section class="chat" aria-label={strings.chat}>
       <div class="chat-list" ref={list} role="log" aria-live="polite">
-        {recent.map((message) => (
-          <p
-            key={message.id}
-            class={`chat-bubble ${message.by === 'A' ? 'chat-by-a' : 'chat-by-b'} ${
-              message.by === props.self ? 'chat-mine' : ''
-            }`}
-          >
-            {message.text}
-          </p>
-        ))}
+        {recent.map((message) => {
+          const pos =
+            message.pos != null && Number.isFinite(message.pos) ? message.pos : null;
+          return (
+            <p
+              key={message.id}
+              class={`chat-bubble ${message.by === 'A' ? 'chat-by-a' : 'chat-by-b'} ${
+                message.by === props.self ? 'chat-mine' : ''
+              }`}
+            >
+              <span class="chat-text">{message.text}</span>
+              {pos !== null ? (
+                <span class="chat-time">
+                  {props.format ? props.format(pos) : Math.floor(pos)}
+                </span>
+              ) : null}
+            </p>
+          );
+        })}
       </div>
       {props.sealed ? (
         <p class="chat-sealed">{strings.chatSealed}</p>

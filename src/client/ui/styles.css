@@ -699,6 +699,15 @@ button:disabled {
   animation: chat-in 140ms ease-out;
 }
 
+.chat-time {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
 .chat-mine {
   align-self: flex-end;
 }

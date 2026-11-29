@@ -486,10 +486,11 @@ export class Room implements DurableObject {
     if (msg.type === 'chat') {
       const text = msg.text.trim().slice(0, 500);
       if (!text) return;
+      const pos = typeof msg.pos === 'number' && Number.isFinite(msg.pos) && msg.pos >= 0 ? msg.pos : null;
       this.chatTotal += 1;
       this.chat = [
         ...this.chat,
-        { id: `${now}-${seat.seatId}-${this.chat.length}`, by: seat.seatId, text, at: now },
+        { id: `${now}-${seat.seatId}-${this.chat.length}`, by: seat.seatId, text, at: now, pos },
       ].slice(-300);
       this.broadcast({ chat: this.chat });
     } else if (msg.type === 'react') {

@@ -151,8 +151,14 @@ describe('room social protocol (§5 extension, §20)', () => {
 
     const chat = b.lastState().patch.chat ?? [];
     expect(chat).toHaveLength(300);
-    expect(chat[0]).toEqual({ id: `${NOW}-A-1`, by: 'A', text: 'm2', at: NOW });
-    expect(chat[299]?.text).toBe('m301');
+    expect(chat[0]).toEqual({ id: `${NOW}-A-1`, by: 'A', text: 'm2', at: NOW, pos: null });
+    expect(chat[299]).toMatchObject({ text: 'm301', pos: null });
+    a.clear();
+    b.clear();
+
+    await h.send(a, { type: 'chat', text: 'at 12.5', pos: 12.5 });
+    const withPos = b.lastState().patch.chat ?? [];
+    expect(withPos[299]).toMatchObject({ text: 'at 12.5', pos: 12.5 });
     a.clear();
     b.clear();
 
