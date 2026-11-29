@@ -39,8 +39,8 @@
 ## Этап 3 · VK
 - [x] S3.1 — `shared/vkEmbed.ts` (парсер экспорт-кода, 41 тест)
 - [x] S3.2 — `VkAdapter` (iframe/postMessage, watchdog 4 с, 30 тестов)
-- [ ] S3.3 — щит и ворота
-- [ ] S3.4 — реклама, AUTO_NEXT, V1/V2, ручной режим
+- [x] S3.3 — щит и ворота (звук/настройки/реклама/error, 49 тестов)
+- [ ] S3.4 — реклама, AUTO_NEXT, V1/V2, ручной режим (реклама/AUTO_NEXT/V1 готовы; 3-2-1 + чат — этап 6, V2-сигнал `[UNKNOWN]`)
 
 ## Этап 4 · YouTube
 - [ ] S4.1 — `resolve/youtubeMeta.ts`

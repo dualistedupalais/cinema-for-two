@@ -3,9 +3,10 @@ import { Debug } from '../ui/Debug';
 import { Gate } from '../ui/Gate';
 import { Controls } from '../ui/Controls';
 import { Stage } from '../ui/Stage';
-import { initBridge, stopBridge } from './playerBridge';
+import { VkShield } from '../ui/VkShield';
+import { initBridge, stopBridge, vkShieldAction } from './playerBridge';
 import { seekTo, sendToServer, setManual, syncNow, systemEventAt, togglePlay } from './actions';
-import { blocked, duration, localPos, manual, playerState, room, route, statusText } from './store';
+import { blocked, duration, localPos, manual, playerState, room, route, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
 
 export function App() {
   const video = useRef<HTMLVideoElement>(null);
@@ -27,7 +28,20 @@ export function App() {
             statusText={statusText.value}
             blocked={blocked.value}
             onUnblock={togglePlay}
-          />
+          >
+            <VkShield
+              gate={vkGate.value}
+              errorText={vkNotice.value}
+              onOpenVk={() => {
+                if (vkErrorUrl.value) window.open(vkErrorUrl.value, '_blank', 'noopener');
+                vkShieldAction('dismiss');
+              }}
+              onSound={() => vkShieldAction('sound')}
+              onSettingsDone={() => vkShieldAction('settings')}
+              onAd={() => vkShieldAction('ad')}
+              onNotAd={() => vkShieldAction('notAd')}
+            />
+          </Stage>
           <Controls
             playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
             pos={localPos.value}

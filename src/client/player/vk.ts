@@ -4,6 +4,15 @@ import {
   isVkMessage, parseVkMessage, vkCommand, vkEmbedUrl, VK_ORIGIN, VK_PROFILE,
 } from './vkProtocol';
 import { applyVkSnapshot, INITIAL_VK_STATE, vkPosition, type VkState } from './vkState';
+import type { VkSnapshot } from './vkProtocol';
+import { isAutoNext } from './vkAutoNext';
+
+export interface VkAdapterEvents {
+  /** §9.2/§9.3: shield/AUTO_NEXT need the raw snapshots; the reconciler stays untouched. */
+  onSnapshot?: (snap: VkSnapshot) => void;
+  /** §9.2(6): VK started a video we did not choose. */
+  onAutoNext?: (videoId: string) => void;
+}
 
 export interface VkFrame {
   contentWindow: { postMessage(message: unknown, targetOrigin: string): void } | null;
@@ -29,8 +38,13 @@ export class VkAdapter implements PlayerAdapter {
   private state: VkState = INITIAL_VK_STATE;
   private resolveLoad: (() => void) | null = null;
   private rejectLoad: ((error: Error) => void) | null = null;
+  /** vk-protocol §5: `inited.videoId` is `<oid>_<id>`, not the bare id. */
+  private expectedVideoId: string | null = null;
+  private loadAt: number | null = null;
+  private source: { oid: string; videoId: string; hash?: string } | null = null;
+  private startPos = 0;
 
-  constructor(private readonly host: VkHost) {}
+  constructor(private readonly host: VkHost, private readonly events: VkAdapterEvents = {}) {}
 
   async load(media: Media, startPos: number, signal: AbortSignal): Promise<void> {
     if (media.source.kind !== 'vk') throw new Error('VkAdapter: unsupported media kind');
@@ -38,7 +52,12 @@ export class VkAdapter implements PlayerAdapter {
     const frame = this.host.create();
     this.frame = frame;
     this.unlisten = this.host.listen((event) => this.onMessage(event));
-    frame.src = vkEmbedUrl(media.source.oid, media.source.videoId, media.source.hash, startPos);
+    const { oid, videoId, hash } = media.source;
+    this.source = { oid, videoId, ...(hash ? { hash } : {}) };
+    this.startPos = startPos;
+    this.expectedVideoId = `${oid}_${videoId}`;
+    this.loadAt = this.host.now();
+    frame.src = vkEmbedUrl(oid, videoId, hash, startPos);
     await new Promise<void>((resolve, reject) => {
       this.resolveLoad = resolve;
       this.rejectLoad = reject;
@@ -52,11 +71,30 @@ export class VkAdapter implements PlayerAdapter {
     const snap = parseVkMessage(event.data, this.host.now());
     if (!snap) return;
     if (snap.event === 'inited') {
+      const now = this.host.now();
+      if (isAutoNext({ videoId: this.expectedVideoId, loadAt: this.loadAt }, snap.videoId, now)) {
+        this.handleAutoNext(snap.videoId!, now);
+        return;
+      }
       this.clearWatchdog();
       this.resolveLoad?.();
       this.resolveLoad = null;
     }
     this.state = applyVkSnapshot(this.state, snap, this.host.now());
+    this.events.onSnapshot?.(snap);
+  }
+
+  /** §9.2(6): pause before the foreign video starts, then reload our own URL with `t`. */
+  private handleAutoNext(videoId: string, now: number): void {
+    this.post(vkCommand('pause'));
+    this.events.onAutoNext?.(videoId);
+    if (this.frame && this.source) {
+      const { oid, videoId: id, hash } = this.source;
+      this.frame.src = vkEmbedUrl(oid, id, hash, this.startPos);
+    }
+    this.loadAt = now;
+    this.clearWatchdog();
+    this.watchdog = setTimeout(() => this.fail(new Error('VkAdapter: no inited in 4s')), INIT_TIMEOUT_MS);
   }
 
   private post(command: object): void {
@@ -120,5 +158,8 @@ export class VkAdapter implements PlayerAdapter {
     this.state = INITIAL_VK_STATE;
     this.resolveLoad = null;
     this.rejectLoad = null;
+    this.expectedVideoId = null;
+    this.loadAt = null;
+    this.source = null;
   }
 }

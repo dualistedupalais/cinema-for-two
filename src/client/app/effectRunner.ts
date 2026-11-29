@@ -10,6 +10,8 @@ export interface EffectContext {
   loadSignal: AbortSignal;
   send: (msg: ClientMessage) => void;
   onHint: (text: string) => void;
+  /** §9.5: load failures must reach the UI instead of becoming unhandled rejections. */
+  onLoadError?: (error: Error) => void;
   /** §6.5: cancel a pending start on epoch/seek/pause/startAt change. */
   cancelPlayAt: () => void;
   schedulePlayAt: (at: number, call: () => void) => void;
@@ -21,7 +23,8 @@ export function runEffects(effects: readonly ReconcileEffect[], ctx: EffectConte
     switch (effect.kind) {
       case 'load':
         ctx.cancelPlayAt();
-        void ctx.adapter.load(effect.media, effect.startPos, ctx.loadSignal);
+        void ctx.adapter.load(effect.media, effect.startPos, ctx.loadSignal)
+          .catch((error: unknown) => ctx.onLoadError?.(error instanceof Error ? error : new Error(String(error))));
         break;
       case 'playAt':
         ctx.cancelPlayAt();

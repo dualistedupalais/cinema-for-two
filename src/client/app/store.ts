@@ -3,6 +3,7 @@ import type { RoomState, SeatId } from '../../shared/protocol';
 import type { RoomLink } from '../../shared/roomId';
 import { emptyClockState, type ClockState } from '../net/clock';
 import type { PlayerState } from '../player/PlayerAdapter';
+import type { VkGate } from '../player/vkShield';
 import type { SocketStatus } from '../net/socket';
 
 export const route = signal<'home' | 'room'>('home');
@@ -29,6 +30,12 @@ export const localPos = signal(0);
 export const duration = signal(0);
 export const statusText = signal<string | null>(null);
 export const blocked = signal(false);
+/** §9.2(7)/§9.3: VK only — the active shield gate, mirrored for the UI. */
+export const vkGate = signal<VkGate>(null);
+/** §9.3: ad/AUTO_NEXT banner above the iframe; cleared by reconciled status otherwise. */
+export const vkNotice = signal<string | null>(null);
+/** §9.5: "Открыть в VK" uses the media's documented embed URL; null when unknown. */
+export const vkErrorUrl = signal<string | null>(null);
 
 export function addEvent(text: string): void {
   const stamp = new Date().toLocaleTimeString('ru-RU');

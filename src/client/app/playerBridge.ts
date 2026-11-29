@@ -1,13 +1,17 @@
-import type { ClientMessage } from '../../shared/protocol';
+import type { ClientMessage, Media, MediaKind } from '../../shared/protocol';
 import { mediaKey } from '../../shared/mediaKey';
 import { clockFresh, median, rtt, serverNow } from '../net/clock';
 import { Html5Adapter } from '../player/html5';
-import { HTML5_PROFILE } from '../sync/drift';
+import { VkAdapter } from '../player/vk';
+import { browserVkHost } from '../player/vkHost';
+import type { PlayerAdapter } from '../player/PlayerAdapter';
+import { createVkShieldBridge, type ShieldContext } from './vkShieldBridge';
+import { HTML5_PROFILE, VK_PROFILE as VK_DRIFT_PROFILE } from '../sync/drift';
 import { reconcile } from '../sync/reconciler';
 import { INITIAL_RECONCILE_STATE, type ReconcileEvent, type ReconcileState } from '../sync/reconcileState';
 import { runEffects } from './effectRunner';
 import { readCache, offsetKey } from './localCache';
-import { addEvent, blocked, clock, duration, idlePrompt, localPos, manual, playerState, room, seat, statusText } from './store';
+import { addEvent, blocked, clock, duration, idlePrompt, localPos, manual, playerState, room, seat, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
 
 export interface BridgeConfig {
   video: HTMLVideoElement;
@@ -16,7 +20,8 @@ export interface BridgeConfig {
 }
 
 let config: BridgeConfig | null = null;
-let adapter: Html5Adapter | null = null;
+let adapter: PlayerAdapter | null = null;
+let adapterKind: MediaKind | null = null;
 let state: ReconcileState = INITIAL_RECONCILE_STATE;
 let key = '';
 let controller: AbortController | null = null;
@@ -25,6 +30,19 @@ let playTimer: number | null = null;
 let startKey = '';
 let unsubscribe: (() => void) | null = null;
 let queue: ReconcileEvent[] = [];
+const shield = createVkShieldBridge();
+const AUTO_NEXT_TEXT = 'VK включил следующее видео — вернули ваше';
+let noticeUntil = 0;
+
+/** §9.2/§9.3: shield checks need ledger/system state from the current reconcile tick. */
+function shieldContext(): ShieldContext {
+  return {
+    now: performance.timeOrigin + performance.now(),
+    ledger: state.ledger,
+    lastSystemEventAt: config?.lastSystemEventAt() ?? null,
+    onNotice: (text) => { vkNotice.value = text; },
+  };
+}
 
 function status(player: string): string | null {
   if (player === 'WAITING_PARTNER') return 'Ждём партнёра…';
@@ -39,8 +57,40 @@ function cancelPlay(): void {
   playTimer = null;
 }
 
+/** §9: one adapter per media family; VK gets the iframe, HTML5 keeps the <video>. */
+function ensureAdapter(media: Media | null): void {
+  const kind = media?.kind ?? 'url';
+  if (adapter && adapterKind === kind) return;
+  adapter?.destroy();
+  if (!config) return;
+  const stage = config.video.parentElement;
+  stage?.classList.toggle('vk-mode', kind === 'vk');
+  if (kind === 'vk') {
+    shield.arm(shieldContext());
+    adapter = new VkAdapter(browserVkHost(stage ?? config.video), {
+      onSnapshot: (snap) => shield.onSnapshot(snap, shieldContext()),
+      onAutoNext: () => {
+        vkNotice.value = AUTO_NEXT_TEXT;
+        noticeUntil = performance.timeOrigin + performance.now() + 4_000;
+        addEvent('AUTO_NEXT: iframe перезагружен с нашей позицией (§9.2)');
+      },
+    });
+  } else {
+    shield.reset();
+    vkNotice.value = null;
+    vkErrorUrl.value = null;
+    adapter = new Html5Adapter(config.video);
+  }
+  vkGate.value = shield.gate;
+  adapterKind = kind;
+  state = INITIAL_RECONCILE_STATE;
+  key = '';
+}
+
 function tick(): void {
-  if (!config || !adapter || !room.value) return;
+  if (!config || !room.value) return;
+  ensureAdapter(room.value.media);
+  if (!adapter) return;
   const mono = performance.now();
   const local = performance.timeOrigin + mono;
   const playback = room.value.playback;
@@ -49,6 +99,9 @@ function tick(): void {
     cancelPlay(); // §6.5: a new epoch or a cancelled startAt invalidates the pending timer
     startKey = playbackKey;
   }
+  shield.tick(local);
+  vkGate.value = shield.gate;
+  if (vkNotice.value === AUTO_NEXT_TEXT && local >= noticeUntil) vkNotice.value = null;
   const media = room.value.media;
   const nextKey = media ? mediaKey(media) : '';
   if (nextKey !== key) {
@@ -72,14 +125,14 @@ function tick(): void {
     localPos: adapter.getTime(),
     bufferedAhead: adapter.getBufferedAhead(),
     duration: adapter.getDuration(),
-    profile: HTML5_PROFILE,
+    profile: room.value.media?.kind === 'vk' ? VK_DRIFT_PROFILE : HTML5_PROFILE,
     clockFresh: clockFresh(clock.value, mono),
     rtt: selected.length ? median(selected.map(rtt)) : 0,
     iframeFallback: !adapter.caps.canHideControls,
     lastSystemEventAt: config.lastSystemEventAt(),
     manual: manual.value,
     idle: idlePrompt.value,
-    adSuspect: false,
+    adSuspect: shield.suspected,
     roomSeq: room.value.playback.seq,
     events: queue,
   });
@@ -91,6 +144,15 @@ function tick(): void {
     loadSignal: controller?.signal ?? new AbortController().signal,
     send: config.send,
     onHint: addEvent,
+    onLoadError: (err) => {
+      if (adapterKind !== 'vk' || /abort/i.test(err.message)) return;
+      const source = room.value?.media?.source;
+      vkErrorUrl.value = source?.kind === 'vk' ? source.embedUrl : null;
+      shield.error({ ...shieldContext(), errorText: 'VK не отвечает. Включён ручной режим — синхронизируйтесь вручную.' });
+      vkGate.value = shield.gate;
+      manual.value = true;
+      addEvent('VK: нет inited за 4 с — ручной режим (§9.5)');
+    },
     cancelPlayAt: cancelPlay,
     schedulePlayAt: (at, call) => {
       cancelPlay();
@@ -103,14 +165,15 @@ function tick(): void {
   playerState.value = state.player;
   localPos.value = adapter.getTime() ?? 0;
   duration.value = adapter.getDuration() ?? 0;
-  statusText.value = status(state.player);
+  statusText.value = vkNotice.value ?? status(state.player);
   blocked.value = state.player === 'BLOCKED';
 }
 
 export function initBridge(next: BridgeConfig): void {
   stopBridge();
   config = next;
-  adapter = new Html5Adapter(next.video);
+  adapter = null;
+  adapterKind = null;
   controller = new AbortController();
   timer = window.setInterval(tick, 500);
   unsubscribe = room.subscribe(tick);
@@ -122,6 +185,18 @@ export function pushHuman(event: ReconcileEvent): void {
   tick();
 }
 
+/** §9.2(7)/§9.3: the four shield gates; human taps never send commands here. */
+export function vkShieldAction(kind: 'sound' | 'settings' | 'ad' | 'notAd' | 'dismiss'): void {
+  const ctx = shieldContext();
+  if (kind === 'sound') adapter?.setMuted(false); // [ASSUMPTION] the iframe tap still owns the sound grant (§4.7)
+  if (kind === 'sound') shield.sound(ctx);
+  if (kind === 'settings') shield.settings(ctx);
+  if (kind === 'ad') shield.ad(ctx);
+  if (kind === 'notAd') shield.notAd(ctx);
+  if (kind === 'dismiss') shield.settings(ctx);
+  vkGate.value = shield.gate;
+}
+
 export function stopBridge(): void {
   if (timer !== null) window.clearInterval(timer);
   cancelPlay();
@@ -129,8 +204,14 @@ export function stopBridge(): void {
   unsubscribe?.();
   controller?.abort();
   adapter?.destroy();
+  shield.reset();
+  vkGate.value = null;
+  vkNotice.value = null;
+  vkErrorUrl.value = null;
+  config?.video.parentElement?.classList.remove('vk-mode');
   config = null;
   adapter = null;
+  adapterKind = null;
   state = INITIAL_RECONCILE_STATE;
   key = '';
   queue = [];
