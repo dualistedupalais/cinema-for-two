@@ -105,6 +105,52 @@ describe('seatStatus (§20 №1)', () => {
   });
 });
 
+describe('seatStatus typing priority (§20 №1)', () => {
+  it('typing on a visible online seat → typing', () => {
+    expect(seatStatus(fakeSeat({ typing: true, visible: true }))).toBe('typing');
+  });
+
+  it('typing beats away', () => {
+    expect(seatStatus(fakeSeat({ typing: true, visible: false }))).toBe('typing');
+  });
+
+  it('offline hides typing even when the flag is set', () => {
+    expect(seatStatus(fakeSeat({ online: false, typing: true, visible: true }))).toBe('offline');
+    expect(seatStatus(null)).toBe('offline');
+  });
+
+  it('pip beats typing', () => {
+    expect(seatStatus(fakeSeat({ typing: true, pip: true, visible: true }))).toBe('telegram');
+  });
+
+  it('adSuspect beats typing', () => {
+    expect(seatStatus(fakeSeat({
+      typing: true,
+      rep: report({ adSuspect: true }),
+    }))).toBe('ad');
+  });
+
+  it('rep.reason === ad beats typing', () => {
+    expect(seatStatus(fakeSeat({
+      typing: true,
+      rep: report({ reason: 'ad' }),
+    }))).toBe('ad');
+  });
+
+  it('buffering beats typing', () => {
+    for (const state of ['stalled', 'loading'] as const) {
+      expect(seatStatus(fakeSeat({ typing: true, rep: report({ state }) }))).toBe('buffering');
+    }
+  });
+
+  it('typing false or absent preserves away/online', () => {
+    expect(seatStatus(fakeSeat({ typing: false, visible: false }))).toBe('away');
+    expect(seatStatus(fakeSeat({ typing: false }))).toBe('online');
+    expect(seatStatus(fakeSeat({ visible: false }))).toBe('away');
+    expect(seatStatus(fakeSeat())).toBe('online');
+  });
+});
+
 describe('fingerToast (§20 №14)', () => {
   it('by === null → null regardless of intent and seats', () => {
     expect(fingerToast(null, 'pause', fakeSeats({ A: fakeSeat(), B: fakeSeat() }))).toBeNull();

@@ -1,13 +1,14 @@
 import type { Seat, SeatId } from '../../shared/protocol';
 
 /** §20 №1: a live dot from the signals the protocol already carries. */
-export type SeatStatus = 'offline' | 'telegram' | 'buffering' | 'ad' | 'away' | 'online';
+export type SeatStatus = 'offline' | 'telegram' | 'buffering' | 'ad' | 'typing' | 'away' | 'online';
 
 export function seatStatus(seat: Seat | null): SeatStatus {
   if (!seat?.online) return 'offline';
   if (seat.pip) return 'telegram';
   if (seat.rep?.adSuspect || seat.rep?.reason === 'ad') return 'ad';
   if (seat.rep?.state === 'stalled' || seat.rep?.state === 'loading') return 'buffering';
+  if (seat.typing) return 'typing';
   if (!seat.visible) return 'away';
   return 'online';
 }

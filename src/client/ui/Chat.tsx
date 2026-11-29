@@ -8,6 +8,8 @@ export interface ChatProps {
   messages: ChatMessage[];
   self: SeatId;
   onSend: (text: string) => void;
+  /** §20 №1: ретранслируем «печатает»; авто-сброс таймера — в actions.sendTyping. */
+  onTyping?: (typing: boolean) => void;
   sealed?: boolean;
   /** §20 №16: format a message timecode; omitted → raw seconds. */
   format?: (sec: number) => string;
@@ -25,6 +27,7 @@ export function Chat(props: ChatProps): JSX.Element {
   }, [props.messages.length]);
 
   function send(): void {
+    props.onTyping?.(false);
     const text = draft.value.trim();
     if (props.sealed || text.length === 0) return;
     draft.value = '';
@@ -72,7 +75,11 @@ export function Chat(props: ChatProps): JSX.Element {
             value={draft.value}
             placeholder={strings.chatPlaceholder}
             aria-label={strings.chatPlaceholder}
-            onInput={(event) => (draft.value = event.currentTarget.value)}
+            onInput={(event) => {
+              draft.value = event.currentTarget.value;
+              props.onTyping?.(true);
+            }}
+            onBlur={() => props.onTyping?.(false)}
           />
           <button class="chat-send" type="submit" disabled={draft.value.trim().length === 0}>
             {strings.chatSend}

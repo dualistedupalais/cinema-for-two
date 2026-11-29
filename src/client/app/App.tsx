@@ -24,8 +24,8 @@ import { partnerTime } from './partnerTime';
 import {
   addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearHint, clearReaction,
   clearRecap, clearTogether, loadLink, moveQueueItem, releaseHold, seekTo, sendChat, sendHold,
-  sendProposal, sendReact, sendToServer, setManual, syncNow, systemEventAt, toggleLightsOut,
-  togglePlay, watchAgain,
+  sendProposal, sendReact, sendToServer, sendTyping, setManual, syncNow, systemEventAt,
+  toggleLightsOut, togglePlay, watchAgain,
 } from './actions';
 import { blocked, clock, countdown, duration, hint, lightsOut, localPos, manual, playerState, proposal, reaction, recap, resume, room, route, seat, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
 
@@ -192,7 +192,13 @@ export function App() {
             onAddLink={addLinkToQueue}
             onMove={moveQueueItem}
           />
-          <Chat messages={room.value.chat} self={seat.value ?? 'A'} onSend={sendChat} format={fmtTime} />
+          <Chat
+            messages={room.value.chat}
+            self={seat.value ?? 'A'}
+            onSend={sendChat}
+            onTyping={sendTyping}
+            format={fmtTime}
+          />
           <LightsOut on={lightsOut.value} onToggle={toggleLightsOut} />
           <Controls
             playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}

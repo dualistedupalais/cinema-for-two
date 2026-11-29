@@ -83,6 +83,8 @@ export interface Seat {
   online: boolean;
   visible: boolean;
   pip: boolean;
+  /** §20 №1: relayed `presence.typing`; cleared on disconnect. */
+  typing?: boolean;
   lastSeen: number;
   tz: string;
   ended: boolean;

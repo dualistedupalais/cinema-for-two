@@ -151,6 +151,7 @@ export const strings = {
   recapBringPartner: (name: string) => `Вернуть ${name} к общему`,
   statusOffline: 'не в сети',
   statusTelegram: 'в Telegram',
+  statusTyping: 'печатает',
   statusBuffering: 'буферизация',
   statusAd: 'реклама',
   statusAway: 'отошла',
@@ -186,12 +187,20 @@ export const strings = {
   driftMark: (name: string, sec: number) => `${name} впереди на ${seconds(sec)} с`,
 } as const;
 
-/** §20 №1: только шесть состояний, без «печатает». */
-export type StatusKind = 'offline' | 'telegram' | 'buffering' | 'ad' | 'away' | 'online';
+/** §20 №1: живые статусы у аватарки. */
+export type StatusKind =
+  | 'offline'
+  | 'telegram'
+  | 'buffering'
+  | 'ad'
+  | 'typing'
+  | 'away'
+  | 'online';
 
 const statusLabels: Record<StatusKind, string> = {
   offline: strings.statusOffline,
   telegram: strings.statusTelegram,
+  typing: strings.statusTyping,
   buffering: strings.statusBuffering,
   ad: strings.statusAd,
   away: strings.statusAway,

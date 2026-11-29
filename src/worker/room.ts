@@ -290,6 +290,7 @@ export class Room implements DurableObject {
     seat.online = false;
     seat.visible = false;
     seat.pip = false;
+    seat.typing = false;
     seat.lastSeen = now;
     this.sockets.delete(att.seatId);
     this.leftAt[att.seatId] = now;
@@ -318,6 +319,7 @@ export class Room implements DurableObject {
         seat.online = false;
         seat.visible = false;
         seat.pip = false;
+        seat.typing = false;
         changed = true;
       }
     }
@@ -470,6 +472,7 @@ export class Room implements DurableObject {
   private handlePresence(seat: Seat, msg: PresenceMessage, now: number): void {
     seat.visible = msg.visible;
     seat.pip = msg.pip ?? false;
+    seat.typing = msg.typing === true && msg.visible;
     seat.lastSeen = now;
     if (msg.visible) this.wakeIdle(now);
     this.broadcast({ seats: this.publicSeats() });
@@ -780,6 +783,7 @@ export class Room implements DurableObject {
         seat.online = false;
         seat.visible = false;
         seat.pip = false;
+        seat.typing = false;
         this.saveSeat(seat);
       }
       this.sockets.delete(id);

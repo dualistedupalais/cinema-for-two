@@ -252,6 +252,8 @@ export function answerIdle(): void {
 export function leaveRoom(): void {
   socket?.close();
   socket = null;
+  if (typingTimer !== null) clearTimeout(typingTimer);
+  typingTimer = null;
   if (idleTimer !== null) clearTimeout(idleTimer);
   idleTimer = null;
   idlePrompt.value = false;
@@ -328,6 +330,15 @@ export function sendToServer(msg: ClientMessage): void {
 
 /** §20: human actions with no playback command; throttles are documented in §20 №8. */
 let lastPulseAt = 0;
+/** §20 №1: «печатает» is presence, not a command; auto-off after 3 s. */
+let typingTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function sendTyping(on: boolean): void {
+  if (typingTimer !== null) clearTimeout(typingTimer);
+  typingTimer = null;
+  socket?.send({ type: 'presence', visible: !document.hidden, pip: false, typing: on });
+  if (on) typingTimer = setTimeout(() => sendTyping(false), 3_000);
+}
 
 export function sendChat(text: string): void {
   const clean = text.trim().slice(0, 500);
