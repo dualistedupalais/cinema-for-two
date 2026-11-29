@@ -1,50 +1,49 @@
-import { clockFresh, serverNow } from '../net/clock';
-import { clock, debugOpen, events, room, seat, status } from '../app/store';
+import { buildReport, health } from '../app/eveningReport';
+import { copyReport } from '../app/actions';
+import { debugOpen, error, events, reportCancels, reportSamples, room, sessionAt } from '../app/store';
 import { strings } from './strings';
 
-export function Debug() {
-  if (!debugOpen.value) {
-    return (
-      <button class="debug-toggle" onClick={() => (debugOpen.value = true)}>
-        {strings.debug}
-      </button>
-    );
-  }
+const healthLabel = {
+  green: strings.healthGreen,
+  yellow: strings.healthYellow,
+  red: strings.healthRed,
+} as const;
 
-  const now = performance.timeOrigin + performance.now();
-  const fresh = clockFresh(clock.value, performance.now());
+export function Debug() {
+  if (!debugOpen.value) return null;
+
+  const input = {
+    at: Date.now(),
+    startedAt: sessionAt.value,
+    adapter: room.value?.media?.kind ?? '',
+    samples: reportSamples.value,
+    cancels: reportCancels.value,
+    events: events.value,
+  };
+  const report = buildReport(input);
+  const h = health(input);
 
   return (
     <aside class="debug-panel">
-      <header>
-        <strong>{strings.debug}</strong>
-        <button class="ghost" onClick={() => (debugOpen.value = false)}>
+      <header class="debug-header">
+        <strong>{strings.reportTitle}</strong>
+        <button class="ghost debug-close" type="button" onClick={() => (debugOpen.value = false)}>
           ×
         </button>
       </header>
-      <dl>
-        <dt>{strings.status}</dt>
-        <dd>{status.value}</dd>
-        <dt>{strings.seat}</dt>
-        <dd>{seat.value ?? '—'}</dd>
-        <dt>{strings.clock}</dt>
-        <dd>
-          {fresh ? strings.fresh : strings.stale} · offset {Math.round(clock.value.offset)} мс
-        </dd>
-        <dt>{strings.serverTime}</dt>
-        <dd>{new Date(serverNow(clock.value, performance.timeOrigin, performance.now())).toLocaleTimeString('ru-RU')}</dd>
-        <dt>{strings.serverTime} (client)</dt>
-        <dd>{Math.round(now)}</dd>
-      </dl>
-      <h3>{strings.state}</h3>
-      <pre>{room.value ? JSON.stringify(room.value, null, 2) : '—'}</pre>
-      <h3>{strings.events}</h3>
-      <ul class="events">
-        {events.value.length === 0 && <li>{strings.noEvents}</li>}
-        {events.value.map((event) => (
-          <li key={event}>{event}</li>
-        ))}
-      </ul>
+      <div class="debug-actions">
+        <button class="primary debug-copy" type="button" onClick={() => void copyReport(report)}>
+          {strings.reportCopy}
+        </button>
+      </div>
+      <div class="debug-health" data-health={h} role="status">
+        <span class="debug-health-dot" aria-hidden="true" />
+        <span class="debug-health-label">
+          {strings.reportHealth}: {healthLabel[h]}
+        </span>
+      </div>
+      {error.value ? <p class="error debug-error">{error.value}</p> : null}
+      <textarea class="report-text" readOnly value={report} />
     </aside>
   );
 }

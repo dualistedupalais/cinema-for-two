@@ -1,6 +1,8 @@
+import { useRef } from 'preact/hooks';
 import { useSignal } from '@preact/signals';
 import {
   color,
+  debugOpen,
   error,
   evictedAt,
   idlePrompt,
@@ -12,16 +14,33 @@ import {
   takeover,
 } from '../app/store';
 import { answerIdle, copyLink, createRoom, joinRoom, roomUrl, rotateLink, useLink } from '../app/actions';
+import { tapGate } from '../app/eveningReport';
 import { strings } from './strings';
 
 export function Gate() {
   const pasted = useSignal('');
+  const tap = useRef<{ count: number; lastAt: number | null }>({ count: 0, lastAt: null });
   const busy = status.value === 'connecting' || status.value === 'open';
+
+  const onLogoTap = () => {
+    const next = tapGate(tap.current.count, tap.current.lastAt, Date.now());
+    tap.current = { count: next.count, lastAt: next.lastAt };
+    if (next.open) {
+      tap.current = { count: 0, lastAt: null };
+      debugOpen.value = true;
+    }
+  };
+
+  const logo = (
+    <h1 class="gate-logo" onClick={onLogoTap}>
+      {strings.appName}
+    </h1>
+  );
 
   if (route.value === 'home') {
     return (
       <main class="gate">
-        <h1>{strings.appName}</h1>
+        {logo}
         <p class="muted">{strings.homeHint}</p>
         <button class="primary" onClick={() => void createRoom()}>
           {strings.createRoom}
@@ -48,7 +67,7 @@ export function Gate() {
 
   return (
     <main class="gate">
-      <h1>{strings.appName}</h1>
+      {logo}
       {notice ? (
         <section class="card idle-card" role="status">
           {notice.reason === 'full' ? (

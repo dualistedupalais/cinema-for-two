@@ -5,6 +5,7 @@ import { emptyClockState, type ClockState } from '../net/clock';
 import type { PlayerState } from '../player/PlayerAdapter';
 import type { VkGate } from '../player/vkShield';
 import type { SocketStatus } from '../net/socket';
+import type { ReportSample } from './eveningReport';
 
 export const route = signal<'home' | 'room'>('home');
 export const link = signal<RoomLink | null>(null);
@@ -54,6 +55,15 @@ export const resume = signal<{ pos: number; at: number; duration?: number } | nu
 export const countdown = signal<3 | 2 | 1 | null>(null);
 /** §20 №6: dim the chrome, keep the chat bubbles; local preference, never synced. */
 export const lightsOut = signal(false);
+/** §20 №19: локальные метрики для отчёта; окно 10 мин, срез 200 проб. */
+export const reportSamples = signal<ReportSample[]>([]);
+export const reportCancels = signal(0);
+export const sessionAt = signal<number | null>(null);
+
+export function addReportSample(sample: ReportSample): void {
+  const cutoff = sample.at - 600_000;
+  reportSamples.value = [...reportSamples.value.filter((s) => s.at >= cutoff), sample].slice(-200);
+}
 
 export function addEvent(text: string): void {
   const stamp = new Date().toLocaleTimeString('ru-RU');

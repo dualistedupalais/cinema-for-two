@@ -139,72 +139,92 @@ button:disabled {
   flex: 1 1 160px;
 }
 
-.debug-toggle {
-  position: fixed;
-  z-index: 3;
-  right: 12px;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  min-height: 40px;
-  background: #242433;
-  color: var(--muted);
-  border-color: var(--line);
-  font-size: 12px;
+.gate-logo {
+  cursor: pointer;
+  user-select: none;
 }
 
 .debug-panel {
+  --keyboard: max(0px, calc(100vh - var(--vvh, 100vh)));
   position: fixed;
-  inset: 8px;
+  top: calc(var(--vvt, 0px) + max(8px, env(safe-area-inset-top)));
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--keyboard));
   z-index: 10;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   background: rgba(13, 13, 18, 0.98);
   border: 1px solid var(--line);
   border-radius: 18px;
   padding: 14px;
 }
 
-.debug-panel header {
+.debug-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
 }
 
-.debug-panel header .ghost {
-  min-height: 36px;
+.debug-close {
+  flex: 0 0 44px;
   width: 44px;
+  min-height: 36px;
   padding: 0;
 }
 
-.debug-panel dl {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 6px 12px;
-  margin: 12px 0;
-  font-size: 13px;
+.debug-actions {
+  display: flex;
 }
 
-.debug-panel dt {
+.debug-copy {
+  width: 100%;
+}
+
+.debug-health {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
   color: var(--muted);
 }
 
-.debug-panel dd {
-  margin: 0;
+.debug-health-dot {
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #8bc98b;
 }
 
-.debug-panel pre {
-  font-size: 11px;
+.debug-health[data-health='yellow'] .debug-health-dot {
+  background: #f0c35a;
+}
+
+.debug-health[data-health='red'] .debug-health-dot {
+  background: #ff8a8a;
+}
+
+.debug-error {
+  font-size: 14px;
+}
+
+.report-text {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 220px;
+  resize: vertical;
+  font-size: 14px;
   line-height: 1.4;
-  background: #101018;
-  padding: 10px;
+  padding: 12px;
   border-radius: 12px;
-  overflow: auto;
-  max-height: 45vh;
-}
-
-.events {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 12px;
-  color: var(--muted);
+  border: 1px solid var(--line);
+  background: #101018;
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .stage {
@@ -618,9 +638,7 @@ button:disabled {
   accent-color: var(--accent);
 }
 
-.debug-toggle {
-  bottom: max(86px, calc(env(safe-area-inset-bottom) + 78px));
-}
+
 
 @media (max-width: 420px) {
   .controls-actions {
@@ -1042,6 +1060,20 @@ button:disabled {
   pointer-events: none;
 }
 
+.status-wordmark {
+  pointer-events: auto;
+  min-height: 24px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.32;
+}
+
 .status-line,
 .status-toast {
   margin: 0;
@@ -1314,7 +1346,8 @@ button:disabled {
 .lights-out .chat-sealed,
 .lights-out .reaction-row,
 .lights-out .reaction-holds,
-.lights-out .reaction-hold-plate {
+.lights-out .reaction-hold-plate,
+.lights-out .debug-panel {
   opacity: 0.35;
 }
 

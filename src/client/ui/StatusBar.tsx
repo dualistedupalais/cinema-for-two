@@ -10,6 +10,8 @@ export interface StatusBarProps {
   time?: string | null;
   /** §20 №18: причина вместо статуса; null/пусто — обычный статус. */
   detail?: string | null;
+  /** §20 №19: скрытый вход в отчёт вечера. */
+  onLogo?: () => void;
 }
 
 /** §20 №1/№14/№15: компактная строка и тихая плашка «Чей палец» (таймер — в App). */
@@ -19,6 +21,11 @@ export function StatusBar(props: StatusBarProps): JSX.Element {
   return (
     <div class="status-bar" data-status={props.status} role="status" aria-live="polite">
       <p class="status-line">
+        {props.onLogo ? (
+          <button class="status-wordmark" type="button" onClick={props.onLogo}>
+            {strings.logoShort}
+          </button>
+        ) : null}
         <span class="status-dot" style={{ backgroundColor: props.color }} aria-hidden="true" />
         <span class="status-name">{props.name}</span>
         <span class="status-caption">{detail || statusLabel(props.status)}</span>

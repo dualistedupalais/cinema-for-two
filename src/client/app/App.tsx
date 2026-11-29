@@ -24,13 +24,14 @@ import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridg
 import { enterPip, initPlatform } from './platformBridge';
 import { fingerToast, seatStatus } from './seatStatus';
 import { partnerTime } from './partnerTime';
+import { startAtCancelled } from './eveningReport';
 import {
   addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearHint, clearReaction,
   clearRecap, clearTogether, loadLink, moveQueueItem, releaseHold, seekTo, sendChat, sendHold,
   sendProposal, sendRating, sendReact, sendSeen, sendToServer, sendTyping, setManual,
   syncNow, systemEventAt, toggleLightsOut, togglePlay, watchAgain,
 } from './actions';
-import { blocked, clock, countdown, duration, hint, lightsOut, localPos, manual, playerState, proposal, reaction, recap, resume, room, route, seat, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
+import { addReportSample, blocked, clock, countdown, debugOpen, duration, hint, lightsOut, localPos, manual, playerState, proposal, reaction, recap, reportCancels, resume, room, route, seat, sessionAt, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
 
 function fmtTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -140,6 +141,24 @@ export function App() {
     return () => clearTimeout(timer);
   }, [hint.value]);
 
+  // §20 №19: local-only metrics for the copyable report; nothing leaves the device.
+  useEffect(() => {
+    if (inRoom) sessionAt.value = Date.now();
+  }, [inRoom]);
+
+  useEffect(() => {
+    const rep = partner?.rep;
+    if (!rep) return;
+    addReportSample({ at: rep.at, rtt: rep.rtt, drift: rep.drift ?? 0, stalled: rep.state === 'stalled' });
+  }, [partner?.rep?.at]);
+
+  const prevStartAt = useRef<number | null>(null);
+  useEffect(() => {
+    const next = playback?.startAt ?? null;
+    if (startAtCancelled(prevStartAt.current, next, Date.now())) reportCancels.value += 1;
+    prevStartAt.current = next;
+  }, [playback?.startAt]);
+
   return (
     <>
       <Gate />
@@ -152,6 +171,7 @@ export function App() {
             toast={toast}
             time={partnerTime(partner?.tz, now)}
             detail={explainView.detail}
+            onLogo={() => { debugOpen.value = true; }}
           />
           <Stage
             videoRef={video}

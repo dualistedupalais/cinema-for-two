@@ -11,6 +11,7 @@ import { pushHuman } from './playerBridge';
 import { rememberSystemEvent } from '../sync/systemEvents';
 import { pulseHaptic } from '../../platform/haptics';
 import { countdownDigit, COUNTDOWN_MS } from './countdown';
+import { strings } from '../ui/strings';
 import { addSample, type ClockSample } from '../net/clock';
 import { RoomSocket } from '../net/socket';
 import {
@@ -293,6 +294,32 @@ export async function copyLink(): Promise<void> {
     }
   }
   addEvent('room: ссылка скопирована');
+}
+
+/** §20 №19: отчёт копируется только по кнопке; ничего не отправляется. */
+export async function copyReport(text: string): Promise<void> {
+  error.value = null;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const field = document.querySelector<HTMLTextAreaElement>('.report-text');
+    if (!field) {
+      error.value = strings.reportCopyFailed;
+      return;
+    }
+    field.focus();
+    field.select();
+    try {
+      if (!document.execCommand('copy')) {
+        error.value = strings.reportCopyFailed;
+        return;
+      }
+    } catch {
+      error.value = strings.reportCopyFailed;
+      return;
+    }
+  }
+  addEvent('report: скопирован');
 }
 
 export async function rotateLink(): Promise<void> {
