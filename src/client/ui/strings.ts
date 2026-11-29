@@ -52,6 +52,7 @@ export const strings = {
   closed: 'Соединение закрыто',
   debug: 'Debug',
   seat: 'Место',
+  roomSettings: 'Настройки комнаты',
   status: 'Статус',
   clock: 'Часы',
   fresh: 'свежие',

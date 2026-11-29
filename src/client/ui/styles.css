@@ -36,6 +36,60 @@ body {
   gap: 16px;
 }
 
+.room-settings-shell {
+  position: fixed;
+  top: calc(var(--vvt, 0px) + max(6px, env(safe-area-inset-top)));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 4;
+  width: min(320px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.room-settings {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.room-settings > summary {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(23, 23, 33, 0.94);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 40px;
+  list-style: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.room-settings > summary::-webkit-details-marker {
+  display: none;
+}
+
+.room-settings-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(560px, calc(100vw - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right))));
+  max-height: calc(var(--vvh, 100vh) - max(6px, env(safe-area-inset-top)) - 80px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(23, 23, 33, 0.96);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.room-settings-panel .link {
+  font-size: 16px;
+}
+
 h1 {
   font-size: 2rem;
   margin: 24px 0 0;
@@ -1161,9 +1215,10 @@ button:disabled {
   --kbd: max(0px, calc(100vh - var(--vvh, 100vh)));
   position: fixed;
   z-index: 3;
+  top: calc(var(--vvt, 0px) + max(52px, env(safe-area-inset-top)));
   left: 0;
   right: 0;
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 210px + var(--kbd));
+  bottom: auto;
   width: min(560px, 100%);
   margin: 0 auto;
   padding: 0 max(12px, env(safe-area-inset-left)) 0 max(12px, env(safe-area-inset-right));

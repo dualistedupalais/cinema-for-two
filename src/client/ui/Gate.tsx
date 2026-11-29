@@ -9,6 +9,7 @@ import {
   link,
   name,
   route,
+  room,
   seat,
   status,
   takeover,
@@ -21,6 +22,7 @@ export function Gate() {
   const pasted = useSignal('');
   const tap = useRef<{ count: number; lastAt: number | null }>({ count: 0, lastAt: null });
   const busy = status.value === 'connecting' || status.value === 'open';
+  const activeRoom = room.value !== null && (status.value === 'open' || status.value === 'reconnecting');
 
   const onLogoTap = () => {
     const next = tapGate(tap.current.count, tap.current.lastAt, Date.now());
@@ -65,40 +67,40 @@ export function Gate() {
   const notice = takeover.value;
   const evicted = evictedAt.value;
 
-  return (
-    <main class="gate">
-      {logo}
-      {notice ? (
-        <section class="card idle-card" role="status">
-          {notice.reason === 'full' ? (
-            <>
-              <p class="muted">{strings.seatsFullHint}</p>
-              <div class="link-actions">
-                <button class="primary" onClick={() => joinRoom(true, 'A')}>
-                  {strings.takeSeatA}
-                </button>
-                <button class="primary" onClick={() => joinRoom(true, 'B')}>
-                  {strings.takeSeatB}
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p class="muted">{strings.seatTakenHint}</p>
-              <button class="primary" onClick={() => joinRoom(true)}>
-                {strings.takeMine}
-              </button>
-            </>
-          )}
-        </section>
-      ) : evicted ? (
-        <section class="card idle-card" role="status">
-          <p class="muted">{strings.evictedAt(evicted)}</p>
+  const noticeCard = notice ? (
+    <section class="card idle-card" role="status">
+      {notice.reason === 'full' ? (
+        <>
+          <p class="muted">{strings.seatsFullHint}</p>
+          <div class="link-actions">
+            <button class="primary" onClick={() => joinRoom(true, 'A')}>
+              {strings.takeSeatA}
+            </button>
+            <button class="primary" onClick={() => joinRoom(true, 'B')}>
+              {strings.takeSeatB}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p class="muted">{strings.seatTakenHint}</p>
           <button class="primary" onClick={() => joinRoom(true)}>
-            {strings.returnSeat}
+            {strings.takeMine}
           </button>
-        </section>
-      ) : null}
+        </>
+      )}
+    </section>
+  ) : evicted ? (
+    <section class="card idle-card" role="status">
+      <p class="muted">{strings.evictedAt(evicted)}</p>
+      <button class="primary" onClick={() => joinRoom(true)}>
+        {strings.returnSeat}
+      </button>
+    </section>
+  ) : null;
+
+  const roomSetup = (
+    <>
       <p class="muted">{strings.linkHint}</p>
       {link.value && (
         <div class="link-row">
@@ -136,14 +138,38 @@ export function Gate() {
         {status.value === 'closed' && <p class="muted">{strings.closed}</p>}
         {error.value && !notice && !evicted && <p class="error">{error.value}</p>}
       </section>
-      {idlePrompt.value && (
-        <section class="card idle-card">
-          <p>{strings.idleQuestion}</p>
-          <button class="primary" onClick={answerIdle}>
-            {strings.idleAnswer}
-          </button>
-        </section>
-      )}
+    </>
+  );
+  const idleCard = idlePrompt.value && (
+    <section class="card idle-card">
+      <p>{strings.idleQuestion}</p>
+      <button class="primary" onClick={answerIdle}>
+        {strings.idleAnswer}
+      </button>
+    </section>
+  );
+
+  if (activeRoom) {
+    return (
+      <>
+        <main class="room-settings-shell">
+          <details class="room-settings">
+            <summary>{strings.roomSettings}</summary>
+            <div class="room-settings-panel">{roomSetup}</div>
+          </details>
+          {noticeCard}
+          {idleCard}
+        </main>
+      </>
+    );
+  }
+
+  return (
+    <main class="gate">
+      {logo}
+      {noticeCard}
+      {roomSetup}
+      {idleCard}
     </main>
   );
 }
