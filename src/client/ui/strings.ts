@@ -30,4 +30,12 @@ export const strings = {
   homeHint: 'Один фильм, два устройства, вечер вдвоём',
   idleQuestion: 'Ты ещё здесь?',
   idleAnswer: 'Я здесь',
+  stage: 'Фильм',
+  controls: 'Управление',
+  play: 'Воспроизвести',
+  pause: 'Пауза',
+  seek: 'Позиция в фильме',
+  syncNow: 'Синхронизировать сейчас',
+  manualMode: 'Ручной режим',
+  unblock: 'Нажми ▶, чтобы продолжить',
 } as const;
