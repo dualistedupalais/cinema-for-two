@@ -23,6 +23,10 @@ import { Finale } from '../ui/Finale';
 import { CapsuleWatcher } from './capsules';
 import { HintWatcher } from './hintWatcher';
 import { useExplain } from './useExplain';
+import { useReactions } from './useReactions';
+import { Reactions } from '../ui/Reactions';
+import { Countdown } from '../ui/Countdown';
+import { Together } from '../ui/Together';
 import { initBridge, stopBridge, unblockPlayer, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
 import { installFullscreenRotation, toggleRoomFullscreen } from './roomFullscreen';
@@ -122,6 +126,7 @@ export function App() {
     B: room.value?.seats.B?.color ?? '#8d8d99',
   };
   const explainView = useExplain(partner, clock.value.samples, now);
+  const reactions = useReactions(inRoom && !!room.value, localPos.value, playback);
   const moments = room.value?.moments;
   const youtubeVideoId = room.value?.media?.source.kind === 'youtube'
     ? room.value.media.source.videoId
@@ -286,6 +291,15 @@ export function App() {
                 format={fmtTime}
               />
             )}
+            <Countdown value={reactions.countdown} />
+            <Together value={reactions.together} format={reactions.format} />
+            <Reactions
+              reaction={reactions.reaction}
+              hold={reactions.hold}
+              onReact={reactions.react}
+              onHold={reactions.holdTap}
+              onResume={reactions.hold ? reactions.resume : undefined}
+            />
             <div class="notice-stack">
               <Prompts
                 proposal={proposal.value}
