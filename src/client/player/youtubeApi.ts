@@ -42,10 +42,18 @@ const API_URL = 'https://www.youtube.com/iframe_api';
 const API_TIMEOUT_MS = 8000;
 let pending: Promise<YTNamespace> | null = null;
 
+/** §10.3: iframe_api is inert on a retry while YT.loading is still 1. */
+function clearStuckApi(): void {
+  const script = document.querySelector<HTMLScriptElement>(`script[src="${API_URL}"]`);
+  if (script?.parentNode) script.parentNode.removeChild(script);
+  if (window.YT && !window.YT.Player) delete window.YT;
+}
+
 /** §10.3: a blocked script must reject, otherwise the adapter waits forever. */
 function api(): Promise<YTNamespace> {
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (pending) return pending;
+  clearStuckApi();
   const previous = window.onYouTubeIframeAPIReady;
   let current!: Promise<YTNamespace>;
   current = new Promise<YTNamespace>((resolve, reject) => {
@@ -64,15 +72,10 @@ function api(): Promise<YTNamespace> {
       const yt = window.YT;
       if (yt?.Player) finish(() => resolve(yt));
     };
-    let script = document.querySelector<HTMLScriptElement>(`script[src="${API_URL}"]`);
-    if (!script) {
-      script = document.createElement('script');
-      script.src = API_URL;
-      script.onerror = () => finish(() => reject(new Error('YouTube API blocked')));
-      document.head.appendChild(script);
-    } else {
-      script.onerror = () => finish(() => reject(new Error('YouTube API blocked')));
-    }
+    const script = document.createElement('script');
+    script.src = API_URL;
+    script.onerror = () => finish(() => reject(new Error('YouTube API blocked')));
+    document.head.appendChild(script);
   });
   pending = current;
   return current;

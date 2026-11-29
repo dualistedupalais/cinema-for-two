@@ -132,4 +132,30 @@ describe('browserYouTubeHost/api (regression)', () => {
     win.onYouTubeIframeAPIReady?.();
     await expect(second).resolves.toBe(player);
   });
+
+  it('(4) retry after timeout re-inits the API when YT.loading stayed at 1 (§10.3)', async () => {
+    const { doc, win } = stubEnv();
+    const player = { destroy: () => {} };
+    class FakePlayer {
+      constructor() { return player; }
+    }
+    const { browserYouTubeHost } = await loadApi();
+    const host = browserYouTubeHost();
+
+    const first = host.create({} as HTMLElement, 'dQw4w9WgXcQ', 'https://x.test', handlers);
+    const firstAssert = expect(first).rejects.toThrow(/timeout/);
+    await vi.advanceTimersByTimeAsync(8_000);
+    await firstAssert;
+
+    win.YT = { loading: 1 } as unknown as FakeWindow['YT'];
+    expect(doc.head.scripts).toHaveLength(1);
+    const second = host.create({} as HTMLElement, 'dQw4w9WgXcQ', 'https://x.test', handlers);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(win.YT).toBeUndefined();
+    expect(doc.head.scripts).toHaveLength(2);
+    win.YT = { Player: FakePlayer as unknown as new (...args: unknown[]) => unknown };
+    win.onYouTubeIframeAPIReady?.();
+    await expect(second).resolves.toBe(player);
+  });
 });
