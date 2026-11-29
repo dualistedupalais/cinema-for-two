@@ -28,6 +28,8 @@ export interface VkHost {
 }
 
 const INIT_TIMEOUT_MS = 4_000; // §9.5: no `inited` → manual fallback
+/** §12.3: no `playing` proof within 1.5 s of `play` → autoplay BLOCKED. */
+const BLOCK_MS = 1_500;
 
 /** §9: iframe transport only; shield/AUTO_NEXT belong to later stages. */
 export class VkAdapter implements PlayerAdapter {
@@ -35,6 +37,7 @@ export class VkAdapter implements PlayerAdapter {
   private frame: VkFrame | null = null;
   private unlisten: (() => void) | null = null;
   private watchdog: ReturnType<typeof setTimeout> | null = null;
+  private blockWatchdog: ReturnType<typeof setTimeout> | null = null;
   private state: VkState = INITIAL_VK_STATE;
   private resolveLoad: (() => void) | null = null;
   private rejectLoad: ((error: Error) => void) | null = null;
@@ -83,11 +86,16 @@ export class VkAdapter implements PlayerAdapter {
       this.resolveLoad = null;
     }
     this.state = applyVkSnapshot(this.state, snap, this.host.now());
+    // §12.3: `started`/`resumed`/state=playing prove that our `play()` worked.
+    if (snap.event === 'started' || snap.event === 'resumed' || snap.state === 'playing') {
+      this.clearBlockWatchdog();
+    }
     this.events.onSnapshot?.(snap);
   }
 
   /** §9.2(6): pause before the foreign video starts, then reload our own URL with `t`. */
   private handleAutoNext(videoId: string, now: number): void {
+    this.clearBlockWatchdog();
     this.post(vkCommand('pause'));
     this.events.onAutoNext?.(videoId);
     if (this.frame && this.source) {
@@ -108,17 +116,30 @@ export class VkAdapter implements PlayerAdapter {
     this.watchdog = null;
   }
 
+  private clearBlockWatchdog(): void {
+    if (this.blockWatchdog !== null) clearTimeout(this.blockWatchdog);
+    this.blockWatchdog = null;
+  }
+
   private fail(error: Error): void {
     this.loadFailed = true;
     this.clearWatchdog();
+    this.clearBlockWatchdog();
     this.rejectLoad?.(error);
     this.resolveLoad = null;
     this.rejectLoad = null;
   }
 
   async play(): Promise<'playing' | 'blocked' | 'timeout'> {
+    if (this.state.blocked) return 'blocked';
     this.post(vkCommand('play'));
-    return this.state.blocked ? 'blocked' : 'playing';
+    this.clearBlockWatchdog();
+    this.blockWatchdog = setTimeout(() => {
+      this.blockWatchdog = null;
+      if (this.state.snapshot?.state === 'playing') return;
+      this.state = { ...this.state, blocked: true }; // §12.3: only a human tap clears it
+    }, BLOCK_MS);
+    return 'playing';
   }
 
   async unblock(): Promise<'playing' | 'blocked' | 'timeout'> {
@@ -127,10 +148,12 @@ export class VkAdapter implements PlayerAdapter {
   }
 
   async pause(): Promise<void> {
+    this.clearBlockWatchdog();
     this.post(vkCommand('pause'));
   }
 
   async seek(sec: number): Promise<void> {
+    this.clearBlockWatchdog();
     this.post(vkCommand('seek', sec));
     this.state = { ...this.state, lastTime: sec, settleUntil: 0 };
     const snap = this.state.snapshot;
@@ -169,6 +192,7 @@ export class VkAdapter implements PlayerAdapter {
 
   destroy(): void {
     this.clearWatchdog();
+    this.clearBlockWatchdog();
     this.unlisten?.();
     this.unlisten = null;
     this.frame?.remove();

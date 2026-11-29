@@ -9,6 +9,7 @@ import {
   link,
   name,
   route,
+  room,
   status,
   takeover,
 } from '../app/store';
@@ -37,6 +38,19 @@ export function Gate() {
       {strings.appName}
     </h1>
   );
+
+  // Пока комната ещё не пришла с сервера, не просим «Войти» и не показываем ссылку.
+  if (route.value === 'room' && room.value === null &&
+      (status.value === 'connecting' || status.value === 'reconnecting')) {
+    return (
+      <main class="gate gate-connecting">
+        {logo}
+        <p class="muted" role="status">
+          {status.value === 'connecting' ? strings.waiting : strings.reconnecting}
+        </p>
+      </main>
+    );
+  }
 
   if (route.value === 'home') {
     return (
