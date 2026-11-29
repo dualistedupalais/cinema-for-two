@@ -157,7 +157,7 @@ button:disabled {
   left: max(8px, env(safe-area-inset-left));
   right: max(8px, env(safe-area-inset-right));
   bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--keyboard));
-  z-index: 10;
+  z-index: 30;
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -311,6 +311,10 @@ button:disabled {
 }
 
 .stage-unblock {
+  pointer-events: auto;
+}
+
+.stage-external {
   pointer-events: auto;
 }
 
@@ -565,6 +569,14 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* Плавная подсказка зависимому зрителю: управление у главного. */
+.controls-follow {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  opacity: 0.78;
+}
+
 .controls-seek {
   flex: 1 1 auto;
   width: 100%;
@@ -628,24 +640,25 @@ button:disabled {
 }
 
 .vk-shield {
-  --keyboard: max(0px, calc(100vh - var(--vvh, 100vh)));
-  position: absolute;
-  inset: 0;
-  z-index: 1;
+  position: fixed;
+  z-index: 24;
+  top: var(--vvt, 0px);
+  left: 0;
+  right: 0;
+  height: var(--vvh, 100vh);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
-  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
-    calc(max(16px, env(safe-area-inset-bottom)) + 144px + var(--keyboard))
-    max(14px, env(safe-area-inset-left));
-  background: rgba(13, 13, 18, 0.78);
+  padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: rgba(7, 7, 10, 0.78);
   pointer-events: auto;
   animation: vk-shield-in 140ms ease-out;
 }
 
 .vk-shield-card {
   width: min(440px, 100%);
-  max-height: max(160px, calc(var(--vvh, 100vh) - 190px));
+  max-height: calc(var(--vvh, 100vh) - max(32px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -687,17 +700,16 @@ button:disabled {
 
 @media (orientation: landscape) and (max-height: 500px) {
   .vk-shield {
-    padding-bottom: calc(max(12px, env(safe-area-inset-bottom)) + 132px + var(--keyboard));
-    background: rgba(13, 13, 18, 0.55);
+    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   }
 
   .vk-shield-card {
-    max-height: max(120px, calc(var(--vvh, 100vh) - 150px));
-    background: rgba(23, 23, 33, 0.82);
+    max-height: calc(var(--vvh, 100vh) - 16px);
   }
 }
 
-/* §12.2, §12.6, §20.2: чат под плеером в портрете, пузыри поверх видео в ландшафте. */
+/* Portrait keeps the player and chat in separate regions; landscape uses a chat drawer. */
 .chat {
   --kbd: max(0px, calc(100vh - var(--vvh, 100vh)));
   position: fixed;
@@ -718,11 +730,72 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 4px max(12px, env(safe-area-inset-left)) 4px max(12px, env(safe-area-inset-right));
   scrollbar-width: none;
   pointer-events: auto;
+}
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+.chat-title {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.chat-toggle {
+  display: none;
+  min-width: 44px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(16, 16, 24, 0.88);
+  color: var(--text);
+}
+
+.chat-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}
+
+.chat-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 8px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  text-align: center;
+}
+
+.chat-empty > span:first-child {
+  color: #e3bd68;
+  font-size: 28px;
+}
+
+.chat-empty strong {
+  color: var(--text);
+  font-size: 18px;
 }
 
 .chat-list::-webkit-scrollbar {
@@ -1267,7 +1340,7 @@ button:disabled {
 
 @media (orientation: landscape) and (max-height: 500px) {
   .queue {
-    top: calc(var(--vvt, 0px) + max(40px, env(safe-area-inset-top)));
+    top: calc(var(--vvt, 0px) + max(52px, env(safe-area-inset-top)));
     right: max(12px, env(safe-area-inset-right));
     bottom: calc(max(8px, env(safe-area-inset-bottom)) + 150px + var(--kbd));
     left: auto;
@@ -1551,27 +1624,29 @@ button:disabled {
   }
 }
 
-/* Первый пакет шторок: над контролами, но без модального затемнения. */
+/* Modal sheets isolate their actions from the player controls behind them. */
 .sheet {
-  --keyboard: max(0px, calc(100vh - var(--vvh, 100vh)));
   position: fixed;
-  z-index: 7;
+  z-index: 20;
+  top: var(--vvt, 0px);
   left: 0;
   right: 0;
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 150px + var(--keyboard));
-  width: min(560px, 100%);
-  max-height: max(200px, calc(var(--vvh, 100vh) - var(--vvt, 0px) - var(--keyboard) - 200px));
-  margin: 0 auto;
+  height: var(--vvh, 100vh);
+  width: 100%;
   padding: 0 max(12px, env(safe-area-inset-left)) 0 max(12px, env(safe-area-inset-right));
   display: flex;
-  align-items: flex-end;
-  pointer-events: none;
+  align-items: center;
+  justify-content: center;
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  background: rgba(7, 7, 10, 0.72);
+  pointer-events: auto;
   animation: sheet-in 140ms ease-out;
 }
 
 .sheet-card {
-  width: 100%;
-  max-height: 100%;
+  width: min(560px, 100%);
+  max-height: calc(var(--vvh, 100vh) - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
   overflow-y: auto;
   overscroll-behavior: contain;
   display: flex;
@@ -1842,14 +1917,14 @@ button:disabled {
 
 @media (orientation: landscape) and (max-height: 500px) {
   .sheet {
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 116px + var(--keyboard));
-    max-height: max(120px, calc(var(--vvh, 100vh) - var(--vvt, 0px) - var(--keyboard) - 160px));
+    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   }
 
   .sheet-card {
+    max-height: calc(var(--vvh, 100vh) - 16px);
     gap: 8px;
     padding: 12px;
-    background: rgba(23, 23, 33, 0.82);
   }
 
   .source-card {
@@ -1880,6 +1955,13 @@ button:disabled {
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+.room-topbar-main {
+  padding: 4px;
+  border: 1px solid rgba(43, 42, 56, 0.56);
+  border-radius: 17px;
+  background: linear-gradient(180deg, rgba(13, 13, 18, 0.82), rgba(13, 13, 18, 0.48));
 }
 
 .room-topbar-title-group {
@@ -2601,7 +2683,7 @@ button:disabled {
 
 @media (orientation: landscape) and (max-height: 500px) {
   .room-dock {
-    top: calc(var(--vvt, 0px) + max(40px, env(safe-area-inset-top)));
+    top: calc(var(--vvt, 0px) + max(52px, env(safe-area-inset-top)));
     bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--keyboard));
     left: max(10px, env(safe-area-inset-left));
     right: max(10px, env(safe-area-inset-right));
@@ -2619,6 +2701,11 @@ button:disabled {
     align-self: start;
     width: 100%;
     max-height: 100%;
+  }
+
+  .room-dock > .queue.queue-open {
+    grid-column: auto;
+    grid-row: auto;
   }
 
   .room-dock > .chat {
@@ -2655,5 +2742,357 @@ button:disabled {
   .room-dock .queue-panel {
     max-height: 100%;
   }
+
+}
+
+.room-dock.room-dock-queue-open {
+  z-index: 20;
+}
+
+.room-dock > .queue.queue-open {
+  position: fixed;
+  z-index: 20;
+  top: var(--vvt, 0px);
+  left: 0;
+  right: 0;
+  bottom: auto;
+  width: 100%;
+  height: var(--vvh, 100vh);
+  max-height: none;
+  margin: 0;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  align-items: center;
+  justify-content: center;
+  background: rgba(7, 7, 10, 0.72);
+  pointer-events: auto;
+}
+
+.room-dock > .queue.queue-open .queue-toggle {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 1;
+  background: var(--panel);
+}
+
+.room-dock > .queue.queue-open .queue-panel {
+  width: min(560px, 100%);
+  max-height: min(76vh, calc(var(--vvh, 100vh) - 80px));
+  border-radius: 20px;
+  background: var(--panel);
+}
+
+@media (max-width: 640px) {
+  .room-dock > .queue.queue-open {
+    align-items: stretch;
+    justify-content: flex-end;
+    padding: 12px max(10px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .room-dock > .queue.queue-open .queue-toggle {
+    position: static;
+    align-self: flex-end;
+    margin-bottom: 8px;
+  }
+
+  .room-dock > .queue.queue-open .queue-panel {
+    width: 100%;
+    max-height: min(76vh, calc(var(--vvh, 100vh) - 84px));
+    border-radius: 20px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .room-dock > .queue.queue-open {
+    align-items: center;
+    justify-content: center;
+    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .room-dock > .queue.queue-open .queue-toggle {
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+    margin: 0;
+  }
+
+  .room-dock > .queue.queue-open .queue-panel {
+    max-height: calc(var(--vvh, 100vh) - 24px);
+  }
+}
+
+  @media (max-width: 640px) and (orientation: portrait) {
+    :root {
+      --room-stage-height: max(160px, min(30vh, calc(var(--vvh, 100vh) - 420px)));
+      --room-content-top: calc(var(--vvt, 0px) + 60px + var(--room-stage-height) + 74px);
+    }
+
+    html,
+    body,
+    #app {
+      height: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .room-topbar-logo,
+    .room-topbar-title-group {
+      display: none;
+    }
+
+    .room-topbar-main {
+      justify-content: flex-start;
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .stage {
+      top: calc(var(--vvt, 0px) + 60px);
+      height: var(--room-stage-height);
+    }
+
+    .stage-quick {
+      top: 8px;
+      right: max(12px, env(safe-area-inset-right));
+    }
+
+    .info-strip {
+      top: calc(var(--vvt, 0px) + 60px + var(--room-stage-height) + 8px);
+      right: 0;
+      left: 0;
+      width: 100%;
+      max-width: none;
+      border-radius: 0;
+    }
+
+    .room-dock {
+      top: var(--room-content-top);
+      right: 0;
+      bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--keyboard));
+      left: 0;
+      width: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
+      gap: 0;
+    }
+
+    .room-dock > .queue:not(.queue-open),
+    .room-dock > .lights-toggle {
+      display: none;
+    }
+
+    .room-dock > .chat {
+      position: static;
+      grid-row: 1;
+      grid-column: 1;
+      width: 100%;
+      max-height: none;
+      margin: 0;
+      padding: 12px 12px 8px;
+      overflow: hidden;
+      border-top: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(13, 13, 16, 0.9), #101116 18%);
+      pointer-events: auto;
+    }
+
+    .room-dock > .chat .chat-toggle {
+      display: none;
+    }
+
+    .room-dock > .chat .chat-content {
+      display: flex;
+    }
+
+    .room-dock .chat-list {
+      padding: 4px;
+    }
+
+    .room-dock .chat-empty {
+      max-width: 520px;
+      width: 100%;
+      align-self: center;
+    }
+
+    .room-dock > .notice-stack {
+      position: absolute;
+      z-index: 4;
+      top: 8px;
+      right: 12px;
+      left: 12px;
+      width: auto;
+      max-height: min(24vh, 200px);
+    }
+
+    .room-dock > .controls {
+      grid-row: 2;
+      grid-column: 1;
+      width: 100%;
+      max-width: none;
+      border-radius: 16px 16px 0 0;
+    }
+  }
+
+  @media (orientation: landscape) and (min-width: 700px) {
+    .room-topbar-main {
+      width: fit-content;
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .room-topbar-logo,
+    .room-topbar-title-group {
+      display: none;
+    }
+
+    .room-topbar-actions {
+      display: flex;
+      pointer-events: auto;
+    }
+
+    /* Полоса фильма — узкая слева: не заходит на быстрые кнопки сцены и чат справа. */
+    .info-strip {
+      z-index: 4;
+      top: calc(var(--vvt, 0px) + max(112px, calc(env(safe-area-inset-top) + 106px)));
+      right: auto;
+      left: max(8px, env(safe-area-inset-left));
+      width: min(420px, calc(100vw - 260px));
+      max-width: none;
+      margin: 0;
+    }
+
+    .stage-quick {
+      top: max(8px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+    }
+
+    .room-dock {
+      position: fixed;
+      z-index: 12;
+      inset: 0;
+      width: auto;
+      display: block;
+      pointer-events: none;
+    }
+
+    .room-dock > .queue:not(.queue-open) {
+      display: none;
+    }
+
+    .room-dock > .chat {
+      position: fixed;
+      z-index: 22;
+      top: max(76px, calc(var(--vvt, 0px) + 72px));
+      right: max(12px, env(safe-area-inset-right));
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: auto;
+      width: min(46vw, 580px);
+      max-height: none;
+      margin: 0;
+      padding: 14px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(24, 24, 31, 0.96);
+      pointer-events: auto;
+    }
+
+    .room-dock > .chat .chat-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .room-dock > .chat:not(.chat-open) {
+      top: max(82px, calc(var(--vvt, 0px) + 78px));
+      right: max(12px, env(safe-area-inset-right));
+      bottom: auto;
+      width: auto;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+    }
+
+    .room-dock > .chat:not(.chat-open) .chat-header {
+      padding: 0;
+    }
+
+    .room-dock > .chat:not(.chat-open) .chat-toggle {
+      min-width: 118px;
+      min-height: 56px;
+      font-size: 18px;
+    }
+
+    .room-dock > .chat:not(.chat-open) .chat-title,
+    .room-dock > .chat:not(.chat-open) .chat-content {
+      display: none;
+    }
+
+    .room-dock > .chat.chat-open .chat-header {
+      min-height: 54px;
+    }
+
+    .room-dock > .chat.chat-open .chat-toggle {
+      width: 48px;
+      min-width: 48px;
+      height: 48px;
+      border-color: rgba(227, 189, 104, 0.3);
+      background: rgba(227, 189, 104, 0.12);
+      color: #e3bd68;
+      font-size: 24px;
+    }
+
+    .room-dock > .chat.chat-open .chat-content {
+      display: flex;
+    }
+
+    .room-screen-chat-open .stage-overlay {
+      right: calc(min(46vw, 580px) + max(12px, env(safe-area-inset-right)) + 12px);
+    }
+
+    .room-dock > .chat .chat-empty {
+      min-height: 160px;
+    }
+
+    .room-dock > .controls {
+      position: fixed;
+      z-index: 13;
+      right: auto;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      left: max(12px, env(safe-area-inset-left));
+      width: min(560px, 48vw);
+      max-width: none;
+    }
+
+    .room-dock > .notice-stack {
+      position: fixed;
+      right: auto;
+      bottom: 170px;
+      left: max(12px, env(safe-area-inset-left));
+      width: min(460px, 42vw);
+      max-width: none;
+      max-height: calc(var(--vvh, 100vh) - 190px);
+    }
+
+    .room-dock > .lights-toggle {
+      display: none;
+    }
+  }
+
+.room-screen {
+  position: relative;
+  min-height: 100vh;
+  background: #000;
+}
+
+.room-screen:fullscreen {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
 }
 
