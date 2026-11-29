@@ -3,6 +3,7 @@ import { parseRoomLink, type RoomLink } from '../../shared/roomId';
 import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../worker/presence';
 import { probeCaps } from '../player/capabilities';
 import { completeCommand, type CommandInput } from './commands';
+import { humanError } from './errors';
 import { pushHuman } from './playerBridge';
 import { rememberSystemEvent } from '../sync/systemEvents';
 import { addSample, type ClockSample } from '../net/clock';
@@ -87,7 +88,7 @@ function onMessage(msg: ServerMessage): void {
     if (room.value) room.value = applyPatch(room.value, msg.patch);
     if (msg.patch.playback) markIdleActivity();
   } else if (msg.type === 'error') {
-    error.value = msg.human;
+    error.value = humanError(msg.code, msg.human);
     addEvent(`error: ${msg.code}`);
   }
 }
