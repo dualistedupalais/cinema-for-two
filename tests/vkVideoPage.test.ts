@@ -141,6 +141,24 @@ describe('parseVkVideoPage — страницы VK (§9.5)', () => {
     });
     expect(now).not.toHaveBeenCalled();
   });
+
+  it('21: m.vkvideo.ru — мобильная страница и z-ссылка дают тот же ref', () => {
+    expect(parseVkVideoPage('https://m.vkvideo.ru/video1_2')).toEqual({ oid: '1', videoId: '2' });
+    expect(parseVkVideoPage('https://m.vkvideo.ru/video-1_2')).toEqual({ oid: '-1', videoId: '2' });
+    expect(parseVkVideoPage('https://m.vkvideo.ru/video?z=video-7_8')).toEqual({
+      oid: '-7',
+      videoId: '8',
+    });
+  });
+
+  it('22: m.vkvideo.ru.evil.test — подменный хост не принимается', () => {
+    for (const url of [
+      'https://m.vkvideo.ru.evil.test/video-1_2',
+      'https://m.vkvideo.ru.evil.test/video?z=video-1_2',
+    ]) {
+      expect(parseVkVideoPage(url)).toBeNull();
+    }
+  });
 });
 
 describe('vkPlayerUrl — канонический iframe URL (§9.1)', () => {
@@ -182,5 +200,11 @@ describe('vkPlayerUrl — канонический iframe URL (§9.1)', () => {
     forbidImpureApis();
     expect(vkPlayerUrl({ oid: '1', videoId: '2' })).toBe(canonical('1', '2'));
     expect(now).not.toHaveBeenCalled();
+  });
+
+  it('23: мобильная страница → канонический iframe URL', () => {
+    const ref = parseVkVideoPage('https://m.vkvideo.ru/video1_2');
+    expect(ref).not.toBeNull();
+    if (ref) expect(vkPlayerUrl(ref)).toBe(canonical('1', '2'));
   });
 });

@@ -12,7 +12,10 @@ export interface VkVideoRef {
   hash?: string;
 }
 
-const HOSTS = new Set(['vkvideo.ru', 'www.vkvideo.ru', 'vk.com', 'www.vk.com', 'm.vk.com']);
+const HOSTS = new Set([
+  'vkvideo.ru', 'www.vkvideo.ru', 'm.vkvideo.ru',
+  'vk.com', 'www.vk.com', 'm.vk.com',
+]);
 const PAGE_PATH = /^\/video(-?\d+)_(\d+)\/?$/;
 const PAGE_QUERY = /^video(-?\d+)_(\d+)$/;
 const HASH = /^[A-Za-z0-9_-]+$/;

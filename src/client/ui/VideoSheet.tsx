@@ -23,6 +23,7 @@ export interface VideoSheetProps {
 export function VideoSheet(props: VideoSheetProps): JSX.Element | null {
   const kind = useSignal<'vk' | 'local' | null>(null);
   const address = useSignal('');
+  const link = useSignal('');
   const nav = useSignal<VkNavState>(emptyVkNav());
   const loading = useSignal(false);
   const reload = useSignal(0);
@@ -32,6 +33,7 @@ export function VideoSheet(props: VideoSheetProps): JSX.Element | null {
     if (props.open) return;
     kind.value = null;
     address.value = '';
+    link.value = '';
     nav.value = emptyVkNav();
     loading.value = false;
     reload.value = 0;
@@ -84,6 +86,25 @@ export function VideoSheet(props: VideoSheetProps): JSX.Element | null {
           </button>
         </div>
         {props.error && <p class="error" role="status">{props.error}</p>}
+        <form
+          class="video-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const text = link.value.trim();
+            if (text) props.onLink(text);
+          }}
+        >
+          <input
+            class="video-link" type="text" inputMode="url" enterKeyHint="go"
+            autoComplete="off" aria-label={strings.videoLinkLabel}
+            placeholder={strings.videoLinkPlaceholder} value={link.value}
+            onInput={(event) => (link.value = event.currentTarget.value)}
+          />
+          <button class="video-submit" type="submit" aria-label={strings.videoSubmit}>
+            <span aria-hidden="true">{strings.videoSubmitIcon}</span>
+          </button>
+        </form>
+        <p class="video-hint muted">{strings.videoLinkHint}</p>
         <SourcePicker selected={kind.value} onSelect={(value) => (kind.value = value)} />
         {kind.value === 'vk' && (
           <>

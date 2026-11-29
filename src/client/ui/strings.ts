@@ -226,6 +226,7 @@ export const strings = {
   videoLinkPlaceholder: 'https://...',
   videoSubmit: 'Показать видео',
   videoSubmitIcon: '→',
+  videoLinkHint: 'VK, YouTube или прямая ссылка на видео',
   videoOpenVk: 'Открыть VK Видео',
   videoPreviewHint: 'Вставь ссылку — покажем, что нашлось',
   videoPreviewIcon: '▶',
