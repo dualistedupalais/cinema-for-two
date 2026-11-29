@@ -4,10 +4,21 @@ import { Gate } from '../ui/Gate';
 import { Controls } from '../ui/Controls';
 import { Stage } from '../ui/Stage';
 import { VkShield } from '../ui/VkShield';
+import { Chat } from '../ui/Chat';
+import { Reactions } from '../ui/Reactions';
+import { Prompts } from '../ui/Prompts';
 import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
-import { seekTo, sendToServer, setManual, syncNow, systemEventAt, togglePlay } from './actions';
-import { blocked, duration, localPos, manual, playerState, room, route, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
+import {
+  answerProposal, answerResume, clearReaction, seekTo, sendChat, sendHold, sendReact,
+  sendToServer, setManual, syncNow, systemEventAt, togglePlay,
+} from './actions';
+import { blocked, duration, localPos, manual, playerState, proposal, reaction, resume, room, route, seat, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
+
+function fmtTime(sec: number): string {
+  const total = Math.max(0, Math.floor(sec));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
 
 export function App() {
   const video = useRef<HTMLVideoElement>(null);
@@ -20,6 +31,12 @@ export function App() {
   }, [inRoom]);
 
   useEffect(() => initPlatform(), []);
+
+  useEffect(() => {
+    if (!reaction.value) return;
+    const timer = window.setTimeout(clearReaction, 10_000);
+    return () => clearTimeout(timer);
+  }, [reaction.value]);
 
   return (
     <>
@@ -44,7 +61,21 @@ export function App() {
               onAd={() => vkShieldAction('ad')}
               onNotAd={() => vkShieldAction('notAd')}
             />
+            <Reactions
+              reaction={reaction.value}
+              hold={room.value?.playback.hold ?? null}
+              onReact={(emoji, kind) => sendReact(emoji, localPos.value, kind)}
+              onHold={sendHold}
+            />
           </Stage>
+          <Prompts
+            proposal={proposal.value}
+            resume={resume.value}
+            onProposal={answerProposal}
+            onResume={answerResume}
+            format={fmtTime}
+          />
+          <Chat messages={room.value.chat} self={seat.value ?? 'A'} onSend={sendChat} />
           <Controls
             playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
             pos={localPos.value}

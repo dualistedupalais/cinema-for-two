@@ -35,6 +35,7 @@ let queue: ReconcileEvent[] = [];
 const shield = createVkShieldBridge();
 const AUTO_NEXT_TEXT = 'VK включил следующее видео — вернули ваше';
 let noticeUntil = 0;
+let lastProgressAt = 0;
 /** §10.4: YouTube ad heuristic/manual flag; included in report.adSuspect. */
 let ytAd = false;
 const AD_TEXT = 'Похоже, реклама. Проверь плеер.';
@@ -190,6 +191,12 @@ function tick(): void {
   playerState.value = state.player;
   localPos.value = adapter.getTime() ?? 0;
   duration.value = adapter.getDuration() ?? 0;
+  // §20 №2: save watched position every 5 s; the server keys it by mediaKey.
+  const progressAt = performance.timeOrigin + performance.now();
+  if (room.value.media && progressAt - lastProgressAt > 5_000) {
+    lastProgressAt = progressAt;
+    config.send({ type: 'progress', pos: localPos.value, duration: duration.value });
+  }
   statusText.value = vkNotice.value ?? status(state.player);
   blocked.value = state.player === 'BLOCKED';
 }

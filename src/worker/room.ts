@@ -1,10 +1,15 @@
 import {
   PROTOCOL_VERSION,
   SEAT_IDS,
+  type ChatMessage,
   type ClientCommand,
   type ClientMessage,
   type HelloMessage,
+  type HistoryEntry,
   type Media,
+  type Moment,
+  type Progress,
+  type QueueItem,
   type Playback,
   type PlayerCaps,
   type PresenceMessage,
@@ -17,6 +22,7 @@ import {
   type StateMessage,
 } from '../shared/protocol';
 import { evaluate, isBlocker } from '../shared/evaluate';
+import { mediaKey } from '../shared/mediaKey';
 import { expectedPos, leadMs as computeLeadMs } from '../shared/playbackMath';
 import { hashSecret, timingSafeEqual } from '../shared/roomId';
 import {
@@ -33,9 +39,11 @@ import {
 import { BLOCK_TTL_MS, blockerReason, updateBlockTtl, type BlockTtlMap } from './blockTtl';
 import {
   initStorage,
+  loadIdleState,
   loadRoom,
   loadSeats,
   loadState,
+  saveIdleState,
   saveRoom,
   saveSeat as saveSeatRow,
   saveState,
@@ -144,13 +152,19 @@ export class Room implements DurableObject {
   private cmdOrder: string[] = [];
   private seq = 0;
   private connSeq = 0;
-  private lastCommandAt = Date.now();
+  private lastCommandAt = 0;
   private idleSince: number | null = null;
   private autoStart = true;
   private clearSince: number | null = null;
   private cancels: number[] = [];
   /** §6.10: when a blocker reason first appeared; cleared by any human command. */
   private blockTtl: BlockTtlMap = {};
+  /** §20: in-memory social state; restored from the saved snapshot on restart. */
+  private chat: ChatMessage[] = [];
+  private moments: Moment[] = [];
+  private queue: QueueItem[] = [];
+  private history: HistoryEntry[] = [];
+  private progress: Progress | null = null;
 
   constructor(state: DurableObjectState) {
     this.state = state;
@@ -159,10 +173,19 @@ export class Room implements DurableObject {
       this.room = loadRoom(state.storage);
       this.restoreSeats();
       this.restoreSockets();
+      const idleState = loadIdleState(state.storage);
+      this.lastCommandAt = idleState?.lastCommandAt ?? Date.now();
+      this.idleSince = idleState?.idleSince ?? null;
+      if (!idleState) this.persistIdleState();
       const saved = loadState(state.storage);
       if (saved) {
         this.media = saved.media;
         this.playback = saved.playback;
+        this.chat = saved.chat ?? [];
+        this.moments = saved.moments ?? [];
+        this.queue = saved.queue ?? [];
+        this.history = saved.history ?? [];
+        this.progress = saved.progress ?? null;
       }
       state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('__ka', '__ka'));
     });
@@ -232,7 +255,11 @@ export class Room implements DurableObject {
     if (msg.type === 'ping') this.send(ws, { type: 'pong', t0: msg.t0, ts, id: msg.id });
     else if (msg.type === 'report') this.handleReport(seat, msg, now);
     else if (msg.type === 'presence') this.handlePresence(seat, msg, now);
-    else this.handleCommand(seat, msg as ClientCommand, now);
+    else if (msg.type === 'chat' || msg.type === 'react' || msg.type === 'hold') {
+      this.handleSocial(seat, msg, now);
+    } else if (msg.type === 'proposal' || msg.type === 'progress') {
+      this.handleOffer(seat, msg, now);
+    } else this.handleCommand(seat, msg as ClientCommand, now);
     this.runEvaluate(now);
     this.refreshIdle(now);
   }
@@ -405,6 +432,70 @@ export class Room implements DurableObject {
     void this.scheduleAlarm();
   }
 
+  /** §20 №4/№5/№8: chat and labelled pause are state; `pulse` is ephemeral. */
+  private handleSocial(
+    seat: Seat,
+    msg: Extract<ClientMessage, { type: 'chat' | 'react' | 'hold' }>,
+    now: number,
+  ): void {
+    if (msg.type === 'chat') {
+      const text = msg.text.trim().slice(0, 500);
+      if (!text) return;
+      this.chat = [
+        ...this.chat,
+        { id: `${now}-${seat.seatId}-${this.chat.length}`, by: seat.seatId, text, at: now },
+      ].slice(-300);
+      this.broadcast({ chat: this.chat });
+    } else if (msg.type === 'react') {
+      if (msg.kind === 'pulse') {
+        for (const [id, ws] of this.sockets) {
+          if (id !== seat.seatId) {
+            this.send(ws, { type: 'react', emoji: msg.emoji, pos: msg.pos, by: seat.seatId, kind: 'pulse' });
+          }
+        }
+        return;
+      }
+      if (!this.media) return;
+      this.moments = [
+        ...this.moments,
+        {
+          id: `${now}-${seat.seatId}-${this.moments.length}`,
+          mediaKey: mediaKey(this.media), pos: msg.pos, emoji: msg.emoji,
+          by: seat.seatId, seenBy: [],
+        },
+      ].slice(-200);
+      this.broadcast({ moments: this.moments });
+    } else {
+      this.playback.intent = 'pause';
+      this.playback.hold = { emoji: msg.emoji, by: seat.seatId, ...(msg.until ? { until: msg.until } : {}) };
+      this.playback.pos = expectedPos(this.playback, now);
+      this.playback.anchorAt = now;
+      this.playback.startAt = null;
+      this.broadcast({ playback: { ...this.playback } });
+    }
+    this.persist(now);
+  }
+
+  /** §20 №2/№12: progress is per mediaKey; sealed offers go to the other seat only. */
+  private handleOffer(
+    seat: Seat,
+    msg: Extract<ClientMessage, { type: 'proposal' | 'progress' }>,
+    now: number,
+  ): void {
+    if (msg.type === 'proposal') {
+      const other = seat.seatId === 'A' ? 'B' : 'A';
+      const ws = this.sockets.get(other);
+      if (ws) this.send(ws, { type: 'proposal', by: seat.seatId, pos: msg.pos });
+      return;
+    }
+    if (!this.media) return;
+    this.progress = {
+      mediaKey: mediaKey(this.media), pos: msg.pos, duration: msg.duration,
+      commonPos: msg.pos, seatPos: { [seat.seatId]: msg.pos }, at: now,
+    };
+    this.broadcast({ progress: this.progress });
+  }
+
   private handleCommand(seat: Seat, cmd: ClientCommand, now: number): void {
     if (this.cmdIds.has(cmd.cmdId)) return;
     if (isStaleCommand(cmd, this.playback)) {
@@ -413,10 +504,16 @@ export class Room implements DurableObject {
     }
     rememberCommand(this.cmdIds, this.cmdOrder, cmd.cmdId);
     this.wakeIdle(now);
+    // §20 №5: a hold is a labelled pause, cleared by the next human command.
+    this.playback.hold = undefined;
     this.playback.userSeq += 1;
     this.playback.by = seat.seatId;
 
+    let resumeTo: { pos: number; at: number } | null = null;
     if (cmd.type === 'cmd.load') {
+      const key = mediaKey(cmd.media);
+      const saved = this.progress?.mediaKey === key && this.progress.pos > 0 ? this.progress : null;
+      if (saved) resumeTo = { pos: saved.pos, at: saved.at };
       this.media = cmd.media;
       this.playback = {
         ...emptyPlayback(),
@@ -450,6 +547,10 @@ export class Room implements DurableObject {
 
     this.playback.seq += 1;
     this.broadcast({ playback: this.playback, media: this.media });
+    if (resumeTo) {
+      const ws = this.sockets.get(seat.seatId);
+      if (ws) this.send(ws, { type: 'resume', ...resumeTo });
+    }
     this.persist(now);
   }
 
@@ -510,6 +611,7 @@ export class Room implements DurableObject {
   private wakeIdle(now: number): void {
     this.lastCommandAt = now;
     this.idleSince = null;
+    this.persistIdleState();
     this.blockTtl = {}; // §6.7: any human action resets anti-stuck timers
   }
 
@@ -523,16 +625,23 @@ export class Room implements DurableObject {
 
   private refreshIdle(now: number): void {
     if (!isIdle(this.idlePlayback(), this.lastCommandAt, now)) {
-      this.idleSince = null;
+      if (this.idleSince !== null) {
+        this.idleSince = null;
+        this.persistIdleState();
+      }
       return;
     }
-    this.idleSince ??= this.lastCommandAt + IDLE_AFTER_MS;
+    if (this.idleSince === null) {
+      this.idleSince = this.lastCommandAt + IDLE_AFTER_MS;
+      this.persistIdleState();
+    }
     if (shouldCloseIdle(this.idleSince, now)) this.closeIdle();
   }
 
   /** §3.3: forgotten tabs close after 20 min + 30 s without an answer. */
   private closeIdle(): void {
     this.idleSince = null;
+    this.persistIdleState();
     for (const [id, ws] of this.sockets) {
       ws.close(1000, 'idle');
       const seat = this.seats[id];
@@ -608,11 +717,11 @@ export class Room implements DurableObject {
       media: this.media,
       playback: { ...this.playback },
       seats: this.publicSeats(),
-      progress: null,
-      queue: [],
-      chat: [],
-      history: [],
-      moments: [],
+      progress: this.progress,
+      queue: this.queue,
+      chat: this.chat,
+      history: this.history,
+      moments: this.moments,
     };
   }
 
@@ -629,6 +738,13 @@ export class Room implements DurableObject {
 
   private persist(now: number): void {
     saveState(this.state.storage, this.snapshot(), now);
+  }
+
+  private persistIdleState(): void {
+    saveIdleState(this.state.storage, {
+      lastCommandAt: this.lastCommandAt,
+      idleSince: this.idleSince,
+    });
   }
 
   private broadcast(patch: StateMessage['patch'], except?: SeatId): void {

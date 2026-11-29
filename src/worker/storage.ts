@@ -19,6 +19,11 @@ export type SeatRow = {
   lastSeen: number;
 };
 
+export type IdleStateRow = {
+  lastCommandAt: number;
+  idleSince: number | null;
+};
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS room (
     room_id TEXT PRIMARY KEY,
@@ -39,6 +44,11 @@ const SCHEMA = `
     id INTEGER PRIMARY KEY CHECK (id = 1),
     snapshot TEXT NOT NULL,
     updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS idle_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    last_command_at INTEGER NOT NULL,
+    idle_since INTEGER
   );
 `;
 
@@ -115,5 +125,24 @@ export function saveState(
     `INSERT OR REPLACE INTO state (id, snapshot, updated_at) VALUES (1, ?, ?)`,
     JSON.stringify(state),
     now,
+  );
+}
+
+export function loadIdleState(storage: DurableObjectStorage): IdleStateRow | null {
+  const row = storage.sql
+    .exec<IdleStateRow>(
+      `SELECT last_command_at AS lastCommandAt, idle_since AS idleSince
+       FROM idle_state WHERE id = 1`,
+    )
+    .toArray()[0];
+  return row ?? null;
+}
+
+export function saveIdleState(storage: DurableObjectStorage, state: IdleStateRow): void {
+  storage.sql.exec(
+    `INSERT OR REPLACE INTO idle_state (id, last_command_at, idle_since)
+     VALUES (1, ?, ?)`,
+    state.lastCommandAt,
+    state.idleSince,
   );
 }

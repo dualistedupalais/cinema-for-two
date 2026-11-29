@@ -7,6 +7,7 @@ import { completeCommand, type CommandInput } from './commands';
 import { humanError } from './errors';
 import { pushHuman } from './playerBridge';
 import { rememberSystemEvent } from '../sync/systemEvents';
+import { pulseHaptic } from '../../platform/haptics';
 import { addSample, type ClockSample } from '../net/clock';
 import { RoomSocket } from '../net/socket';
 import {
@@ -19,6 +20,9 @@ import {
   link,
   manual,
   name,
+  proposal,
+  reaction,
+  resume,
   room,
   route,
   seat,
@@ -34,12 +38,17 @@ let seatHint: SeatId | null = null;
 let lastSystemEventAt: number | null = null;
 
 /** §3.3: prompt after 5 min idle + 20 min; any command/answer restarts it. */
-function markIdleActivity(): void {
-  if (idleTimer !== null) clearTimeout(idleTimer);
-  idleTimer = null;
-  idlePrompt.value = false;
+export function markIdleActivity(preserveExisting = false): void {
   const playback = room.value?.playback;
-  if (!playback || (playback.intent !== 'pause' && !playback.ended)) return;
+  if (!playback || (playback.intent !== 'pause' && !playback.ended)) {
+    if (idleTimer !== null) clearTimeout(idleTimer);
+    idleTimer = null;
+    idlePrompt.value = false;
+    return;
+  }
+  if (preserveExisting && idleTimer !== null) return;
+  if (idleTimer !== null) clearTimeout(idleTimer);
+  idlePrompt.value = false;
   idleTimer = setTimeout(() => {
     idlePrompt.value = true;
   }, IDLE_AFTER_MS + IDLE_PROMPT_AFTER_MS);
@@ -87,7 +96,7 @@ function onMessage(msg: ServerMessage): void {
   if (msg.type === 'welcome') {
     seat.value = msg.seat;
     room.value = msg.state;
-    markIdleActivity();
+    markIdleActivity(true);
     addEvent(`welcome: место ${msg.seat}`);
   } else if (msg.type === 'state') {
     if (room.value) room.value = applyPatch(room.value, msg.patch);
@@ -97,6 +106,12 @@ function onMessage(msg: ServerMessage): void {
     if (msg.code === 'taken') takeover.value = { seat: seatHint, reason: 'taken' };
     else if (msg.code === 'full') takeover.value = { seat: null, reason: 'full' };
     addEvent(`error: ${msg.code}`);
+  } else if (msg.type === 'react') {
+    reaction.value = { ...msg, at: Date.now() };
+  } else if (msg.type === 'proposal') {
+    proposal.value = { ...msg, at: Date.now() };
+  } else if (msg.type === 'resume') {
+    if (msg.pos > 0) resume.value = msg;
   }
 }
 
@@ -293,6 +308,50 @@ function sendCommand(cmd: CommandInput): void {
 
 export function sendToServer(msg: ClientMessage): void {
   socket?.send(msg);
+}
+
+/** §20: human actions with no playback command; throttles are documented in §20 №8. */
+let lastPulseAt = 0;
+
+export function sendChat(text: string): void {
+  const clean = text.trim().slice(0, 500);
+  if (clean) socket?.send({ type: 'chat', text: clean });
+}
+
+export function sendReact(emoji: string, pos: number, kind: 'moment' | 'pulse' = 'moment'): void {
+  if (kind === 'pulse') {
+    const now = Date.now();
+    if (now - lastPulseAt < 300) return;
+    lastPulseAt = now;
+    pulseHaptic();
+  }
+  socket?.send({ type: 'react', emoji, pos, kind });
+}
+
+export function sendHold(emoji: string, until?: number): void {
+  socket?.send({ type: 'hold', emoji, ...(until ? { until } : {}) });
+}
+
+export function sendProposal(pos: number): void {
+  socket?.send({ type: 'proposal', action: 'seek', pos });
+}
+
+/** §20 №2: saved progress wins over the link's `t=` only if the human accepts. */
+export function answerResume(useSaved: boolean): void {
+  const saved = resume.value;
+  resume.value = null;
+  if (useSaved && saved) seekTo(saved.pos);
+}
+
+/** §20 №12: accepting a partner's seek offer is an ordinary human intent. */
+export function answerProposal(accept: boolean): void {
+  const offer = proposal.value;
+  proposal.value = null;
+  if (accept && offer) seekTo(offer.pos);
+}
+
+export function clearReaction(): void {
+  reaction.value = null;
 }
 
 export function togglePlay(): void {

@@ -36,6 +36,12 @@ export const vkGate = signal<VkGate>(null);
 export const vkNotice = signal<string | null>(null);
 /** §9.5: "Открыть в VK" uses the media's documented embed URL; null when unknown. */
 export const vkErrorUrl = signal<string | null>(null);
+/** §20 №4/№8: ephemeral reaction/pulse; auto-cleared by the UI after the animation. */
+export const reaction = signal<{ emoji: string; pos: number; by: SeatId; kind: 'moment' | 'pulse'; at: number } | null>(null);
+/** §20 №11/№12: a seek offer from the partner; acceptance is an ordinary cmd.seek. */
+export const proposal = signal<{ by: SeatId; pos: number; at: number } | null>(null);
+/** §20 №2: saved progress wins over `t=` in the link; the client offers a choice. */
+export const resume = signal<{ pos: number; at: number } | null>(null);
 
 export function addEvent(text: string): void {
   const stamp = new Date().toLocaleTimeString('ru-RU');

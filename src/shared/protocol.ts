@@ -200,12 +200,33 @@ export type ClientCommand =
   | (CommandBase & { type: 'cmd.load'; media: Media })
   | (CommandBase & { type: 'cmd.resync' });
 
+/** §20: human actions that are not playback commands (approved protocol extension). */
+export interface ChatSendMessage { type: 'chat'; text: string }
+export interface ReactMessage {
+  type: 'react';
+  emoji: string;
+  pos: number;
+  /** §20 №4/№8: `pulse` is visual only (no DB); `moment` is stored in `moments`. */
+  kind?: 'moment' | 'pulse';
+}
+/** §20 №5: a labelled pause, not `waiting`; cleared by the next command. */
+export interface HoldMessage { type: 'hold'; emoji: string; until?: number }
+/** §20 №11/№12: offer the partner a seek; the partner accepts with an ordinary cmd.seek. */
+export interface ProposalMessage { type: 'proposal'; action: 'seek'; pos: number }
+/** §20 №2: watched position live; saved progress wins over `t=` in a new link. */
+export interface ProgressMessage { type: 'progress'; pos: number; duration: number }
+
 export type ClientMessage =
   | HelloMessage
   | PingMessage
   | ReportMessage
   | PresenceMessage
-  | ClientCommand;
+  | ClientCommand
+  | ChatSendMessage
+  | ReactMessage
+  | HoldMessage
+  | ProposalMessage
+  | ProgressMessage;
 
 export interface WelcomeMessage {
   type: 'welcome';
@@ -240,4 +261,24 @@ export interface ErrorMessage {
   human: string;
 }
 
-export type ServerMessage = WelcomeMessage | PongMessage | StateMessage | ErrorMessage;
+/** §20 №2: the server answers `cmd.load` with saved progress, not with the link's `t=`. */
+export interface ResumeMessage { type: 'resume'; pos: number; at: number }
+/** §20 №4/№8: ephemeral reaction/pulse; `pulse` is never written to `moments`. */
+export interface ReactionEventMessage {
+  type: 'react';
+  emoji: string;
+  pos: number;
+  by: SeatId;
+  kind: 'moment' | 'pulse';
+}
+/** §20 №11/№12: an offer shown to the other seat; acceptance is an ordinary cmd.seek. */
+export interface ProposalEventMessage { type: 'proposal'; by: SeatId; pos: number }
+
+export type ServerMessage =
+  | WelcomeMessage
+  | PongMessage
+  | StateMessage
+  | ErrorMessage
+  | ResumeMessage
+  | ReactionEventMessage
+  | ProposalEventMessage;
