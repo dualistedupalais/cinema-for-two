@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { secure } from '../src/worker/index';
+import { isAllowedOrigin, secure } from '../src/worker/index';
 
 function makeRequest(url = 'https://cinema.example/r/abc.def'): Request {
   return new Request(url);
@@ -38,6 +38,7 @@ describe('worker secure() headers', () => {
   });
 
   it('preserves original response status, statusText, and body', async () => {
+
     const original = new Response(JSON.stringify({ ok: true }), {
       status: 418,
       statusText: "I'm a teapot",
@@ -51,5 +52,24 @@ describe('worker secure() headers', () => {
     expect(response.headers.get('Content-Type')).toBe('application/json');
     expect(response.headers.get('X-Test')).toBe('kept');
     await expect(response.json()).resolves.toEqual({ ok: true });
+  });
+});
+
+describe('WebSocket Origin check (§14)', () => {
+  it('accepts the same host and scheme', () => {
+    expect(isAllowedOrigin('https://cinema.example', new URL('https://cinema.example/ws/r/abc.def'))).toBe(true);
+  });
+
+  it('rejects a foreign localhost on a production host', () => {
+    expect(isAllowedOrigin('http://localhost:8787', new URL('https://cinema.example/ws/r/abc.def'))).toBe(false);
+  });
+
+  it('accepts local dev with an http/https scheme difference on the same port', () => {
+    expect(isAllowedOrigin('http://localhost:8787', new URL('https://localhost:8787/ws/r/abc.def'))).toBe(true);
+  });
+
+  it('rejects a different port and malformed origins', () => {
+    expect(isAllowedOrigin('https://cinema.example:8443', new URL('https://cinema.example/ws/r/abc.def'))).toBe(false);
+    expect(isAllowedOrigin('null', new URL('https://cinema.example/ws/r/abc.def'))).toBe(false);
   });
 });

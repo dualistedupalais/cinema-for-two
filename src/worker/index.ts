@@ -38,14 +38,16 @@ export function secure(request: Request, response: Response): Response {
   });
 }
 
-function isAllowedOrigin(origin: string, url: URL): boolean {
+/** §14: same host and scheme; localhost is only valid when the target itself is local. */
+export function isAllowedOrigin(origin: string, url: URL): boolean {
   try {
     const parsed = new URL(origin);
-    return (
-      parsed.host === url.host ||
-      parsed.hostname === 'localhost' ||
-      parsed.hostname === '127.0.0.1'
-    );
+    if (parsed.host !== url.host) return false;
+    if (parsed.protocol === url.protocol) return true;
+    // Dev: http://localhost ↔ https://localhost with the same port.
+    const local = (host: string): boolean =>
+      host === 'localhost' || host === '127.0.0.1';
+    return local(parsed.hostname) && local(url.hostname) && parsed.port === url.port;
   } catch {
     return false;
   }
@@ -61,7 +63,7 @@ async function handleSocket(request: Request, env: AppEnv, url: URL): Promise<Re
     return new Response('upgrade required', { status: 426 });
   }
   const origin = request.headers.get('Origin');
-  if (origin && !isAllowedOrigin(origin, url)) {
+  if (!origin || !isAllowedOrigin(origin, url)) {
     return new Response('forbidden', { status: 403 });
   }
 
