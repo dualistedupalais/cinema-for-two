@@ -26,6 +26,8 @@ export const YOUTUBE_CAPS: PlayerCaps = {
 
 const INIT_MS = 4_000;
 const POLL_MS = 250;
+/** §12.3: iframe `play()` has no error promise; no state 1 in 1.5 s means BLOCKED. */
+const BLOCK_MS = 1_500;
 
 /** §10: one persistent iframe; `loadVideoById` is used for a new video, not a new iframe. */
 export class YouTubeAdapter implements PlayerAdapter {
@@ -37,6 +39,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   private adSuspected = false;
   private polling: ReturnType<typeof setInterval> | null = null;
   private watchdog: ReturnType<typeof setTimeout> | null = null;
+  private blockWatchdog: ReturnType<typeof setTimeout> | null = null;
   private resolveReady: (() => void) | null = null;
   /** §10.2: YT state codes: -1 unstarted, 5 cued, 1 playing, 2 paused, 3 buffering. */
   private ytState = -1;
@@ -51,6 +54,7 @@ export class YouTubeAdapter implements PlayerAdapter {
 
   async load(media: Media, startPos: number, signal: AbortSignal): Promise<void> {
     if (media.source.kind !== 'youtube') throw new Error('YouTubeAdapter: unsupported media kind');
+    this.clearBlockWatchdog();
     // §10.2: a new video uses loadVideoById in the SAME iframe, not a new player.
     if (this.player) {
       this.expectedId = media.source.videoId;
@@ -93,9 +97,18 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.resolveReady = null;
   }
 
+  /** §12.3: cancel the autoplay watchdog on every real proof of playback. */
+  private clearBlockWatchdog(): void {
+    if (this.blockWatchdog !== null) clearTimeout(this.blockWatchdog);
+    this.blockWatchdog = null;
+  }
+
   private stateChanged(state: number): void {
     this.ytState = state;
-    if (state === 1) this.blocked = false;
+    if (state === 1) {
+      this.clearBlockWatchdog();
+      this.blocked = false;
+    }
     this.checkAd();
   }
 
@@ -106,6 +119,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
 
   private block(): void {
+    this.clearBlockWatchdog();
     this.blocked = true;
     this.events.onError?.('Нажми, чтобы подключиться');
   }
@@ -131,6 +145,12 @@ export class YouTubeAdapter implements PlayerAdapter {
   async play(): Promise<'playing' | 'blocked' | 'timeout'> {
     if (this.blocked) return 'blocked';
     this.player?.playVideo();
+    this.clearBlockWatchdog();
+    this.blockWatchdog = setTimeout(() => {
+      this.blockWatchdog = null;
+      if (this.ytState === 1) return;
+      this.block();
+    }, BLOCK_MS);
     return 'playing';
   }
 
@@ -141,10 +161,12 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
 
   async pause(): Promise<void> {
+    this.clearBlockWatchdog();
     this.player?.pauseVideo();
   }
 
   async seek(sec: number): Promise<void> {
+    this.clearBlockWatchdog();
     this.player?.seekTo(sec, true);
   }
 
@@ -188,6 +210,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   destroy(): void {
     if (this.polling !== null) clearInterval(this.polling);
     if (this.watchdog !== null) clearTimeout(this.watchdog);
+    this.clearBlockWatchdog();
     this.polling = null;
     this.watchdog = null;
     this.resolveReady = null;

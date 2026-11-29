@@ -239,6 +239,7 @@ export function parseRoute(): void {
     link.value = parsed;
     route.value = 'room';
     addEvent('room: ссылка найдена');
+    // §2.2: the cached seat is only a hint; the DO still decides the seat on `hello`.
     const cached = readRejoin();
     if (cached?.roomId === parsed.roomId && status.value === 'idle') joinRoom(false, cached.seat);
     return;
@@ -248,6 +249,7 @@ export function parseRoute(): void {
 
 export async function createRoom(): Promise<void> {
   error.value = null;
+  status.value = 'connecting'; // Gate shows the progress state until `welcome`
   try {
     const response = await fetch('/api/room', { method: 'POST' });
     if (!response.ok) throw new Error(String(response.status));
@@ -256,7 +258,9 @@ export async function createRoom(): Promise<void> {
     route.value = 'room';
     history.pushState({}, '', data.path);
     addEvent('room: создана');
+    joinRoom(); // §2.2: the creation tap is the join tap; no second «Войти»
   } catch {
+    status.value = 'error';
     error.value = 'Не получилось создать комнату';
   }
 }
@@ -276,7 +280,9 @@ export function useLink(raw: string): void {
   }
   link.value = parsed;
   route.value = 'room';
+  status.value = 'connecting'; // Gate shows progress instead of a second «Войти»
   history.pushState({}, '', `/r/${parsed.roomId}.${parsed.secret}`);
+  joinRoom();
 }
 
 /** §2.2: `take` requires an explicit tap; `hint` is the seat being reclaimed. */

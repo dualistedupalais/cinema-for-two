@@ -8,7 +8,6 @@ import { VkShield } from '../ui/VkShield';
 import { StatusBar } from '../ui/StatusBar';
 import { Chat } from '../ui/Chat';
 import { Prompts } from '../ui/Prompts';
-import { Countdown } from '../ui/Countdown';
 import { Queue } from '../ui/Queue';
 import { LightsOut } from '../ui/LightsOut';
 import { Recap } from '../ui/Recap';
@@ -24,12 +23,12 @@ import { fingerToast, seatStatus } from './seatStatus';
 import { partnerTime } from './partnerTime';
 import { startAtCancelled } from './eveningReport';
 import {
-  addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearHint,
+  addLinkToQueue, answerProposal, answerResume, clearHint,
   clearRecap, loadLink, moveQueueItem, seekTo, sendChat,
   sendProposal, sendRating, sendSeen, sendToServer, sendTyping, setManual,
   syncNow, systemEventAt, toggleLightsOut, togglePlay, watchAgain,
 } from './actions';
-import { addReportSample, blocked, clock, countdown, debugOpen, duration, hint, lightsOut, localPos, manual, playerState, proposal, recap, reportCancels, resume, room, route, seat, sessionAt, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
+import { addReportSample, blocked, clock, debugOpen, duration, hint, lightsOut, localPos, manual, playerState, proposal, recap, reportCancels, resume, room, route, seat, sessionAt, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
 
 function fmtTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -75,11 +74,6 @@ export function App() {
   }, [recap.value]);
 
   const playback = room.value?.playback;
-  useEffect(() => {
-    if (!playback?.hold) cancelCountdown();
-  }, [playback?.hold]);
-
-  useEffect(() => () => cancelCountdown(), []);
 
   useEffect(() => {
     if (!playback || !room.value) return;
@@ -181,7 +175,6 @@ export function App() {
               onAd={() => vkShieldAction('ad')}
               onNotAd={() => vkShieldAction('notAd')}
             />
-            <Countdown value={countdown.value} />
           </Stage>
           <div class="room-dock">
             <Queue

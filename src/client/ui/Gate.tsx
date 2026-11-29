@@ -39,6 +39,19 @@ export function Gate() {
     </h1>
   );
 
+  // Пока комната ещё не пришла с сервера, не просим «Войти» и не показываем ссылку.
+  if (route.value === 'room' && room.value === null &&
+      (status.value === 'connecting' || status.value === 'reconnecting')) {
+    return (
+      <main class="gate gate-connecting">
+        {logo}
+        <p class="muted" role="status">
+          {status.value === 'connecting' ? strings.waiting : strings.reconnecting}
+        </p>
+      </main>
+    );
+  }
+
   if (route.value === 'home') {
     return (
       <main class="gate">

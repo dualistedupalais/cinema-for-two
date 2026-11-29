@@ -36,6 +36,11 @@ body {
   gap: 16px;
 }
 
+.gate-connecting {
+  align-items: center;
+  padding-top: min(24vh, 140px);
+}
+
 .room-settings-shell {
   position: fixed;
   top: calc(var(--vvt, 0px) + max(6px, env(safe-area-inset-top)));
@@ -360,42 +365,6 @@ button:disabled {
 
 .stage-unblock {
   pointer-events: auto;
-}
-
-/* §12.3/§20 №5: отсчёт поверх сцены, без блокировки касаний. */
-.countdown {
-  position: fixed;
-  z-index: 5;
-  top: var(--vvt, 0px);
-  left: 0;
-  right: 0;
-  height: var(--vvh, 100%);
-  display: grid;
-  place-items: center;
-  background: rgba(13, 13, 18, 0.35);
-  pointer-events: none;
-}
-
-.countdown-number {
-  padding: 0.12em 0.28em;
-  border-radius: 999px;
-  background: rgba(23, 23, 33, 0.72);
-  color: var(--text);
-  font-size: clamp(88px, 22vmin, 180px);
-  font-weight: 700;
-  line-height: 1;
-  animation: countdown-in 140ms ease-out;
-}
-
-@keyframes countdown-in {
-  from {
-    opacity: 0;
-    transform: scale(0.85);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
 }
 
 /* §20 №9: «вы оба» — тихая плашка над сценой/чатом, без модалки и таймера внутри. */
@@ -1682,11 +1651,18 @@ button:disabled {
   flex: 0 1 auto;
   max-height: min(26vh, 200px);
   margin-top: auto;
+  overflow: hidden;
 }
 
 .room-dock .chat-list {
   flex: 1 1 auto;
   min-height: 0;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
+.room-dock .chat-form {
+  flex: 0 0 auto;
 }
 
 .room-dock > .notice-stack {
@@ -1760,33 +1736,34 @@ button:disabled {
     width: auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, min(320px, 46vw));
-    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
     column-gap: 8px;
     row-gap: 6px;
   }
 
   .room-dock > .queue {
     grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-row: 1;
     align-self: start;
     width: 100%;
-    max-height: 52%;
+    max-height: 100%;
   }
 
   .room-dock > .chat {
     grid-column: 2;
-    grid-row: 1 / span 2;
-    align-self: end;
+    grid-row: 2;
+    align-self: stretch;
     width: 100%;
-    max-height: 40%;
+    max-height: 100%;
     margin: 0;
   }
 
   .room-dock > .notice-stack {
     grid-column: 1;
-    grid-row: 2;
+    grid-row: 1 / span 2;
+    align-self: end;
     width: 100%;
-    max-height: 55%;
+    max-height: 100%;
   }
 
   .room-dock > .lights-toggle {
@@ -1799,8 +1776,8 @@ button:disabled {
   .room-dock > .controls {
     grid-column: 1 / -1;
     grid-row: 3;
-    justify-self: center;
-    width: min(480px, 100%);
+    justify-self: end;
+    width: min(480px, calc(100% - 72px));
   }
 
   .room-dock .queue-panel {
