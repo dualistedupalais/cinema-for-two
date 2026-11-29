@@ -782,7 +782,9 @@ export class Room implements DurableObject {
   private runEvaluate(now: number): void {
     const online = SEAT_IDS.map((id) => this.seats[id]).filter((s): s is Seat => !!s && s.online);
     const awayPolicy = this.room?.awayPolicy ?? 'wait';
-    const blocked = online.some((s) => isBlocker(s, this.playback.epoch, this.playback.startAt, now, awayPolicy));
+    const blocked = online.some((s) => isBlocker(
+      s, this.playback.epoch, this.playback.startAt, now, awayPolicy, expectedPos(this.playback, now),
+    ));
     if (blocked || online.length === 0) this.clearSince = null;
     else this.clearSince ??= now;
     const rttMax = Math.max(0, ...online.map((s) => s.rep?.rtt ?? 0));

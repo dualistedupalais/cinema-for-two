@@ -87,7 +87,9 @@ export interface EvalStepResult {
 /** Mirror room.runEvaluate (§6.7, room.ts) + §6.10 TTL branch; pure. */
 export function evaluateStep(input: EvalStepInput): EvalStepResult {
   const { playback, online, now, awayPolicy } = input;
-  const blocked = online.some((s) => isBlocker(s, playback.epoch, playback.startAt, now, awayPolicy));
+  const blocked = online.some((s) => isBlocker(
+    s, playback.epoch, playback.startAt, now, awayPolicy, expectedPos(playback, now),
+  ));
   const clearSince = blocked || online.length === 0 ? null : (input.clearSince ?? now);
   const rttMax = Math.max(0, ...online.map((s) => s.rep?.rtt ?? 0));
   const r = evaluate({ playback, seats: online, now, autoStart: input.autoStart, awayPolicy, leadMs: computeLeadMs(rttMax), clearSince, cancels: input.cancels });

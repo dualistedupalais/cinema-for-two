@@ -76,6 +76,17 @@ describe('isBlocker', () => {
     expect(isBlocker(seat({}, { state: 'playing' }), 0, null, NOW, 'wait')).toBe(false);
   });
 
+  it('ready inside the start window is fine; a lagging ready after it blocks (§16.1 #5)', () => {
+    const S = 20_000;
+    const ready = seat({}, { state: 'ready' });
+    const lagAt = (now: number) => (now - S) / 1_000;
+    expect(isBlocker(ready, 0, S, S, 'wait', lagAt(S))).toBe(false);
+    expect(isBlocker(ready, 0, S, S + STARTUP_IMMUNITY_MS, 'wait', lagAt(S + STARTUP_IMMUNITY_MS))).toBe(false);
+    expect(isBlocker(ready, 0, S, S + STARTUP_IMMUNITY_MS + 1, 'wait', lagAt(S + STARTUP_IMMUNITY_MS + 1))).toBe(true);
+    // Late join: report is already at server time, so it never freezes A.
+    expect(isBlocker(ready, 0, S, S + STARTUP_IMMUNITY_MS + 1, 'wait', 0)).toBe(false);
+  });
+
   it('offline seat is never a blocker', () => {
     expect(isBlocker(seat({ online: false, rep: null }), 0, null, NOW, 'wait')).toBe(false);
     expect(isBlocker(seat({ online: false }, { state: 'stalled' }), 0, null, NOW, 'wait')).toBe(false);
@@ -400,6 +411,35 @@ describe('scenario 14: double play → one startAt', () => {
     const b = evaluate(input({ playback: a.playback, seats: readySeats(), now: 11_500, clearSince: 10_500, leadMs: 300, cancels: a.cancels }));
     expect(a.playback.startAt).toBe(11_800);
     expect(b.playback.startAt).toBe(11_800); // не переназначено
+  });
+});
+
+/* ---------- late join that missed play (§16.1 #5) ---------- */
+
+describe('ready seat after startAt → freeze and replay', () => {
+  it('a follower still ready after the start window is frozen, then a fresh startAt is scheduled', () => {
+    const scheduled = makePlayback({ startAt: 10_000, anchorAt: 10_000 });
+    const missed = [
+      makeSeat('A', { rep: makeRep({ state: 'playing' }) }),
+      makeSeat('B', { rep: makeRep({ state: 'ready' }) }),
+    ];
+    const frozen = evaluate(input({
+      playback: scheduled,
+      seats: missed,
+      now: 10_000 + STARTUP_IMMUNITY_MS + 1,
+      clearSince: 9_000,
+    }));
+    expect(frozen.reason).toBe('freeze');
+    expect(frozen.playback.startAt).toBeNull();
+    expect(frozen.playback.epoch).toBe(1);
+
+    const replay = evaluate(input({
+      playback: frozen.playback,
+      seats: readySeats(1),
+      now: 12_000,
+      clearSince: 11_000,
+    }));
+    expect(replay.playback.startAt).toBe(12_300);
   });
 });
 

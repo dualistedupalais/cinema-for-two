@@ -51,6 +51,8 @@ export interface EvaluateResult {
 export const CLEAR_MS = 800;
 /** Стартовая буферизация stalled{buffering} не блокирует в [startAt, startAt+это] (§6.7). */
 export const STARTUP_IMMUNITY_MS = 1_500;
+/** [ASSUMPTION] how far a `ready` seat lags server time before we replay (§16.1 #5). */
+export const MISSED_START_LAG_S = 1;
 /** Окно подсчёта отмен startAt для антитупика stuck (§6.7). */
 export const CANCEL_WINDOW_MS = 10_000;
 /** Столько отмен за CANCEL_WINDOW_MS → autoStart=false + banner stuck (§6.7). */
@@ -63,13 +65,27 @@ export function isBlocker(
   startAt: number | null,
   now: number,
   awayPolicy: AwayPolicy,
+  targetPos?: number,
 ): boolean {
   if (!seat.online) return false;
   if (awayPolicy === 'wait' && isAway(seat, now)) return true;
   const rep = seat.rep;
   if (rep === null) return true;
   if (rep.epoch !== epoch) return true;
-  if (rep.state === 'ready' || rep.state === 'playing') return false;
+  if (rep.state === 'playing') return false;
+  if (rep.state === 'ready') {
+    // [ASSUMPTION] §6.7: `ready` is fine while waiting for startAt or after a
+    // late join (rep.pos already at server time). A seat still `ready` well
+    // after startAt and lagging behind server time missed play(): freeze and
+    // reschedule so a repeated host `cmd.play` revives it (§16.1 #5/#14).
+    return (
+      startAt !== null &&
+      now > startAt + STARTUP_IMMUNITY_MS &&
+      targetPos !== undefined &&
+      Number.isFinite(rep.pos) &&
+      targetPos - rep.pos > MISSED_START_LAG_S
+    );
+  }
   return !isStartupBuffering(rep.state, rep.reason, startAt, now);
 }
 
@@ -141,7 +157,8 @@ export function evaluate(input: EvaluateInput): EvaluateResult {
 
   const online = input.seats.filter((s) => s.online);
   const startAt = playback.startAt;
-  const blocked = online.some((s) => isBlocker(s, playback.epoch, startAt, now, awayPolicy));
+  const targetPos = expectedPos(playback, now);
+  const blocked = online.some((s) => isBlocker(s, playback.epoch, startAt, now, awayPolicy, targetPos));
   let next: Playback = { ...playback };
   let reason: EvaluateReason = 'none';
 
