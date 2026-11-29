@@ -136,10 +136,10 @@ export function decideCorrection(input: DriftInput): { decision: Correction; sta
   // §7.1 hard: |d| >= hard and hardCooldownMs since lastHardAt (or none).
   if (correcting && absD >= profile.hard) {
     const cooldownOk = state.lastHardAt === null || now - state.lastHardAt >= profile.hardCooldownMs;
-    if (!cooldownOk) return keep({ stableSince: null }, NONE);
+    if (!cooldownOk) return keep({}, NONE);
     const stamps = pruneWindow(hardStamps, now);
     stamps.push(now);
-    const base = { lastHardAt: now, stableSince: null, hardStamps: stamps };
+    const base = { lastHardAt: now, hardStamps: stamps };
     // §7.2: 3 hard events in (now − 30000, now] → stalled instead of the normal decision.
     if (stamps.length >= STALLED_COUNT) return { decision: { kind: 'stalled' }, state: { ...copyState(state), correcting, ...base } };
     if (profile.fineRate) return { decision: { kind: 'hard', target }, state: { ...copyState(state), correcting, ...base } };

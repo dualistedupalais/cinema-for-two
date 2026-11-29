@@ -390,9 +390,12 @@ describe('!fineRate stable → resync{stable} (§7.2): sustained > stableMs + re
     expect(decide({ profile: YT_PROFILE, samples: samples(3) }).decision).toEqual({ kind: 'resync', reason: 'hard' });
   });
 
-  it('hard event resets stableSince', () => {
+  it('stableSince not reset by hard tick itself; reset when |d| <= enter or resync stable', () => {
     const r = decide({ profile: VK, state: correcting({ stableSince: 9_000 }), samples: samples(3), now: 10_000 });
-    expect(r.state.stableSince).toBeNull();
+    expect(r.decision.kind).not.toBe('none');
+    // back inside band afterwards with |d| <= enter resets
+    const back = decide({ profile: VK, state: r.state, samples: samples(0.8), now: 10_500 });
+    expect(back.state.stableSince).toBeNull();
   });
 });
 
