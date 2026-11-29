@@ -18,6 +18,7 @@ import {
   clock,
   color,
   countdown,
+  hint,
   recap,
   error,
   evictedAt,
@@ -402,6 +403,10 @@ export function clearTogether(): void {
 
 export function clearRecap(): void {
   recap.value = null;
+}
+
+export function clearHint(): void {
+  hint.value = null;
 }
 
 /** §20 №5: a visual 3-2-1; the play intent is sent only after the last digit. */

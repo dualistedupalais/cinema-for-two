@@ -14,17 +14,19 @@ import { Queue } from '../ui/Queue';
 import { LightsOut } from '../ui/LightsOut';
 import { Together } from '../ui/Together';
 import { Recap } from '../ui/Recap';
+import { Hint } from '../ui/Hint';
+import { HintWatcher } from './hintWatcher';
 import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
 import { fingerToast, seatStatus } from './seatStatus';
 import { partnerTime } from './partnerTime';
 import {
-  addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearReaction, clearRecap,
-  clearTogether, loadLink, moveQueueItem, releaseHold, seekTo, sendChat, sendHold, sendProposal,
-  sendReact, sendToServer, setManual, syncNow, systemEventAt, toggleLightsOut, togglePlay,
-  watchAgain,
+  addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearHint, clearReaction,
+  clearRecap, clearTogether, loadLink, moveQueueItem, releaseHold, seekTo, sendChat, sendHold,
+  sendProposal, sendReact, sendToServer, setManual, syncNow, systemEventAt, toggleLightsOut,
+  togglePlay, watchAgain,
 } from './actions';
-import { blocked, countdown, duration, lightsOut, localPos, manual, playerState, proposal, reaction, recap, resume, room, route, seat, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
+import { blocked, countdown, duration, hint, lightsOut, localPos, manual, playerState, proposal, reaction, recap, resume, room, route, seat, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
 
 function fmtTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -34,6 +36,8 @@ function fmtTime(sec: number): string {
 export function App() {
   const video = useRef<HTMLVideoElement>(null);
   const lastFinger = useRef('');
+  const watcher = useRef<HintWatcher | null>(null);
+  if (!watcher.current) watcher.current = new HintWatcher();
   const [toast, setToast] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const inRoom = route.value === 'room';
@@ -96,6 +100,19 @@ export function App() {
 
   const partnerId: SeatId = seat.value === 'A' ? 'B' : 'A';
   const partner = room.value?.seats[partnerId] ?? null;
+  const partnerName = partner?.name || (partnerId === 'A' ? 'A' : 'B');
+
+  useEffect(() => {
+    if (!inRoom) return;
+    const next = watcher.current?.observe(partner, Date.now(), partnerName);
+    if (next) hint.value = next;
+  }, [inRoom, partner, partnerName]);
+
+  useEffect(() => {
+    if (!hint.value) return;
+    const timer = window.setTimeout(clearHint, 20_000);
+    return () => clearTimeout(timer);
+  }, [hint.value]);
 
   return (
     <>
@@ -151,6 +168,18 @@ export function App() {
             onToPartner={seekTo}
             onBringPartner={sendProposal}
             format={fmtTime}
+          />
+          <Hint
+            value={hint.value}
+            partnerName={partnerName}
+            color={partner?.color ?? '#8d8d99'}
+            onDismiss={() => { watcher.current?.dismiss(Date.now()); clearHint(); }}
+            onOpenSettings={hint.value?.kind === 'signal' && room.value.media?.kind === 'vk'
+              ? () => vkShieldAction('settings')
+              : undefined}
+            onContinue={hint.value?.kind === 'ad'
+              ? () => { setManual(true); togglePlay(); clearHint(); }
+              : undefined}
           />
           <Queue
             items={room.value.queue}

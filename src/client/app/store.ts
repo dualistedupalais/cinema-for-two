@@ -44,6 +44,8 @@ export const lastReaction = signal<{ pos: number; at: number } | null>(null);
 export const together = signal<{ emoji: string; pos: number; at: number } | null>(null);
 /** §20 №11: summary after ≥2 min away; auto-hidden by the UI after 15 s. */
 export const recap = signal<import('../../shared/protocol').RecapMessage | null>(null);
+/** §20 №13: one quiet hint at a time; auto-hidden by the UI after 20 s. */
+export const hint = signal<{ kind: 'signal' | 'ad'; name: string } | null>(null);
 /** §20 №11/№12: a seek offer from the partner; acceptance is an ordinary cmd.seek. */
 export const proposal = signal<{ by: SeatId; pos: number; at: number } | null>(null);
 /** §20 №2: saved progress wins over `t=`; duration enables the ">95%" prompt. */
