@@ -7,7 +7,7 @@ import { completeCommand, type CommandInput } from './commands';
 import { BAD_MEDIA_LINK, humanError } from './errors';
 import { mediaFromLink } from './mediaFromLink';
 import { rewindPos } from './rewind';
-import { pushHuman } from './playerBridge';
+import { pushHuman, pushJoin } from './playerBridge';
 import { rememberSystemEvent } from '../sync/systemEvents';
 import { pulseHaptic } from '../../platform/haptics';
 import { countdownDigit, COUNTDOWN_MS } from './countdown';
@@ -138,6 +138,7 @@ function onMessage(msg: ServerMessage): void {
   if (msg.type === 'welcome') {
     seat.value = msg.seat;
     room.value = msg.state;
+    pushJoin(); // §6.7: snap to the server position even if this media is already loaded
     writeRejoin(link.value, msg.seat);
     markIdleActivity(true);
     addEvent(`welcome: место ${msg.seat}`);

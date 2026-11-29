@@ -54,7 +54,6 @@ export function Controls(props: ControlsProps): JSX.Element {
         <button
           class="controls-play"
           type="button"
-          disabled={props.disabled}
           aria-label={props.playing ? strings.pause : strings.play}
           onClick={props.onTogglePlay}
         >
@@ -67,7 +66,6 @@ export function Controls(props: ControlsProps): JSX.Element {
           max={max}
           step={0.1}
           value={value}
-          disabled={props.disabled}
           aria-label={strings.seek}
           onPointerDown={() => (active.value = true)}
           onPointerUp={commit}
@@ -92,7 +90,6 @@ export function Controls(props: ControlsProps): JSX.Element {
           <button
             class="ghost"
             type="button"
-            disabled={props.disabled}
             onClick={props.onWatchAgain}
           >
             {strings.watchAgain()}

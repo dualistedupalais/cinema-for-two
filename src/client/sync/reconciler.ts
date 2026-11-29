@@ -60,24 +60,32 @@ export function reconcile(state: ReconcileState, input: ReconcileInput): Reconci
 
   // 1. events in order.
   let pausedThisCall = false;
+  let seekApplied = false;
+  let joined = false;
   let startLate: number | undefined;
   for (const event of input.events) {
     if (event.kind === 'human') {
       const r = applyHuman(s, event, input, effects);
       s = r.s;
       pausedThisCall = pausedThisCall || r.paused;
+      seekApplied = seekApplied || r.seeked;
     } else if (event.kind === 'player') {
       s = applyPlayer(s, event.event, input, effects);
-    } else {
+    } else if (event.kind === 'playerState') {
       const r = applyPlayerState(s, event, input);
       s = r.s;
       if (r.startLate !== undefined) startLate = r.startLate;
+    } else {
+      joined = true; // §6.7: late join/reconnect — one local snap, no command
     }
   }
 
   // 2. media change.
   const mediaChanged = applyMedia(s, input, effects);
   s = mediaChanged.s;
+
+  // 2b. §6.5/§6.6/§6.7: server seek/resync or a late join — follow server locally.
+  s = applyServerSeek(s, input, effects, mediaChanged.changed, seekApplied, joined);
 
   // 3. server intent change.
   s = applyIntentChange(s, input, effects, pausedThisCall);
@@ -101,15 +109,17 @@ function applyHuman(
   ev: Extract<ReconcileEvent, { kind: 'human' }>,
   input: ReconcileInput,
   effects: ReconcileEffect[],
-): { s: ReconcileState; paused: boolean } {
+): { s: ReconcileState; paused: boolean; seeked: boolean } {
   if (ev.action === 'play') {
     effects.push({ kind: 'command', cmd: { type: 'cmd.play' } }); // only via server startAt (§7.2)
-    return { s, paused: false };
+    return { s, paused: false, seeked: false };
   }
   if (ev.action === 'seek') {
     const pos = ev.pos ?? expectedPos(input.playback, input.serverNow);
     effects.push({ kind: 'command', cmd: { type: 'cmd.seek', pos } }); // on release (§7.2)
-    return { s, paused: false };
+    effects.push({ kind: 'seek', sec: pos }); // §6.5: move now; the server echo must not seek twice
+    s = withPlayer(addLedger(s, { kind: 'seek', at: ev.at }), 'SEEKING', ev.at);
+    return { s, paused: false, seeked: true };
   }
   // pause: optimistic local + server + ledger (§7.2).
   effects.push({ kind: 'command', cmd: { type: 'cmd.pause' } });
@@ -120,7 +130,7 @@ function applyHuman(
     effects.push({ kind: 'seek', sec: serverPos }); // silent local seek, no server cmd (§7.2)
     s = addLedger(s, { kind: 'seek', at: ev.at });
   }
-  return { s, paused: true };
+  return { s, paused: true, seeked: false };
 }
 
 function applyPlayer(
@@ -185,6 +195,26 @@ function applyMedia(
   s = addLedger(s, { kind: 'load', at: input.now });
   s = { ...s, mediaId: input.media.id, coldStart: true }; // §7.5 cold start
   return { s, changed: true };
+}
+
+/** §6.5/§6.6: epoch changed on seek/resync — follow the server position once. */
+function applyServerSeek(
+  s: ReconcileState,
+  input: ReconcileInput,
+  effects: ReconcileEffect[],
+  mediaChanged: boolean,
+  seekApplied: boolean,
+  joined: boolean,
+): ReconcileState {
+  const epoch = input.playback.epoch;
+  const userSeq = input.playback.userSeq;
+  const moved = joined || (epoch !== s.lastEpoch && userSeq !== s.lastUserSeq); // freeze bumps only seq
+  s = { ...s, lastEpoch: epoch, lastUserSeq: userSeq };
+  if (!moved || mediaChanged || seekApplied || input.localPos === null) return s;
+  const target = expectedPos(input.playback, input.serverNow);
+  if (Math.abs(input.localPos - target) <= PAUSE_SEEK_EPS_S) return s;
+  effects.push({ kind: 'seek', sec: target });
+  return withPlayer(addLedger(s, { kind: 'seek', at: input.now }), 'SEEKING', input.now);
 }
 
 // ---- 3. server intent change ----

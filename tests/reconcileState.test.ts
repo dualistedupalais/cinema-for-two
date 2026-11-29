@@ -32,6 +32,8 @@ describe('INITIAL_RECONCILE_STATE', () => {
     expect(INITIAL_RECONCILE_STATE).toEqual({
       player: 'IDLE',
       mediaId: null,
+      lastEpoch: null,
+      lastUserSeq: null,
       lastIntent: null,
       lastPauseSeq: null,
       lastStartAt: null,

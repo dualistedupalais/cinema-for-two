@@ -65,10 +65,74 @@ describe('human events', () => {
     expect(r.effects.filter((e) => e.kind === 'command' && (e as { cmd: { type: string } }).cmd.type === 'cmd.seek').length).toBe(0);
   });
 
-  it('human seek -> cmd.seek on release; no local seek', () => {
+  it('human seek -> cmd.seek plus an immediate local seek (§6.5)', () => {
     const r = reconcile(state(), input({ events: [{ kind: 'human', action: 'seek', pos: 42, at: 1000 }] }));
     expect(effectsOf('command', r)).toEqual([{ kind: 'command', cmd: { type: 'cmd.seek', pos: 42 } }]);
-    expect(effectsOf('seek', r).length).toBe(0);
+    expect(effectsOf('seek', r)).toEqual([{ kind: 'seek', sec: 42 }]);
+    expect(r.state.player).toBe('SEEKING');
+  });
+
+  it('remote seek bumps epoch -> local seek to the server position (§6.5)', () => {
+    const first = reconcile(
+      state({ mediaId: 'm1', lastEpoch: 1, lastUserSeq: 0 }),
+      input({ playback: playback({ epoch: 1, pos: 10, userSeq: 0 }), localPos: 10 }),
+    );
+    const second = reconcile(
+      first.state,
+      input({ playback: playback({ epoch: 2, pos: 42, userSeq: 1 }), localPos: 10 }),
+    );
+
+    expect(effectsOf('seek', first)).toHaveLength(0);
+    expect(effectsOf('seek', second)).toEqual([{ kind: 'seek', sec: 42 }]);
+    expect(second.state.player).toBe('SEEKING');
+    expect(second.state.lastEpoch).toBe(2);
+  });
+
+  it('own seek echo does not seek twice; a freeze at the same position does not seek (§6.5)', () => {
+    const sent = reconcile(
+      state({ mediaId: 'm1', lastEpoch: 1, lastUserSeq: 0 }),
+      input({ localPos: 10, events: [{ kind: 'human', action: 'seek', pos: 42, at: 1000 }] }),
+    );
+    const echoed = reconcile(
+      sent.state,
+      input({ playback: playback({ epoch: 2, pos: 42, userSeq: 1 }), localPos: 42 }),
+    );
+    const frozen = reconcile(
+      state({ mediaId: 'm1', lastEpoch: 1, lastUserSeq: 0 }),
+      input({ playback: playback({ epoch: 2, pos: 10, userSeq: 0, seq: 5 }), localPos: 10.2 }),
+    );
+
+    expect(effectsOf('seek', sent)).toHaveLength(1);
+    expect(effectsOf('seek', echoed)).toHaveLength(0);
+    expect(effectsOf('seek', frozen)).toHaveLength(0);
+  });
+
+  it('late join snaps an already-loaded player to the server position, no command (§6.7)', () => {
+    const r = reconcile(
+      state({ mediaId: 'm1', lastEpoch: 1, lastUserSeq: 0 }),
+      input({
+        playback: playback({ intent: 'play', pos: 20, anchorAt: 1000, startAt: null, epoch: 1, userSeq: 0 }),
+        localPos: 4,
+        events: [{ kind: 'join', at: 1000 }],
+      }),
+    );
+    expect(effectsOf('seek', r)).toEqual([{ kind: 'seek', sec: 20 }]);
+    expect(effectsOf('command', r)).toHaveLength(0);
+    expect(r.state.player).toBe('SEEKING');
+  });
+
+  it('late join does not double-seek when the media is newly loaded or already in place (§6.7)', () => {
+    const loaded = reconcile(
+      state({ mediaId: null }),
+      input({ localPos: 4, events: [{ kind: 'join', at: 1000 }] }),
+    );
+    const aligned = reconcile(
+      state({ mediaId: 'm1', lastEpoch: 1 }),
+      input({ playback: playback({ pos: 20 }), localPos: 20, events: [{ kind: 'join', at: 1000 }] }),
+    );
+    expect(effectsOf('load', loaded)).toHaveLength(1);
+    expect(effectsOf('seek', loaded)).toHaveLength(0);
+    expect(effectsOf('seek', aligned)).toHaveLength(0);
   });
 });
 

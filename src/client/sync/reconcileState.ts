@@ -33,6 +33,9 @@ export interface ReconcileState {
   /** PlayerAdapter §8.2 state machine. */
   player: PlayerState;
   mediaId: string | null;
+  /** §6.5/§6.6: last server epoch/userSeq we inspected for a remote seek/resync. */
+  lastEpoch: number | null;
+  lastUserSeq: number | null;
   lastIntent: 'play' | 'pause' | null;
   /** §6.4: seq of the last applied pause; a new remote pause keeps intent='pause'. */
   lastPauseSeq: number | null;
@@ -68,6 +71,8 @@ export interface ReconcileState {
 export const INITIAL_RECONCILE_STATE: ReconcileState = Object.freeze({
   player: 'IDLE',
   mediaId: null,
+  lastEpoch: null,
+  lastUserSeq: null,
   lastIntent: null,
   lastPauseSeq: null,
   lastStartAt: null,
@@ -88,6 +93,8 @@ export const INITIAL_RECONCILE_STATE: ReconcileState = Object.freeze({
 });
 
 export type ReconcileEvent =
+  /** Поздний вход/переподключение: один локальный seek на позицию сервера (§6.7), без команды. */
+  | { kind: 'join'; at: number }
   /** Действия кнопок UI — intent всегда (§0.4). */
   | { kind: 'human'; action: 'play' | 'pause' | 'seek'; pos?: number; at: number }
   /** События плеера — только классификатор (intents.classifyIntent), не команды (§0.4). */

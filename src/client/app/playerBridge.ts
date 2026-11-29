@@ -242,6 +242,12 @@ export function pushHuman(event: ReconcileEvent): void {
   tick();
 }
 
+/** §6.7: late join/reconnect snaps the already-loaded player to the server position. */
+export function pushJoin(): void {
+  queue.push({ kind: 'join', at: performance.timeOrigin + performance.now() });
+  tick();
+}
+
 /** §8.2/§12.3: one human tap leaves BLOCKED; no server command, no toggle-to-pause. */
 export function unblockPlayer(): void {
   void (adapter?.unblock ? adapter.unblock() : adapter?.play());
