@@ -178,6 +178,8 @@ export const strings = {
   hintContinue: (name: string) => `Продолжить без ${name}`,
   hintSettings: 'Настройки плеера',
   hintDismiss: 'Не показывать',
+  /** §20 №17: moments-капсула — имя, эмодзи и таймкод в одной тихой фразе. */
+  capsuleLabel: (name: string, emoji: string, pos: string) => `${name} оставила ${emoji} на ${pos}`,
   /** §20 №18: тихие объяснения в строке статуса, вместо кодов ошибок. */
   explainAd: (name: string) => `${name} на рекламе`,
   explainBuffer: (name: string, sec: number) => `У ${genitive(name)} буфер ${seconds(sec)} с`,

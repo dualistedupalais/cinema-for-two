@@ -15,6 +15,8 @@ import { LightsOut } from '../ui/LightsOut';
 import { Together } from '../ui/Together';
 import { Recap } from '../ui/Recap';
 import { Hint } from '../ui/Hint';
+import { Capsule } from '../ui/Capsule';
+import { CapsuleWatcher } from './capsules';
 import { HintWatcher } from './hintWatcher';
 import { useExplain } from './useExplain';
 import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridge';
@@ -24,8 +26,8 @@ import { partnerTime } from './partnerTime';
 import {
   addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearHint, clearReaction,
   clearRecap, clearTogether, loadLink, moveQueueItem, releaseHold, seekTo, sendChat, sendHold,
-  sendProposal, sendReact, sendToServer, sendTyping, setManual, syncNow, systemEventAt,
-  toggleLightsOut, togglePlay, watchAgain,
+  sendProposal, sendReact, sendSeen, sendToServer, sendTyping, setManual, syncNow,
+  systemEventAt, toggleLightsOut, togglePlay, watchAgain,
 } from './actions';
 import { blocked, clock, countdown, duration, hint, lightsOut, localPos, manual, playerState, proposal, reaction, recap, resume, room, route, seat, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
 
@@ -39,6 +41,10 @@ export function App() {
   const lastFinger = useRef('');
   const watcher = useRef<HintWatcher | null>(null);
   if (!watcher.current) watcher.current = new HintWatcher();
+  const capsules = useRef<CapsuleWatcher | null>(null);
+  if (!capsules.current) capsules.current = new CapsuleWatcher();
+  type CapsuleView = { emoji: string; pos: number; by: SeatId; name: string; color: string } | null;
+  const [capsule, setCapsule] = useState<CapsuleView>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const inRoom = route.value === 'room';
@@ -103,6 +109,23 @@ export function App() {
   const partner = room.value?.seats[partnerId] ?? null;
   const partnerName = partner?.name || (partnerId === 'A' ? 'A' : 'B');
   const explainView = useExplain(partner, clock.value.samples, now);
+  const moments = room.value?.moments;
+
+  // §20 №17: capsules are client-side; the server only records `seen`.
+  useEffect(() => {
+    if (!inRoom || !seat.value) return;
+    const found = capsules.current?.observe(moments ?? [], seat.value, localPos.value, Date.now());
+    if (!found) return;
+    const from = room.value?.seats[found.by];
+    setCapsule({ ...found, name: from?.name || found.by, color: from?.color ?? '#8d8d99' });
+    sendSeen(found.id);
+  }, [inRoom, localPos.value, moments]);
+
+  useEffect(() => {
+    if (!capsule) return;
+    const timer = window.setTimeout(() => setCapsule(null), 4_000);
+    return () => clearTimeout(timer);
+  }, [capsule]);
 
   useEffect(() => {
     if (!inRoom) return;
@@ -156,6 +179,7 @@ export function App() {
             />
             <Countdown value={countdown.value} />
             <Together value={together.value} format={fmtTime} />
+            <Capsule value={capsule} format={fmtTime} />
           </Stage>
           <Prompts
             proposal={proposal.value}

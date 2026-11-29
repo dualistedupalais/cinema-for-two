@@ -222,6 +222,8 @@ export interface ProgressMessage { type: 'progress'; pos: number; duration: numb
 /** §5.2/§20 №3: `queue.*`; ↑↓ use `dir`, no drag-and-drop (§0.1). */
 export interface QueueAddMessage { type: 'queue.add'; media: Media }
 export interface QueueMoveMessage { type: 'queue.move'; id: string; dir: -1 | 1 }
+/** §20 №17: mark a partner's capsule as seen; server dedupes by seat. */
+export interface SeenMessage { type: 'seen'; id: string }
 
 export type ClientMessage =
   | HelloMessage
@@ -235,7 +237,8 @@ export type ClientMessage =
   | ProposalMessage
   | ProgressMessage
   | QueueAddMessage
-  | QueueMoveMessage;
+  | QueueMoveMessage
+  | SeenMessage;
 
 export interface WelcomeMessage {
   type: 'welcome';

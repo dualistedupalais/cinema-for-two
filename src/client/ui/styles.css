@@ -381,6 +381,61 @@ button:disabled {
   }
 }
 
+/* §20 №17: капсула с таймкодом — плашка над плеером, без кнопок и таймера внутри. */
+.capsule {
+  --keyboard: max(0px, calc(100vh - var(--vvh, 100vh)));
+  position: fixed;
+  z-index: 4;
+  top: calc(var(--vvt, 0px) + max(56px, calc(env(safe-area-inset-top) + 12px)));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  width: fit-content;
+  max-width: min(360px, 100%);
+  max-height: max(72px, calc(var(--vvh, 100vh) - var(--vvt, 0px) - var(--keyboard) - 220px));
+  margin: 0 auto;
+  padding: 8px 12px;
+  border: 1px solid;
+  border-radius: 16px;
+  background: rgba(23, 23, 33, 0.92);
+  pointer-events: none;
+  animation: capsule-in 140ms ease-out;
+}
+
+.capsule-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.capsule-dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+@keyframes capsule-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .capsule {
+    top: calc(var(--vvt, 0px) + max(6px, env(safe-area-inset-top)));
+    background: rgba(23, 23, 33, 0.72);
+  }
+}
+
 /* §20 №11: сводка пропущенного — тихая плашка над сценой/чатом, не модалка. */
 .recap {
   position: fixed;
@@ -1266,6 +1321,11 @@ button:disabled {
 .lights-out .chat-bubble {
   border-color: transparent;
   background: rgba(10, 10, 14, 0.58);
+}
+
+/* §20 №17: капсула не гаснет вместе с хромом — текст остаётся читаемым. */
+.lights-out .capsule {
+  background: rgba(10, 10, 14, 0.9);
 }
 
 /* §20 №8: пульс остаётся заметным, но свечение стало тише. */

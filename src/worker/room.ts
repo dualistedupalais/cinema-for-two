@@ -270,6 +270,7 @@ export class Room implements DurableObject {
     if (msg.type === 'ping') this.send(ws, { type: 'pong', t0: msg.t0, ts, id: msg.id });
     else if (msg.type === 'report') this.handleReport(seat, msg, now);
     else if (msg.type === 'presence') this.handlePresence(seat, msg, now);
+    else if (msg.type === 'seen') this.handleSeen(seat, msg.id);
     else if (msg.type === 'chat' || msg.type === 'react' || msg.type === 'hold') {
       this.handleSocial(seat, msg, now);
     } else if (msg.type === 'proposal' || msg.type === 'progress') {
@@ -481,6 +482,15 @@ export class Room implements DurableObject {
   }
 
   /** §20 №4/№5/№8: chat and labelled pause are state; `pulse` is ephemeral. */
+  /** §20 №17: only the other seat may mark a capsule; idempotent per seat. */
+  private handleSeen(seat: Seat, id: string): void {
+    const moment = this.moments.find((m) => m.id === id && m.by !== seat.seatId);
+    if (!moment || moment.seenBy.includes(seat.seatId)) return;
+    moment.seenBy.push(seat.seatId);
+    this.broadcast({ moments: this.moments });
+    this.persist(Date.now());
+  }
+
   private handleSocial(
     seat: Seat,
     msg: Extract<ClientMessage, { type: 'chat' | 'react' | 'hold' }>,
