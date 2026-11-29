@@ -1636,3 +1636,175 @@ button:disabled {
   }
 }
 
+/* Один док: очередь сверху, чат выше плашек, плашки над кнопками — без взаимных наложений. */
+.room-dock {
+  --keyboard: max(0px, calc(100vh - var(--vvh, 100vh)));
+  position: fixed;
+  z-index: 2;
+  top: calc(var(--vvt, 0px) + max(64px, calc(env(safe-area-inset-top) + 52px)));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--keyboard));
+  width: min(560px, calc(100vw - 24px));
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.room-dock > .queue,
+.room-dock > .chat,
+.room-dock > .notice-stack,
+.room-dock > .controls {
+  position: static;
+  inset: auto;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  min-height: 0;
+}
+
+.room-dock > .queue {
+  z-index: 1;
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.room-dock .queue-panel {
+  max-height: min(28vh, 220px);
+}
+
+.room-dock > .chat {
+  z-index: 1;
+  flex: 0 1 auto;
+  max-height: min(26vh, 200px);
+  margin-top: auto;
+}
+
+.room-dock .chat-list {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.room-dock > .notice-stack {
+  z-index: 2;
+  flex: 0 1 auto;
+  max-height: min(28vh, 220px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scrollbar-width: none;
+}
+
+.room-dock > .notice-stack::-webkit-scrollbar {
+  display: none;
+}
+
+.notice-stack > * {
+  position: static;
+  inset: auto;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.notice-stack > .prompts,
+.notice-stack > .finale,
+.notice-stack > .hint,
+.notice-stack > .recap {
+  pointer-events: auto;
+}
+
+.room-dock > .lights-toggle {
+  position: static;
+  inset: auto;
+  z-index: 3;
+  flex: 0 0 44px;
+  align-self: flex-end;
+  pointer-events: auto;
+}
+
+.room-dock > .controls {
+  z-index: 3;
+  flex: 0 0 auto;
+  pointer-events: auto;
+}
+
+/* Статус и настройки комнаты делят верхнюю полосу, не заходя друг на друга. */
+.status-bar {
+  right: max(160px, calc(env(safe-area-inset-right) + 150px));
+}
+
+.room-settings-shell {
+  width: auto;
+  max-width: min(320px, calc(100vw - 24px));
+}
+
+.room-settings-panel {
+  max-height: min(50vh, calc(var(--vvh, 100vh) - 120px));
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .room-dock {
+    top: calc(var(--vvt, 0px) + max(40px, env(safe-area-inset-top)));
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--keyboard));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    width: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, min(320px, 46vw));
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    column-gap: 8px;
+    row-gap: 6px;
+  }
+
+  .room-dock > .queue {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+    width: 100%;
+    max-height: 52%;
+  }
+
+  .room-dock > .chat {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: end;
+    width: 100%;
+    max-height: 40%;
+    margin: 0;
+  }
+
+  .room-dock > .notice-stack {
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
+    max-height: 55%;
+  }
+
+  .room-dock > .lights-toggle {
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: start;
+    align-self: center;
+  }
+
+  .room-dock > .controls {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: center;
+    width: min(480px, 100%);
+  }
+
+  .room-dock .queue-panel {
+    max-height: 100%;
+  }
+}
+

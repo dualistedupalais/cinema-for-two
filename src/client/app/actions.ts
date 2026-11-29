@@ -77,6 +77,37 @@ function deviceId(): string {
   }
 }
 
+const REJOIN_KEY = 'cinema-rejoin';
+
+type RejoinCache = { roomId: string; seat: SeatId; deviceId: string };
+
+/** §2.2: localStorage is only a cache; the DO still decides the seat. */
+function readRejoin(): RejoinCache | null {
+  try {
+    const raw = localStorage.getItem(REJOIN_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as Partial<RejoinCache>;
+    if (saved.deviceId !== deviceId() || typeof saved.roomId !== 'string') return null;
+    if (saved.seat !== 'A' && saved.seat !== 'B') return null;
+    return saved as RejoinCache;
+  } catch {
+    return null;
+  }
+}
+
+function writeRejoin(target: RoomLink | null, seat: SeatId | null): void {
+  try {
+    if (!target || !seat) {
+      localStorage.removeItem(REJOIN_KEY);
+      return;
+    }
+    const saved: RejoinCache = { roomId: target.roomId, seat, deviceId: deviceId() };
+    localStorage.setItem(REJOIN_KEY, JSON.stringify(saved));
+  } catch {
+    // Приватная вкладка Safari: кэш недоступен, сервер остаётся истиной.
+  }
+}
+
 function timeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -107,6 +138,7 @@ function onMessage(msg: ServerMessage): void {
   if (msg.type === 'welcome') {
     seat.value = msg.seat;
     room.value = msg.state;
+    writeRejoin(link.value, msg.seat);
     markIdleActivity(true);
     addEvent(`welcome: место ${msg.seat}`);
   } else if (msg.type === 'state') {
@@ -116,6 +148,7 @@ function onMessage(msg: ServerMessage): void {
     error.value = humanError(msg.code, msg.human);
     if (msg.code === 'taken') takeover.value = { seat: seatHint, reason: 'taken' };
     else if (msg.code === 'full') takeover.value = { seat: null, reason: 'full' };
+    if (msg.code === 'taken' || msg.code === 'full' || msg.code === 'version') writeRejoin(null, null);
     addEvent(`error: ${msg.code}`);
   } else if (msg.type === 'react') {
     const at = Date.now();
@@ -149,7 +182,9 @@ function connect(target: RoomLink, take = false): void {
     onMessage,
     onClose: (code, reason) => {
       // A rejected takeover also closes with 4001 'taken', but that client has no seat.
-      if (code !== 4001 || reason !== 'taken' || seat.value === null) return;
+      if (code !== 4001 || reason !== 'taken') return;
+      writeRejoin(null, null);
+      if (seat.value === null) return;
       evictedAt.value = new Date().toLocaleTimeString('ru-RU');
       seat.value = null;
       addEvent('socket: место забрали');
@@ -182,6 +217,13 @@ function sendPresence(): void {
   socket?.setActive();
 }
 
+/** `[ASSUMPTION]` §5: profile edits live; the DO broadcasts updated seats to both. */
+export function updateProfile(next: { name?: string; color?: string }): void {
+  if (next.name !== undefined) name.value = next.name;
+  if (next.color !== undefined) color.value = next.color;
+  socket?.send({ type: 'seat.profile', ...next });
+}
+
 /** §3.2: document.hidden alone is insufficient — events arrive with a delay. */
 function markSystemEvent(): void {
   lastSystemEventAt = rememberSystemEvent(Date.now());
@@ -197,6 +239,8 @@ export function parseRoute(): void {
     link.value = parsed;
     route.value = 'room';
     addEvent('room: ссылка найдена');
+    const cached = readRejoin();
+    if (cached?.roomId === parsed.roomId && status.value === 'idle') joinRoom(false, cached.seat);
     return;
   }
   route.value = 'home';

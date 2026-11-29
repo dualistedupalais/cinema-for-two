@@ -20,6 +20,7 @@ import {
   type RoomState,
   type Seat,
   type SeatId,
+  type SeatProfileMessage,
   type SeatReport,
   type ServerMessage,
   type StateMessage,
@@ -295,6 +296,7 @@ export class Room implements DurableObject {
     if (msg.type === 'ping') this.send(ws, { type: 'pong', t0: msg.t0, ts, id: msg.id });
     else if (msg.type === 'report') this.handleReport(seat, msg, now);
     else if (msg.type === 'presence') this.handlePresence(seat, msg, now);
+    else if (msg.type === 'seat.profile') this.handleSeatProfile(seat, msg, att.deviceId, now);
     else if (msg.type === 'seen') this.handleSeen(seat, msg.id);
     else if (msg.type === 'rating') this.handleRating(seat, msg, now);
     else if (msg.type === 'chat' || msg.type === 'react' || msg.type === 'hold') {
@@ -511,6 +513,19 @@ export class Room implements DurableObject {
     this.broadcast({ seats: this.publicSeats() });
     this.persist(now);
     void this.scheduleAlarm();
+  }
+
+  /** `[ASSUMPTION]` §5 extension: live profile edit without a new hello. */
+  private handleSeatProfile(seat: Seat, msg: SeatProfileMessage, deviceId: string, now: number): void {
+    if (typeof msg.color === 'string' && /^#[0-9a-f]{6}$/i.test(msg.color)) seat.color = msg.color;
+    if (typeof msg.name === 'string') {
+      const next = msg.name.trim().slice(0, 24);
+      if (next) seat.name = next;
+    }
+    seat.lastSeen = now;
+    this.saveSeat(seat, deviceId);
+    this.persist(now);
+    this.broadcast({ seats: this.publicSeats() });
   }
 
   /** §20 №4/№5/№8: chat and labelled pause are state; `pulse` is ephemeral. */

@@ -59,6 +59,43 @@ describe('parseVkEmbed — valid pasted embeds (§9.5)', () => {
       embedUrl: `${BASE}?oid=9&id=8&hd=2&js_api=1&t=0`,
     });
   });
+
+  it('exact export iframe from user report is parsed', () => {
+    const snippet = '<iframe src="https://vkvideo.ru/video_ext.php?oid=-1&id=2&hash=abc&hd=2&js_api=1" width="853" height="480" allow="autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock;" frameborder="0" allowfullscreen></iframe>';
+    expect(parseVkEmbed(snippet)).toEqual({
+      oid: '-1',
+      videoId: '2',
+      hash: 'abc',
+      embedUrl: `${BASE}?oid=-1&id=2&hash=abc&hd=2&js_api=1&t=0`,
+    });
+  });
+});
+
+describe('parseVkEmbed — VK page/share URLs reported by users', () => {
+  it.each([
+    [
+      'vkvideo.ru/video-oid_id',
+      'https://vkvideo.ru/video-123456_789012',
+      { oid: '-123456', videoId: '789012', embedUrl: `${BASE}?oid=-123456&id=789012&hd=2&js_api=1&t=0` },
+    ],
+    [
+      'vkvideo.ru/video oid_id (positive)',
+      'https://vkvideo.ru/video123_789',
+      { oid: '123', videoId: '789', embedUrl: `${BASE}?oid=123&id=789&hd=2&js_api=1&t=0` },
+    ],
+    [
+      'vk.com/video-1_2',
+      'https://vk.com/video-1_2',
+      { oid: '-1', videoId: '2', embedUrl: `${BASE}?oid=-1&id=2&hd=2&js_api=1&t=0` },
+    ],
+    [
+      'm.vkvideo.ru/video1_2',
+      'https://m.vkvideo.ru/video1_2',
+      { oid: '1', videoId: '2', embedUrl: `${BASE}?oid=1&id=2&hd=2&js_api=1&t=0` },
+    ],
+  ])('parses %s', (_name, input, expected) => {
+    expect(parseVkEmbed(input)).toEqual(expected);
+  });
 });
 
 describe('parseVkEmbed — rejection (§0.8, §9.5)', () => {

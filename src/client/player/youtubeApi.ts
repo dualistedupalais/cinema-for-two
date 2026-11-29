@@ -39,24 +39,43 @@ declare global {
 }
 
 const API_URL = 'https://www.youtube.com/iframe_api';
+const API_TIMEOUT_MS = 8000;
 let pending: Promise<YTNamespace> | null = null;
 
+/** §10.3: a blocked script must reject, otherwise the adapter waits forever. */
 function api(): Promise<YTNamespace> {
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (pending) return pending;
-  pending = new Promise<YTNamespace>((resolve) => {
-    const previous = window.onYouTubeIframeAPIReady;
+  const previous = window.onYouTubeIframeAPIReady;
+  let current!: Promise<YTNamespace>;
+  current = new Promise<YTNamespace>((resolve, reject) => {
+    let done = false;
+    const finish = (outcome: () => void) => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      window.onYouTubeIframeAPIReady = previous;
+      if (pending === current) pending = null;
+      outcome();
+    };
+    const timer = window.setTimeout(() => finish(() => reject(new Error('YouTube API timeout'))), API_TIMEOUT_MS);
     window.onYouTubeIframeAPIReady = () => {
       previous?.();
-      if (window.YT?.Player) resolve(window.YT);
+      const yt = window.YT;
+      if (yt?.Player) finish(() => resolve(yt));
     };
-    if (!document.querySelector(`script[src="${API_URL}"]`)) {
-      const script = document.createElement('script');
+    let script = document.querySelector<HTMLScriptElement>(`script[src="${API_URL}"]`);
+    if (!script) {
+      script = document.createElement('script');
       script.src = API_URL;
+      script.onerror = () => finish(() => reject(new Error('YouTube API blocked')));
       document.head.appendChild(script);
+    } else {
+      script.onerror = () => finish(() => reject(new Error('YouTube API blocked')));
     }
   });
-  return pending;
+  pending = current;
+  return current;
 }
 
 /** Real DOM host; the adapter stays testable with a fake host. */

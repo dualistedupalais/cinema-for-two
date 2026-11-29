@@ -7,12 +7,10 @@ import { Stage } from '../ui/Stage';
 import { VkShield } from '../ui/VkShield';
 import { StatusBar } from '../ui/StatusBar';
 import { Chat } from '../ui/Chat';
-import { Reactions } from '../ui/Reactions';
 import { Prompts } from '../ui/Prompts';
 import { Countdown } from '../ui/Countdown';
 import { Queue } from '../ui/Queue';
 import { LightsOut } from '../ui/LightsOut';
-import { Together } from '../ui/Together';
 import { Recap } from '../ui/Recap';
 import { Hint } from '../ui/Hint';
 import { Capsule } from '../ui/Capsule';
@@ -26,12 +24,12 @@ import { fingerToast, seatStatus } from './seatStatus';
 import { partnerTime } from './partnerTime';
 import { startAtCancelled } from './eveningReport';
 import {
-  addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearHint, clearReaction,
-  clearRecap, clearTogether, loadLink, moveQueueItem, releaseHold, seekTo, sendChat, sendHold,
-  sendProposal, sendRating, sendReact, sendSeen, sendToServer, sendTyping, setManual,
+  addLinkToQueue, answerProposal, answerResume, cancelCountdown, clearHint,
+  clearRecap, loadLink, moveQueueItem, seekTo, sendChat,
+  sendProposal, sendRating, sendSeen, sendToServer, sendTyping, setManual,
   syncNow, systemEventAt, toggleLightsOut, togglePlay, watchAgain,
 } from './actions';
-import { addReportSample, blocked, clock, countdown, debugOpen, duration, hint, lightsOut, localPos, manual, playerState, proposal, reaction, recap, reportCancels, resume, room, route, seat, sessionAt, statusText, together, vkErrorUrl, vkGate, vkNotice } from './store';
+import { addReportSample, blocked, clock, countdown, debugOpen, duration, hint, lightsOut, localPos, manual, playerState, proposal, recap, reportCancels, resume, room, route, seat, sessionAt, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
 
 function fmtTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -71,18 +69,6 @@ export function App() {
   }, [lightsOut.value]);
 
   useEffect(() => {
-    if (!reaction.value) return;
-    const timer = window.setTimeout(clearReaction, 10_000);
-    return () => clearTimeout(timer);
-  }, [reaction.value]);
-
-  useEffect(() => {
-    if (!together.value) return;
-    const timer = window.setTimeout(clearTogether, 1_200);
-    return () => clearTimeout(timer);
-  }, [together.value]);
-
-  useEffect(() => {
     if (!recap.value) return;
     const timer = window.setTimeout(clearRecap, 15_000);
     return () => clearTimeout(timer);
@@ -110,6 +96,10 @@ export function App() {
   const partnerId: SeatId = seat.value === 'A' ? 'B' : 'A';
   const partner = room.value?.seats[partnerId] ?? null;
   const partnerName = partner?.name || (partnerId === 'A' ? 'A' : 'B');
+  const colors: Record<SeatId, string> = {
+    A: room.value?.seats.A?.color ?? '#8d8d99',
+    B: room.value?.seats.B?.color ?? '#8d8d99',
+  };
   const explainView = useExplain(partner, clock.value.samples, now);
   const moments = room.value?.moments;
 
@@ -191,95 +181,94 @@ export function App() {
               onAd={() => vkShieldAction('ad')}
               onNotAd={() => vkShieldAction('notAd')}
             />
-            <Reactions
-              reaction={reaction.value}
-              hold={room.value?.playback.hold ?? null}
-              onReact={(emoji, kind) => sendReact(emoji, localPos.value, kind)}
-              onHold={sendHold}
-              onResume={room.value?.playback.hold ? releaseHold : undefined}
-            />
             <Countdown value={countdown.value} />
-            <Together value={together.value} format={fmtTime} />
-            <Capsule value={capsule} format={fmtTime} />
-            <Finale
-              value={{
-                ended: !!playback?.ended,
-                finale: room.value.finale ?? null,
-                self: seat.value ?? 'A',
-                names: {
-                  A: room.value.seats.A?.name ?? 'A',
-                  B: room.value.seats.B?.name ?? 'B',
-                },
-                colors: {
-                  A: room.value.seats.A?.color ?? '#8d8d99',
-                  B: room.value.seats.B?.color ?? '#8d8d99',
-                },
-              }}
-              onRate={sendRating}
-              onSkip={() => sendRating()}
-            />
           </Stage>
-          <Prompts
-            proposal={proposal.value}
-            resume={resume.value}
-            onProposal={answerProposal}
-            onResume={answerResume}
-            format={fmtTime}
-          />
-          <Recap
-            value={recap.value}
-            partnerName={partner?.name ?? (partnerId === 'A' ? 'A' : 'B')}
-            color={partner?.color ?? '#8d8d99'}
-            onToPartner={seekTo}
-            onBringPartner={sendProposal}
-            format={fmtTime}
-          />
-          <Hint
-            value={hint.value}
-            partnerName={partnerName}
-            color={partner?.color ?? '#8d8d99'}
-            onDismiss={() => { watcher.current?.dismiss(Date.now()); clearHint(); }}
-            onOpenSettings={hint.value?.kind === 'signal' && room.value.media?.kind === 'vk'
-              ? () => vkShieldAction('settings')
-              : undefined}
-            onContinue={hint.value?.kind === 'ad'
-              ? () => { setManual(true); togglePlay(); clearHint(); }
-              : undefined}
-          />
-          <Queue
-            items={room.value.queue}
-            ended={playback?.ended ?? false}
-            self={seat.value ?? 'A'}
-            onLoadLink={loadLink}
-            onAddLink={addLinkToQueue}
-            onMove={moveQueueItem}
-          />
-          <Chat
-            messages={room.value.chat}
-            self={seat.value ?? 'A'}
-            onSend={sendChat}
-            onTyping={sendTyping}
-            format={fmtTime}
-          />
-          <LightsOut on={lightsOut.value} onToggle={toggleLightsOut} />
-          <Controls
-            playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
-            pos={localPos.value}
-            duration={duration.value}
-            disabled={['STARTING', 'SEEKING', 'BLOCKED'].includes(playerState.value)}
-            onTogglePlay={togglePlay}
-            onSeek={seekTo}
-            onSyncNow={syncNow}
-            onWatchAgain={watchAgain}
-            manual={manual.value}
-            onManualChange={setManual}
-            partnerMark={explainView.mark}
-            onAd={room.value.media?.kind === 'youtube' ? youtubeAd : undefined}
-            onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url')
-              && video.current
-              ? () => { if (video.current) void enterPip(video.current); }
-              : undefined}
-          />
+          <div class="room-dock">
+            <Queue
+              items={room.value.queue}
+              ended={playback?.ended ?? false}
+              self={seat.value ?? 'A'}
+              colors={colors}
+              onLoadLink={loadLink}
+              onAddLink={addLinkToQueue}
+              onMove={moveQueueItem}
+            />
+            <Chat
+              messages={room.value.chat}
+              self={seat.value ?? 'A'}
+              colors={colors}
+              onSend={sendChat}
+              onTyping={sendTyping}
+              format={fmtTime}
+            />
+            <div class="notice-stack">
+              <Prompts
+                proposal={proposal.value}
+                resume={resume.value}
+                colors={colors}
+                onProposal={answerProposal}
+                onResume={answerResume}
+                format={fmtTime}
+              />
+              <Finale
+                value={{
+                  ended: !!playback?.ended,
+                  finale: room.value.finale ?? null,
+                  self: seat.value ?? 'A',
+                  names: {
+                    A: room.value.seats.A?.name ?? 'A',
+                    B: room.value.seats.B?.name ?? 'B',
+                  },
+                  colors: {
+                    A: room.value.seats.A?.color ?? '#8d8d99',
+                    B: room.value.seats.B?.color ?? '#8d8d99',
+                  },
+                }}
+                onRate={sendRating}
+                onSkip={() => sendRating()}
+              />
+              <Hint
+                value={hint.value}
+                partnerName={partnerName}
+                color={partner?.color ?? '#8d8d99'}
+                onDismiss={() => { watcher.current?.dismiss(Date.now()); clearHint(); }}
+                onOpenSettings={hint.value?.kind === 'signal' && room.value.media?.kind === 'vk'
+                  ? () => vkShieldAction('settings')
+                  : undefined}
+                onContinue={hint.value?.kind === 'ad'
+                  ? () => { setManual(true); togglePlay(); clearHint(); }
+                  : undefined}
+              />
+              <Recap
+                value={recap.value}
+                partnerName={partner?.name ?? (partnerId === 'A' ? 'A' : 'B')}
+                color={partner?.color ?? '#8d8d99'}
+                onToPartner={seekTo}
+                onBringPartner={sendProposal}
+                format={fmtTime}
+              />
+              <Capsule value={capsule} format={fmtTime} />
+            </div>
+            <LightsOut on={lightsOut.value} onToggle={toggleLightsOut} />
+            <Controls
+              playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
+              pos={localPos.value}
+              duration={duration.value}
+              disabled={['STARTING', 'SEEKING', 'BLOCKED'].includes(playerState.value)}
+              onTogglePlay={togglePlay}
+              onSeek={seekTo}
+              onSyncNow={syncNow}
+              onWatchAgain={watchAgain}
+              manual={manual.value}
+              onManualChange={setManual}
+              partnerMark={explainView.mark}
+              onAd={room.value.media?.kind === 'youtube' ? youtubeAd : undefined}
+              onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url')
+                && video.current
+                ? () => { if (video.current) void enterPip(video.current); }
+                : undefined}
+            />
+          </div>
         </>
       )}
       <Debug />

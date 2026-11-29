@@ -14,7 +14,7 @@ import {
   status,
   takeover,
 } from '../app/store';
-import { answerIdle, copyLink, createRoom, joinRoom, roomUrl, rotateLink, useLink } from '../app/actions';
+import { answerIdle, copyLink, createRoom, joinRoom, roomUrl, rotateLink, updateProfile, useLink } from '../app/actions';
 import { tapGate } from '../app/eveningReport';
 import { strings } from './strings';
 
@@ -121,14 +121,14 @@ export function Gate() {
           id="name"
           value={name.value}
           placeholder="Аня"
-          onInput={(event) => (name.value = event.currentTarget.value)}
+          onInput={(event) => updateProfile({ name: event.currentTarget.value })}
         />
         <label for="color">{strings.yourColor}</label>
         <input
           id="color"
           type="color"
           value={color.value}
-          onInput={(event) => (color.value = event.currentTarget.value)}
+          onChange={(event) => updateProfile({ color: event.currentTarget.value })}
         />
         <button class="primary" disabled={busy} onClick={() => joinRoom()}>
           {status.value === 'open' ? strings.connected : strings.joinRoom}

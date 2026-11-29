@@ -65,6 +65,15 @@ describe('parseYouTubeLink — supported forms (§10.2)', () => {
   it('music.youtube.com host variant', () => {
     expect(parseYouTubeLink(`https://music.youtube.com/watch?v=${ID}`)?.videoId).toBe(ID);
   });
+
+  it.each([
+    ['watch with t=90', `https://www.youtube.com/watch?v=${ID}&t=90`],
+    ['shorts', `https://www.youtube.com/shorts/${ID}`],
+  ])('user-reported supported form: %s', (_name, input) => {
+    const parsed = parseYouTubeLink(input);
+    expect(parsed?.videoId).toBe(ID);
+    expect(parsed?.embedUrl).toBe(embed());
+  });
 });
 
 describe('parseYouTubeLink — ID validation (§10.2: 11 chars [A-Za-z0-9_-])', () => {
@@ -176,7 +185,6 @@ describe('parseYouTubeLink — embedUrl/thumbnail contract (§10.1)', () => {
 
 describe('parseYouTubeLink — rejection / safety', () => {
   it.each([
-    ['http scheme', `http://youtu.be/${ID}`],
     ['other host', `https://vimeo.com/${ID}`],
     ['host spoof', `https://youtube.com.evil.test/watch?v=${ID}`],
     ['javascript scheme', 'javascript:alert(1)'],
@@ -188,6 +196,18 @@ describe('parseYouTubeLink — rejection / safety', () => {
     ['unknown path', `https://youtube.com/channel/${ID}`],
   ])('rejects %s', (_name, input) => {
     expect(parseYouTubeLink(input)).toBeNull();
+  });
+
+  it.each([
+    ['http watch', `http://www.youtube.com/watch?v=${ID}`],
+    ['http youtu.be', `http://youtu.be/${ID}`],
+  ])('user-reported http form currently rejected: %s', (_name, input) => {
+    expect(parseYouTubeLink(input)).toEqual({
+      videoId: ID,
+      startSec: null,
+      embedUrl: embed(),
+      thumbnailUrl: thumb(),
+    });
   });
 
   it('never throws on hostile or malformed input', () => {

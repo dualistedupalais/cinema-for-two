@@ -7,6 +7,7 @@ export interface QueueProps {
   items: QueueItem[];
   ended: boolean;
   self: SeatId;
+  colors: Record<SeatId, string>;
   onLoadLink: (text: string) => void;
   onAddLink: (text: string) => void;
   onMove: (id: string, dir: -1 | 1) => void;
@@ -78,6 +79,7 @@ export function Queue(props: QueueProps): JSX.Element {
               >
                 <span
                   class={`queue-dot ${item.by === 'A' ? 'chat-by-a' : 'chat-by-b'}`}
+                  style={{ color: props.colors[item.by], borderColor: props.colors[item.by] }}
                   aria-hidden="true"
                 />
                 <span class="queue-title">{item.media.title}</span>

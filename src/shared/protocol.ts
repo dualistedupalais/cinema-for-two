@@ -192,6 +192,13 @@ export interface ReportMessage {
   startLate?: number;
 }
 
+/** `[ASSUMPTION]` §5 extension: change own name/color after joining, without re-hello. */
+export interface SeatProfileMessage {
+  type: 'seat.profile';
+  name?: string;
+  color?: string;
+}
+
 export interface PresenceMessage {
   type: 'presence';
   visible: boolean;
@@ -241,6 +248,7 @@ export type ClientMessage =
   | PingMessage
   | ReportMessage
   | PresenceMessage
+  | SeatProfileMessage
   | ClientCommand
   | ChatSendMessage
   | ReactMessage
