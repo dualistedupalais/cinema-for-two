@@ -130,6 +130,9 @@ export class Room implements DurableObject {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (request.method === 'POST' && request.headers.has('x-new-secret')) {
+      return this.rotate(request);
+    }
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('upgrade required', { status: 426 });
     }
@@ -230,6 +233,18 @@ export class Room implements DurableObject {
       this.persist(now);
     }
     await this.scheduleAlarm();
+  }
+
+  private async rotate(request: Request): Promise<Response> {
+    const next = request.headers.get('x-new-secret') ?? '';
+    const old = await hashSecret(request.headers.get('x-room-secret') ?? '');
+    if (!this.room || !next || !timingSafeEqual(old, this.room.secretHash)) {
+      return new Response('forbidden', { status: 403 });
+    }
+    this.room.secretHash = await hashSecret(next);
+    saveRoom(this.state.storage, this.room);
+    for (const ws of this.sockets.values()) ws.close(4001, 'rotated');
+    return new Response(null, { status: 204 });
   }
 
   private handleHello(ws: WebSocket, msg: HelloMessage, now: number): void {

@@ -1,4 +1,4 @@
-import { createRoomId, parseRoomLink, verifyRoomId } from '../shared/roomId';
+import { createRoomId, createSecret, parseRoomLink, verifyRoomId } from '../shared/roomId';
 
 export { Room } from './room';
 
@@ -6,6 +6,36 @@ type AppEnv = Env & { ROOM_KEY: string; ASSETS: Fetcher };
 
 function json(data: unknown, status = 200): Response {
   return Response.json(data, { status });
+}
+
+/** §14: reported, not enforced, for the first 7 days. */
+export function secure(request: Request, response: Response): Response {
+  const host = new URL(request.url).host;
+  const csp = [
+    "default-src 'self'",
+    "script-src 'self' https://www.youtube.com",
+    'frame-src https://vkvideo.ru https://*.vkvideo.ru https://vk.com https://www.youtube.com',
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' blob: https:",
+    `connect-src 'self' wss://${host} ws://${host}`,
+    "style-src 'self' 'unsafe-inline'",
+    'worker-src \'self\'',
+    "manifest-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+  const headers = new Headers(response.headers);
+  headers.set('Content-Security-Policy-Report-Only', csp);
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Permissions-Policy', 'autoplay=*, picture-in-picture=*');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 function isAllowedOrigin(origin: string, url: URL): boolean {
@@ -42,17 +72,52 @@ async function handleSocket(request: Request, env: AppEnv, url: URL): Promise<Re
   return env.ROOM.get(id).fetch(new Request('https://room/ws', { method: 'GET', headers }));
 }
 
+/** §2.1: same DO, new link; old secret stops working. */
+async function rotateSecret(request: Request, env: AppEnv, url: URL): Promise<Response> {
+  if (!env.ROOM_KEY) return json({ error: 'ROOM_KEY is not configured' }, 500);
+  const origin = request.headers.get('Origin');
+  if (origin && !isAllowedOrigin(origin, url)) return json({ error: 'forbidden' }, 403);
+  let body: { roomId?: unknown; secret?: unknown };
+  try {
+    body = (await request.json()) as { roomId?: unknown; secret?: unknown };
+  } catch {
+    return json({ error: 'bad body' }, 400);
+  }
+  const link =
+    typeof body.roomId === 'string' && typeof body.secret === 'string'
+      ? parseRoomLink(`/r/${body.roomId}.${body.secret}`)
+      : null;
+  if (!link || !(await verifyRoomId(link.roomId, env.ROOM_KEY))) {
+    return json({ error: 'bad room' }, 404);
+  }
+  const secret = createSecret();
+  const headers = new Headers({
+    'x-room-id': link.roomId,
+    'x-room-secret': link.secret,
+    'x-new-secret': secret,
+  });
+  const res = await env.ROOM.get(env.ROOM.idFromName(link.roomId)).fetch(
+    new Request('https://room/rotate', { method: 'POST', headers }),
+  );
+  if (!res.ok) return json({ error: 'forbidden' }, 403);
+  return json({ roomId: link.roomId, secret, path: `/r/${link.roomId}.${secret}` });
+}
+
 export default {
   async fetch(request: Request, env: AppEnv): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === '/api/room' && request.method === 'POST') {
-      if (!env.ROOM_KEY) return json({ error: 'ROOM_KEY is not configured' }, 500);
+      if (!env.ROOM_KEY) return secure(request, json({ error: 'ROOM_KEY is not configured' }, 500));
       const { roomId, secret } = await createRoomId(env.ROOM_KEY);
-      return json({ roomId, secret, path: `/r/${roomId}.${secret}` });
+      return secure(request, json({ roomId, secret, path: `/r/${roomId}.${secret}` }));
+    }
+
+    if (url.pathname === '/api/room/rotate' && request.method === 'POST') {
+      return secure(request, await rotateSecret(request, env, url));
     }
 
     if (url.pathname.startsWith('/ws/')) return handleSocket(request, env, url);
-    return env.ASSETS.fetch(request);
+    return secure(request, await env.ASSETS.fetch(request));
   },
 };

@@ -181,6 +181,25 @@ export async function copyLink(): Promise<void> {
   }
 }
 
+export async function rotateLink(): Promise<void> {
+  if (!link.value) return;
+  error.value = null;
+  try {
+    const response = await fetch('/api/room/rotate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roomId: link.value.roomId, secret: link.value.secret }),
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    const data = (await response.json()) as { roomId: string; secret: string; path: string };
+    link.value = { roomId: data.roomId, secret: data.secret };
+    history.replaceState({}, '', data.path);
+    addEvent('room: ссылка обновлена');
+  } catch {
+    error.value = 'Не получилось обновить ссылку';
+  }
+}
+
 export function roomUrl(): string {
   if (!link.value) return '';
   return `${location.origin}/r/${link.value.roomId}.${link.value.secret}`;

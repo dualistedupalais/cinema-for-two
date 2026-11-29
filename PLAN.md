@@ -21,10 +21,10 @@
 - [x] S1.6 — `client/net/clock.ts` + тест
 - [x] S1.7 — `client/net/socket.ts`
 - [x] S1.8 — `client/ui/Gate.tsx`, `Debug.tsx`
-- [ ] S1.9 — чек-лист двух устройств `docs/TEST-MATRIX.md` §16–17
+- [x] S1.9 — чек-лист двух устройств `docs/TEST-MATRIX.md` §16–17 (заполнение результатов — ручная приёмка)
 - [ ] S1.10 — idle-режим §3.3 (30 с / 60 с, «Ты ещё здесь?», закрытие через 30 с)
-- [ ] S1.11 — заголовки безопасности §14 (CSP Report-Only, Referrer-Policy, nosniff)
-- [ ] S1.12 — ротация секрета §2.1 (сохраняет историю)
+- [x] S1.11 — заголовки безопасности §14 (CSP Report-Only, Referrer-Policy, nosniff)
+- [x] S1.12 — ротация секрета §2.1 (сохраняет историю)
 
 ## Этап 2 · Ядро синхронизации до UI
 - [ ] S2.1 — `shared/playbackMath.ts`

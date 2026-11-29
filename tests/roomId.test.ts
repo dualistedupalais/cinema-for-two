@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createRoomId,
+  createSecret,
   hashSecret,
   parseRoomLink,
   signRoomId,
@@ -39,6 +40,14 @@ describe('createRoomId', () => {
 
     expect(new Set(links.map((l) => l.roomId)).size).toBe(4);
     expect(new Set(links.map((l) => l.secret)).size).toBe(4);
+  });
+
+  it('секрет из createRoomId имеет форму createSecret (22 base64url, 16 байт)', async () => {
+    const { secret } = await createRoomId(ROOM_KEY);
+
+    expect(secret).toHaveLength(22);
+    expect(secret).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(decodeBase64Url(secret)).toHaveLength(16);
   });
 });
 
@@ -221,6 +230,36 @@ describe('hashSecret', () => {
     if (!parsed) throw new Error('parseRoomLink вернул null для валидной ссылки');
 
     await expect(hashSecret(parsed.secret)).resolves.toBe(await hashSecret(link.secret));
+  });
+});
+
+function decodeBase64Url(value: string): Uint8Array {
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+}
+
+describe('createSecret', () => {
+  it('возвращает 22 символа base64url', () => {
+    const secret = createSecret();
+
+    expect(secret).toHaveLength(22);
+    expect(secret).toMatch(/^[A-Za-z0-9_-]{22}$/);
+  });
+
+  it('декодируется в ровно 16 байт', () => {
+    const secret = createSecret();
+    const bytes = decodeBase64Url(secret);
+
+    expect(bytes).toHaveLength(16);
+  });
+
+  it('две последовательные генерации различаются', () => {
+    const first = createSecret();
+    const second = createSecret();
+
+    expect(first).not.toBe(second);
   });
 });
 

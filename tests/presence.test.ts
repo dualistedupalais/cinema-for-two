@@ -1,14 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
   AWAY_MS,
+  IDLE_AFTER_MS,
+  IDLE_CLOSE_WAIT_MS,
+  IDLE_PROMPT_AFTER_MS,
+  IDLE_REPORT_MS,
   OFFLINE_HIDDEN_MS,
   OFFLINE_VISIBLE_MS,
   SYSTEM_PAUSE_WINDOW_MS,
+  idleElapsed,
   isAway,
+  isIdle,
   isOffline,
   isSystemPauseWindow,
   lastSeenAt,
+  nextIdleDeadline,
   offlineAfter,
+  shouldCloseIdle,
+  shouldPromptIdle,
+  type IdlePlayback,
   type PresenceSeat,
 } from '../src/worker/presence';
 

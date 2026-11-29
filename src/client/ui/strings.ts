@@ -5,6 +5,7 @@ export const strings = {
   haveLink: 'У меня есть ссылка',
   pasteLink: 'Вставь ссылку',
   copyLink: 'Скопировать ссылку',
+  rotateLink: 'Обновить ссылку',
   copied: 'Ссылка скопирована',
   yourName: 'Как тебя зовут?',
   yourColor: 'Твой цвет',

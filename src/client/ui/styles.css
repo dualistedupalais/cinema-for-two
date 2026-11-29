@@ -123,6 +123,16 @@ button:disabled {
   color: var(--muted);
 }
 
+.link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.link-actions button {
+  flex: 1 1 160px;
+}
+
 .debug-toggle {
   position: fixed;
   right: 12px;

@@ -8,7 +8,7 @@ import {
   seat,
   status,
 } from '../app/store';
-import { copyLink, createRoom, joinRoom, roomUrl, useLink } from '../app/actions';
+import { copyLink, createRoom, joinRoom, roomUrl, rotateLink, useLink } from '../app/actions';
 import { strings } from './strings';
 
 export function Gate() {
@@ -47,9 +47,14 @@ export function Gate() {
       {link.value && (
         <div class="link-row">
           <input class="link" readonly value={roomUrl()} onFocus={(e) => e.currentTarget.select()} />
-          <button class="ghost" onClick={() => void copyLink()}>
-            {strings.copyLink}
-          </button>
+          <div class="link-actions">
+            <button class="ghost" disabled={!link.value} onClick={() => void copyLink()}>
+              {strings.copyLink}
+            </button>
+            <button class="ghost" disabled={!link.value} onClick={() => void rotateLink()}>
+              {strings.rotateLink}
+            </button>
+          </div>
         </div>
       )}
       <section class="card">

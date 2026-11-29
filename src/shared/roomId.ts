@@ -34,10 +34,15 @@ export async function signRoomId(rndHex: string, roomKey: string): Promise<strin
   return toHex(new Uint8Array(signature).slice(0, 8));
 }
 
+/** 128-bit secret for a room link (§2.1). */
+export function createSecret(): string {
+  return toBase64Url(randomBytes(16));
+}
+
 export async function createRoomId(roomKey: string): Promise<RoomLink> {
   const rndHex = toHex(randomBytes(8));
   const mac = await signRoomId(rndHex, roomKey);
-  return { roomId: rndHex + mac, secret: toBase64Url(randomBytes(16)) };
+  return { roomId: rndHex + mac, secret: createSecret() };
 }
 
 export async function verifyRoomId(roomId: string, roomKey: string): Promise<boolean> {

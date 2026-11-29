@@ -50,3 +50,53 @@ export function lastSeenAt(messageAt: number, autoResponseAt: number | null): nu
 export function isSystemPauseWindow(lastSystemEventAt: number | null, pausedAt: number): boolean {
   return lastSystemEventAt !== null && Math.abs(pausedAt - lastSystemEventAt) <= SYSTEM_PAUSE_WINDOW_MS;
 }
+
+/* ---------- Idle mode (§3.3) ---------- */
+
+/** Paused/ended for this long without human commands -> idle (§3.3). */
+export const IDLE_AFTER_MS = 5 * 60_000;
+
+/** Idle this long -> ask "are you still here?" (§3.3). */
+export const IDLE_PROMPT_AFTER_MS = 20 * 60_000;
+
+/** No answer to the idle prompt for this long -> close socket 1000 (§3.3). */
+export const IDLE_CLOSE_WAIT_MS = 30_000;
+
+/** `report` interval while idle (§3.3); consumed by the caller. */
+export const IDLE_REPORT_MS = 30_000;
+
+/** Minimal playback shape needed for idle detection; `Playback` satisfies it. */
+export interface IdlePlayback {
+  intent: 'play' | 'pause';
+  ended: boolean;
+}
+
+/** Monotonic nonnegative time since `idleSince`; clock skew clamps to 0. */
+export function idleElapsed(idleSince: number, now: number): number {
+  return Math.max(0, now - idleSince);
+}
+
+/** Not playing and no human commands for at least `IDLE_AFTER_MS` (§3.3). */
+export function isIdle(playback: IdlePlayback, lastCommandAt: number, now: number): boolean {
+  const pausedOrEnded = playback.intent === 'pause' || playback.ended;
+  return pausedOrEnded && idleElapsed(lastCommandAt, now) >= IDLE_AFTER_MS;
+}
+
+/** Idle for at least `IDLE_PROMPT_AFTER_MS`. */
+export function shouldPromptIdle(idleSince: number, now: number): boolean {
+  return idleElapsed(idleSince, now) >= IDLE_PROMPT_AFTER_MS;
+}
+
+/** Idle for at least `IDLE_PROMPT_AFTER_MS + IDLE_CLOSE_WAIT_MS`. */
+export function shouldCloseIdle(idleSince: number, now: number): boolean {
+  return idleElapsed(idleSince, now) >= IDLE_PROMPT_AFTER_MS + IDLE_CLOSE_WAIT_MS;
+}
+
+/** Nearest future prompt/close deadline; null once both have passed. */
+export function nextIdleDeadline(idleSince: number, now: number): number | null {
+  const promptAt = idleSince + IDLE_PROMPT_AFTER_MS;
+  const closeAt = promptAt + IDLE_CLOSE_WAIT_MS;
+  if (now < promptAt) return promptAt;
+  if (now < closeAt) return closeAt;
+  return null;
+}
