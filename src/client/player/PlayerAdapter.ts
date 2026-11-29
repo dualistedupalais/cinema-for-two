@@ -17,7 +17,16 @@ export interface PlayerAdapter {
   getPlayerState?(): PlayerState;
   /** §8.2: one human tap is the only way out of BLOCKED. */
   unblock?(): Promise<'playing' | 'blocked' | 'timeout'>;
+  /** §7.4: native player pause/play/seek events; never a server command on its own. */
+  onEvent?(handler: (event: NativePlayerEvent) => void): void;
 }
+
+/** Native event from a player; the reconciler's `intents.classifyIntent` decides what it means. */
+export type NativePlayerEvent = {
+  type: 'pause' | 'play' | 'seek';
+  at: number;
+  pipButton?: boolean;
+};
 
 /** §8.2: state machine shared by the reconciler and adapters. */
 export type PlayerState =

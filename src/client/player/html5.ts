@@ -1,5 +1,5 @@
 import type { Media, PlayerCaps } from '../../shared/protocol';
-import type { PlayerAdapter, PlayerState } from './PlayerAdapter';
+import type { NativePlayerEvent, PlayerAdapter, PlayerState } from './PlayerAdapter';
 
 /** §8.3/§11: one persistent <video>; hlsEngine (native/hls.js) is wired in a later step. */
 export class Html5Adapter implements PlayerAdapter {
@@ -19,11 +19,30 @@ export class Html5Adapter implements PlayerAdapter {
   private mediaId: string | null = null;
   private blobUrl: string | null = null;
   private blocked = false;
+  private handler: ((event: NativePlayerEvent) => void) | null = null;
+  private nativePause: (() => void) | null = null;
+  private nativePlay: (() => void) | null = null;
+  private nativeSeeked: (() => void) | null = null;
 
   constructor(private readonly video: HTMLVideoElement) {
     video.playsInline = true;
     video.setAttribute('playsinline', '');
     video.setAttribute('webkit-playsinline', '');
+  }
+
+  onEvent(handler: (event: NativePlayerEvent) => void): void {
+    this.handler = handler;
+    if (this.nativePause) return;
+    this.nativePause = () => this.emit('pause');
+    this.nativePlay = () => this.emit('play');
+    this.nativeSeeked = () => this.emit('seek');
+    this.video.addEventListener('pause', this.nativePause);
+    this.video.addEventListener('play', this.nativePlay);
+    this.video.addEventListener('seeked', this.nativeSeeked);
+  }
+
+  private emit(type: NativePlayerEvent['type']): void {
+    this.handler?.({ type, at: performance.timeOrigin + performance.now() });
   }
 
   async load(media: Media, startPos: number, signal: AbortSignal): Promise<void> {
@@ -107,6 +126,11 @@ export class Html5Adapter implements PlayerAdapter {
   }
 
   destroy(): void {
+    if (this.nativePause) this.video.removeEventListener('pause', this.nativePause);
+    if (this.nativePlay) this.video.removeEventListener('play', this.nativePlay);
+    if (this.nativeSeeked) this.video.removeEventListener('seeked', this.nativeSeeked);
+    this.nativePause = this.nativePlay = this.nativeSeeked = null;
+    this.handler = null;
     this.mediaId = null;
     this.releaseBlob();
     this.video.removeAttribute('src');

@@ -7,7 +7,7 @@ import { VkAdapter, VkUnavailableError } from '../player/vk';
 import { browserVkHost } from '../player/vkHost';
 import { YouTubeAdapter, YT_API_ERROR } from '../player/youtube';
 import { browserYouTubeHost } from '../player/youtubeApi';
-import type { PlayerAdapter, PlayerState } from '../player/PlayerAdapter';
+import type { NativePlayerEvent, PlayerAdapter, PlayerState } from '../player/PlayerAdapter';
 import { createVkShieldBridge, type ShieldContext } from './vkShieldBridge';
 import { HTML5_PROFILE, VK_PROFILE as VK_DRIFT_PROFILE, YT_PROFILE } from '../sync/drift';
 import { reconcile } from '../sync/reconciler';
@@ -119,6 +119,7 @@ function ensureAdapter(media: Media | null): void {
   state = INITIAL_RECONCILE_STATE;
   observed = 'IDLE';
   key = '';
+  adapter?.onEvent?.(pushPlayerEvent);
 }
 
 function tick(): void {
@@ -245,6 +246,12 @@ export function pushHuman(event: ReconcileEvent): void {
 /** §6.7: late join/reconnect snaps the already-loaded player to the server position. */
 export function pushJoin(): void {
   queue.push({ kind: 'join', at: performance.timeOrigin + performance.now() });
+  tick();
+}
+
+/** §0.4/§7.4: one native player event; only the classifier may turn it into a command. */
+export function pushPlayerEvent(event: NativePlayerEvent): void {
+  queue.push({ kind: 'player', event });
   tick();
 }
 
