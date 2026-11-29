@@ -85,4 +85,26 @@ export const strings = {
   resumeAsk: (pos: string) => `Остановились на ${pos} — продолжить или сначала?`,
   resumeContinue: 'Продолжить',
   resumeRestart: 'Сначала',
+  statusOffline: 'не в сети',
+  statusTelegram: 'в Telegram',
+  statusBuffering: 'буферизация',
+  statusAd: 'реклама',
+  statusAway: 'отошла',
+  statusOnline: 'онлайн',
 } as const;
+
+/** §20 №1: только шесть состояний, без «печатает». */
+export type StatusKind = 'offline' | 'telegram' | 'buffering' | 'ad' | 'away' | 'online';
+
+const statusLabels: Record<StatusKind, string> = {
+  offline: strings.statusOffline,
+  telegram: strings.statusTelegram,
+  buffering: strings.statusBuffering,
+  ad: strings.statusAd,
+  away: strings.statusAway,
+  online: strings.statusOnline,
+};
+
+export function statusLabel(status: StatusKind): string {
+  return statusLabels[status];
+}

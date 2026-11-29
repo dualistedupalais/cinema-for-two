@@ -757,3 +757,84 @@ button:disabled {
   flex: 1 1 0;
 }
 
+/* §20 №1/№14: строка статуса и тост цвета места — сверху, вне зоны кнопок. */
+.status-bar {
+  position: fixed;
+  z-index: 3;
+  top: calc(var(--vvt, 0px) + max(6px, env(safe-area-inset-top)));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.status-line,
+.status-toast {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(23, 23, 33, 0.86);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.status-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.status-dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.status-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.status-caption {
+  color: var(--muted);
+}
+
+.status-bar[data-status='offline'] .status-dot,
+.status-bar[data-status='away'] .status-dot {
+  opacity: 0.4;
+}
+
+.status-toast {
+  align-self: center;
+  max-width: 100%;
+  border: 1px solid;
+  background: rgba(23, 23, 33, 0.78);
+  overflow-wrap: anywhere;
+  animation: status-in 140ms ease-out;
+}
+
+@keyframes status-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .status-line,
+  .status-toast {
+    padding: 4px 8px;
+    background: rgba(23, 23, 33, 0.58);
+    font-size: 12px;
+  }
+}
+

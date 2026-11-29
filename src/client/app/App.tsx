@@ -1,14 +1,17 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { SeatId } from '../../shared/protocol';
 import { Debug } from '../ui/Debug';
 import { Gate } from '../ui/Gate';
 import { Controls } from '../ui/Controls';
 import { Stage } from '../ui/Stage';
 import { VkShield } from '../ui/VkShield';
+import { StatusBar } from '../ui/StatusBar';
 import { Chat } from '../ui/Chat';
 import { Reactions } from '../ui/Reactions';
 import { Prompts } from '../ui/Prompts';
 import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
+import { fingerToast, seatStatus } from './seatStatus';
 import {
   answerProposal, answerResume, clearReaction, seekTo, sendChat, sendHold, sendReact,
   sendToServer, setManual, syncNow, systemEventAt, togglePlay,
@@ -22,6 +25,8 @@ function fmtTime(sec: number): string {
 
 export function App() {
   const video = useRef<HTMLVideoElement>(null);
+  const lastFinger = useRef('');
+  const [toast, setToast] = useState<string | null>(null);
   const inRoom = route.value === 'room';
 
   useEffect(() => {
@@ -38,11 +43,33 @@ export function App() {
     return () => clearTimeout(timer);
   }, [reaction.value]);
 
+  const playback = room.value?.playback;
+  useEffect(() => {
+    if (!playback || !room.value) return;
+    const key = `${playback.seq}-${playback.by}-${playback.intent}`;
+    if (key === lastFinger.current) return;
+    lastFinger.current = key;
+    const text = fingerToast(playback.by, playback.intent, room.value.seats);
+    if (!text) return;
+    setToast(text);
+    const timer = window.setTimeout(() => setToast(null), 2_000);
+    return () => clearTimeout(timer);
+  }, [playback?.seq]);
+
+  const partnerId: SeatId = seat.value === 'A' ? 'B' : 'A';
+  const partner = room.value?.seats[partnerId] ?? null;
+
   return (
     <>
       <Gate />
       {inRoom && room.value && (
         <>
+          <StatusBar
+            status={seatStatus(partner)}
+            name={partner?.name ?? (partnerId === 'A' ? 'A' : 'B')}
+            color={partner?.color ?? '#8d8d99'}
+            toast={toast}
+          />
           <Stage
             videoRef={video}
             statusText={statusText.value}
