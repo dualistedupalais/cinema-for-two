@@ -16,6 +16,8 @@ export const clock = signal<ClockState>(emptyClockState());
 export const events = signal<string[]>([]);
 export const debugOpen = signal(false);
 export const idlePrompt = signal(false);
+/** §7.3: manual mode disables drift correction; only UI hints remain. */
+export const manual = signal(false);
 
 export function addEvent(text: string): void {
   const stamp = new Date().toLocaleTimeString('ru-RU');

@@ -2,6 +2,7 @@ import type { RoomState, ServerMessage, StatePatch } from '../../shared/protocol
 import { parseRoomLink, type RoomLink } from '../../shared/roomId';
 import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../worker/presence';
 import { probeCaps } from '../player/capabilities';
+import { completeCommand, type CommandInput } from './commands';
 import { rememberSystemEvent } from '../sync/systemEvents';
 import { addSample, type ClockSample } from '../net/clock';
 import { RoomSocket } from '../net/socket';
@@ -12,6 +13,7 @@ import {
   error,
   idlePrompt,
   link,
+  manual,
   name,
   room,
   route,
@@ -242,4 +244,27 @@ export async function rotateLink(): Promise<void> {
 export function roomUrl(): string {
   if (!link.value) return '';
   return `${location.origin}/r/${link.value.roomId}.${link.value.secret}`;
+}
+
+/** §0.4: human actions are the only source of commands; wire fields are added here. */
+function sendCommand(cmd: CommandInput): void {
+  if (socket?.send(completeCommand(cmd, room.value))) markIdleActivity();
+}
+
+export function togglePlay(): void {
+  const playback = room.value?.playback;
+  if (!playback) return;
+  sendCommand({ type: playback.intent === 'play' ? 'cmd.pause' : 'cmd.play' });
+}
+
+export function seekTo(sec: number): void {
+  if (Number.isFinite(sec) && sec >= 0) sendCommand({ type: 'cmd.seek', pos: sec });
+}
+
+export function syncNow(): void {
+  sendCommand({ type: 'cmd.resync' });
+}
+
+export function setManual(value: boolean): void {
+  manual.value = value;
 }
