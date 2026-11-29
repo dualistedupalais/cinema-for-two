@@ -21,6 +21,8 @@ let state: ReconcileState = INITIAL_RECONCILE_STATE;
 let key = '';
 let controller: AbortController | null = null;
 let timer: number | null = null;
+let playTimer: number | null = null;
+let startKey = '';
 let unsubscribe: (() => void) | null = null;
 let queue: ReconcileEvent[] = [];
 
@@ -32,10 +34,21 @@ function status(player: string): string | null {
   return null;
 }
 
+function cancelPlay(): void {
+  if (playTimer !== null) window.clearTimeout(playTimer);
+  playTimer = null;
+}
+
 function tick(): void {
   if (!config || !adapter || !room.value) return;
   const mono = performance.now();
   const local = performance.timeOrigin + mono;
+  const playback = room.value.playback;
+  const playbackKey = `${playback.epoch}:${playback.startAt ?? '-'}`;
+  if (playbackKey !== startKey) {
+    cancelPlay(); // §6.5: a new epoch or a cancelled startAt invalidates the pending timer
+    startKey = playbackKey;
+  }
   const media = room.value.media;
   const nextKey = media ? mediaKey(media) : '';
   if (nextKey !== key) {
@@ -78,7 +91,14 @@ function tick(): void {
     loadSignal: controller?.signal ?? new AbortController().signal,
     send: config.send,
     onHint: addEvent,
-    schedulePlayAt: (at, call) => window.setTimeout(call, Math.max(0, at - (performance.timeOrigin + performance.now()))),
+    cancelPlayAt: cancelPlay,
+    schedulePlayAt: (at, call) => {
+      cancelPlay();
+      playTimer = window.setTimeout(() => {
+        playTimer = null;
+        call();
+      }, Math.max(0, at - (performance.timeOrigin + performance.now())));
+    },
   });
   playerState.value = state.player;
   localPos.value = adapter.getTime() ?? 0;
@@ -104,6 +124,8 @@ export function pushHuman(event: ReconcileEvent): void {
 
 export function stopBridge(): void {
   if (timer !== null) window.clearInterval(timer);
+  cancelPlay();
+  startKey = '';
   unsubscribe?.();
   controller?.abort();
   adapter?.destroy();

@@ -10,6 +10,8 @@ export interface EffectContext {
   loadSignal: AbortSignal;
   send: (msg: ClientMessage) => void;
   onHint: (text: string) => void;
+  /** §6.5: cancel a pending start on epoch/seek/pause/startAt change. */
+  cancelPlayAt: () => void;
   schedulePlayAt: (at: number, call: () => void) => void;
 }
 
@@ -18,15 +20,19 @@ export function runEffects(effects: readonly ReconcileEffect[], ctx: EffectConte
   for (const effect of effects) {
     switch (effect.kind) {
       case 'load':
+        ctx.cancelPlayAt();
         void ctx.adapter.load(effect.media, effect.startPos, ctx.loadSignal);
         break;
       case 'playAt':
+        ctx.cancelPlayAt();
         ctx.schedulePlayAt(effect.at, () => void ctx.adapter.play());
         break;
       case 'pause':
+        ctx.cancelPlayAt();
         void ctx.adapter.pause();
         break;
       case 'seek':
+        ctx.cancelPlayAt();
         void ctx.adapter.seek(effect.sec);
         break;
       case 'setRate':
