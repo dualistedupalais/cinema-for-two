@@ -4,9 +4,11 @@ import { clockFresh, median, rtt, serverNow } from '../net/clock';
 import { Html5Adapter } from '../player/html5';
 import { VkAdapter } from '../player/vk';
 import { browserVkHost } from '../player/vkHost';
+import { YouTubeAdapter } from '../player/youtube';
+import { browserYouTubeHost } from '../player/youtubeApi';
 import type { PlayerAdapter } from '../player/PlayerAdapter';
 import { createVkShieldBridge, type ShieldContext } from './vkShieldBridge';
-import { HTML5_PROFILE, VK_PROFILE as VK_DRIFT_PROFILE } from '../sync/drift';
+import { HTML5_PROFILE, VK_PROFILE as VK_DRIFT_PROFILE, YT_PROFILE } from '../sync/drift';
 import { reconcile } from '../sync/reconciler';
 import { INITIAL_RECONCILE_STATE, type ReconcileEvent, type ReconcileState } from '../sync/reconcileState';
 import { runEffects } from './effectRunner';
@@ -33,6 +35,9 @@ let queue: ReconcileEvent[] = [];
 const shield = createVkShieldBridge();
 const AUTO_NEXT_TEXT = 'VK включил следующее видео — вернули ваше';
 let noticeUntil = 0;
+/** §10.4: YouTube ad heuristic/manual flag; included in report.adSuspect. */
+let ytAd = false;
+const AD_TEXT = 'Похоже, реклама. Проверь плеер.';
 
 /** §9.2/§9.3: shield checks need ledger/system state from the current reconcile tick. */
 function shieldContext(): ShieldContext {
@@ -65,7 +70,18 @@ function ensureAdapter(media: Media | null): void {
   if (!config) return;
   const stage = config.video.parentElement;
   stage?.classList.toggle('vk-mode', kind === 'vk');
-  if (kind === 'vk') {
+  stage?.classList.toggle('youtube-mode', kind === 'youtube');
+  if (kind === 'youtube') {
+    shield.reset();
+    ytAd = false;
+    vkNotice.value = null;
+    vkErrorUrl.value = null;
+    adapter = new YouTubeAdapter(browserYouTubeHost(), stage ?? config.video, location.origin, {
+      onError: (text) => { vkNotice.value = text; addEvent(text); },
+      onAd: () => { ytAd = true; vkNotice.value = AD_TEXT; addEvent('YouTube: подозрение рекламы (§10.4)'); },
+      onAdEnd: () => { ytAd = false; vkNotice.value = null; },
+    });
+  } else if (kind === 'vk') {
     shield.arm(shieldContext());
     adapter = new VkAdapter(browserVkHost(stage ?? config.video), {
       onSnapshot: (snap) => shield.onSnapshot(snap, shieldContext()),
@@ -77,6 +93,7 @@ function ensureAdapter(media: Media | null): void {
     });
   } else {
     shield.reset();
+    ytAd = false;
     vkNotice.value = null;
     vkErrorUrl.value = null;
     adapter = new Html5Adapter(config.video);
@@ -125,14 +142,16 @@ function tick(): void {
     localPos: adapter.getTime(),
     bufferedAhead: adapter.getBufferedAhead(),
     duration: adapter.getDuration(),
-    profile: room.value.media?.kind === 'vk' ? VK_DRIFT_PROFILE : HTML5_PROFILE,
+    profile: room.value.media?.kind === 'vk'
+      ? VK_DRIFT_PROFILE
+      : (room.value.media?.kind === 'youtube' ? YT_PROFILE : HTML5_PROFILE),
     clockFresh: clockFresh(clock.value, mono),
     rtt: selected.length ? median(selected.map(rtt)) : 0,
     iframeFallback: !adapter.caps.canHideControls,
     lastSystemEventAt: config.lastSystemEventAt(),
     manual: manual.value,
     idle: idlePrompt.value,
-    adSuspect: shield.suspected,
+    adSuspect: shield.suspected || ytAd,
     roomSeq: room.value.playback.seq,
     events: queue,
   });
@@ -145,7 +164,13 @@ function tick(): void {
     send: config.send,
     onHint: addEvent,
     onLoadError: (err) => {
-      if (adapterKind !== 'vk' || /abort/i.test(err.message)) return;
+      if (/abort/i.test(err.message)) return;
+      if (adapterKind === 'youtube') {
+        vkNotice.value = 'YouTube не загрузился — проверьте адблок';
+        addEvent('YouTube: таймаут инициализации IFrame API (§10.3)');
+        return;
+      }
+      if (adapterKind !== 'vk') return;
       const source = room.value?.media?.source;
       vkErrorUrl.value = source?.kind === 'vk' ? source.embedUrl : null;
       shield.error({ ...shieldContext(), errorText: 'VK не отвечает. Включён ручной режим — синхронизируйтесь вручную.' });
@@ -197,6 +222,14 @@ export function vkShieldAction(kind: 'sound' | 'settings' | 'ad' | 'notAd' | 'di
   vkGate.value = shield.gate;
 }
 
+/** §10.4: manual "У меня реклама" override; no player event becomes a command. */
+export function youtubeAd(): void {
+  if (adapterKind !== 'youtube') return;
+  ytAd = true;
+  vkNotice.value = AD_TEXT;
+  addEvent('Ручная отметка: у меня реклама (§10.4)');
+}
+
 export function stopBridge(): void {
   if (timer !== null) window.clearInterval(timer);
   cancelPlay();
@@ -205,10 +238,11 @@ export function stopBridge(): void {
   controller?.abort();
   adapter?.destroy();
   shield.reset();
+  ytAd = false;
   vkGate.value = null;
   vkNotice.value = null;
   vkErrorUrl.value = null;
-  config?.video.parentElement?.classList.remove('vk-mode');
+  config?.video.parentElement?.classList.remove('vk-mode', 'youtube-mode');
   config = null;
   adapter = null;
   adapterKind = null;

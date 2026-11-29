@@ -1,0 +1,172 @@
+import type { Media, PlayerCaps } from '../../shared/protocol';
+import type { PlayerAdapter } from './PlayerAdapter';
+import type { YouTubeHost, YouTubePlayer } from './youtubeApi';
+import { youtubeError } from './youtubeErrors';
+
+export interface YouTubeAdapterEvents {
+  /** §10.3/§10.4: human error text and the ad heuristic reach the UI, not the server. */
+  onError?: (text: string) => void;
+  onAd?: () => void;
+  /** §10.4: the ad ended — position is unchanged, a synchronous start is enough. */
+  onAdEnd?: () => void;
+}
+
+export const YOUTUBE_CAPS: PlayerCaps = {
+  fineRate: false,
+  preciseSeek: true,
+  seekAccuracySec: 0.25,
+  reportsBuffering: false,
+  canHideControls: true,
+  canDetectAds: false,
+  timeResolutionMs: 250,
+  supportsPiP: true,
+  hasVolume: false,
+  latencyMs: 250,
+};
+
+const INIT_MS = 4_000;
+const POLL_MS = 250;
+
+/** §10: one persistent iframe; `loadVideoById` is used for a new video, not a new iframe. */
+export class YouTubeAdapter implements PlayerAdapter {
+  readonly caps = YOUTUBE_CAPS;
+  private player: YouTubePlayer | null = null;
+  private mount: HTMLElement | null = null;
+  private expectedId: string | null = null;
+  private blocked = false;
+  private adSuspected = false;
+  private polling: ReturnType<typeof setInterval> | null = null;
+  private watchdog: ReturnType<typeof setTimeout> | null = null;
+  private resolveReady: (() => void) | null = null;
+
+  constructor(
+    private readonly host: YouTubeHost,
+    private readonly parent: HTMLElement,
+    private readonly origin: string,
+    private readonly events: YouTubeAdapterEvents = {},
+  ) {}
+
+  async load(media: Media, startPos: number, signal: AbortSignal): Promise<void> {
+    if (media.source.kind !== 'youtube') throw new Error('YouTubeAdapter: unsupported media kind');
+    // §10.2: a new video uses loadVideoById in the SAME iframe, not a new player.
+    if (this.player) {
+      this.expectedId = media.source.videoId;
+      this.blocked = false;
+      this.adSuspected = false;
+      this.player.loadVideoById(this.expectedId, startPos);
+      return;
+    }
+    this.expectedId = media.source.videoId;
+    this.mount = document.createElement('div');
+    this.parent.appendChild(this.mount);
+    this.player = await this.host.create(this.mount, this.expectedId, this.origin, {
+      onReady: () => this.ready(),
+      onStateChange: (state) => this.stateChanged(state),
+      onError: (code) => this.failed(code),
+      onAutoplayBlocked: () => this.block(),
+    });
+    await new Promise<void>((resolve, reject) => {
+      this.resolveReady = resolve;
+      this.watchdog = setTimeout(() => reject(new Error('YouTubeAdapter: no ready in 4s')), INIT_MS);
+      signal.addEventListener('abort', () => reject(new Error('YouTubeAdapter: aborted')), { once: true });
+    });
+    if (startPos > 0) this.player.seekTo(startPos, true);
+    this.polling = setInterval(() => this.poll(), POLL_MS);
+  }
+
+  private ready(): void {
+    if (this.watchdog !== null) clearTimeout(this.watchdog);
+    this.watchdog = null;
+    this.resolveReady?.();
+    this.resolveReady = null;
+  }
+
+  private stateChanged(state: number): void {
+    if (state === 1) this.blocked = false;
+    this.checkAd();
+  }
+
+  private failed(code: number): void {
+    const text = youtubeError(code);
+    if (text) this.events.onError?.(text);
+  }
+
+  private block(): void {
+    this.blocked = true;
+    this.events.onError?.('Нажми, чтобы подключиться');
+  }
+
+  /** §10.4: a foreign `video_id` is the only positive ad heuristic in the API. */
+  private checkAd(): void {
+    const actual = this.player?.getVideoData().video_id;
+    if (!this.expectedId || !actual) return;
+    if (actual !== this.expectedId && !this.adSuspected) {
+      this.adSuspected = true;
+      this.events.onAd?.();
+    } else if (actual === this.expectedId && this.adSuspected) {
+      this.adSuspected = false;
+      this.events.onAdEnd?.();
+    }
+  }
+
+  /** §10.2: poll at 250 ms because the IFrame API has no `timeupdate`. */
+  private poll(): void {
+    this.checkAd();
+  }
+
+  async play(): Promise<'playing' | 'blocked' | 'timeout'> {
+    if (this.blocked) return 'blocked';
+    this.player?.playVideo();
+    return 'playing';
+  }
+
+  async pause(): Promise<void> {
+    this.player?.pauseVideo();
+  }
+
+  async seek(sec: number): Promise<void> {
+    this.player?.seekTo(sec, true);
+  }
+
+  getTime(): number | null {
+    const time = this.player?.getCurrentTime();
+    return Number.isFinite(time) ? time ?? null : null;
+  }
+
+  getDuration(): number | null {
+    const duration = this.player?.getDuration();
+    return Number.isFinite(duration) ? duration ?? null : null;
+  }
+
+  getBufferedAhead(): number | null {
+    return null; // §10: the IFrame API has no buffer API
+  }
+
+  async setRate(rate: number): Promise<boolean> {
+    const rates = this.player?.getAvailablePlaybackRates() ?? [];
+    if (!rates.length) return false;
+    const nearest = rates.reduce((a, b) => (Math.abs(b - rate) < Math.abs(a - rate) ? b : a));
+    this.player?.setPlaybackRate(nearest);
+    return nearest === rate;
+  }
+
+  setMuted(muted: boolean): void {
+    if (muted) this.player?.mute();
+    else this.player?.unMute();
+  }
+
+  destroy(): void {
+    if (this.polling !== null) clearInterval(this.polling);
+    if (this.watchdog !== null) clearTimeout(this.watchdog);
+    this.polling = null;
+    this.watchdog = null;
+    this.resolveReady = null;
+    this.player?.destroy();
+    this.player = null;
+    this.mount?.remove();
+    this.mount = null;
+    this.expectedId = null;
+    this.blocked = false;
+    this.adSuspected = false;
+  }
+}

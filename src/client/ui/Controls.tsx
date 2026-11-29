@@ -13,6 +13,7 @@ export interface ControlsProps {
   onSyncNow: () => void;
   manual: boolean;
   onManualChange: (value: boolean) => void;
+  onAd?: () => void;
 }
 
 function clock(sec: number): string {
@@ -79,6 +80,11 @@ export function Controls(props: ControlsProps): JSX.Element {
         <button class="ghost" type="button" disabled={props.disabled} onClick={props.onSyncNow}>
           {strings.syncNow}
         </button>
+        {props.onAd && (
+          <button class="ghost controls-ad" type="button" onClick={props.onAd}>
+            {strings.ytAd}
+          </button>
+        )}
         <label class="controls-manual">
           <input
             type="checkbox"

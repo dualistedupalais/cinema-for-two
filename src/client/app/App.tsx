@@ -4,7 +4,7 @@ import { Gate } from '../ui/Gate';
 import { Controls } from '../ui/Controls';
 import { Stage } from '../ui/Stage';
 import { VkShield } from '../ui/VkShield';
-import { initBridge, stopBridge, vkShieldAction } from './playerBridge';
+import { initBridge, stopBridge, vkShieldAction, youtubeAd } from './playerBridge';
 import { seekTo, sendToServer, setManual, syncNow, systemEventAt, togglePlay } from './actions';
 import { blocked, duration, localPos, manual, playerState, room, route, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
 
@@ -52,6 +52,7 @@ export function App() {
             onSyncNow={syncNow}
             manual={manual.value}
             onManualChange={setManual}
+            onAd={room.value.media?.kind === 'youtube' ? youtubeAd : undefined}
           />
         </>
       )}

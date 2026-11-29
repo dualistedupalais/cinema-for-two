@@ -43,9 +43,9 @@
 - [ ] S3.4 — реклама, AUTO_NEXT, V1/V2, ручной режим (реклама/AUTO_NEXT/V1 готовы; 3-2-1 + чат — этап 6, V2-сигнал `[UNKNOWN]`)
 
 ## Этап 4 · YouTube
-- [ ] S4.1 — `resolve/youtubeMeta.ts`
-- [ ] S4.2 — `YouTubeAdapter`
-- [ ] S4.3 — ошибки 100/101/150/153/5, CSP
+- [x] S4.1 — `resolve/youtubeMeta.ts` (парсер ссылок, 50 тестов)
+- [x] S4.2 — `YouTubeAdapter` (IFrame API, опрос 250 мс, loadVideoById, 35 тестов)
+- [ ] S4.3 — ошибки 100/101/150/153/5 готовы, ручная кнопка рекламы есть; CSP остаётся Report-Only до проверки консоли вручную
 
 ## Этап 5 · Мобильная полировка
 - [ ] S5.1 — `platform/viewport.ts`, клавиатура
