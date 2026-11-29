@@ -29,12 +29,12 @@
 ## Этап 2 · Ядро синхронизации до UI
 - [x] S2.1 — `shared/playbackMath.ts`
 - [x] S2.2 — `shared/evaluate.ts`
-- [ ] S2.3 — `client/sync/*`
-- [ ] S2.4 — `FakeAdapter` + симулятор
+- [x] S2.3 — `client/sync/*` (ledger, intents, systemEvents, drift, reportSchedule, reconcileState, reconciler)
+- [ ] S2.4 — `FakeAdapter` + симулятор (`FakeAdapter` готов, harness в работе)
 - [ ] S2.5 — 24 сценария §16.1
-- [ ] S2.6 — `reconciler.ts`
+- [x] S2.6 — `reconciler.ts` (чистый reducer + effects)
 - [x] S2.7 — `Html5Adapter` + локальный файл (без hls.js; нативные источники и blob)
-- [ ] S2.8 — минимальные `Stage`/`Controls`
+- [x] S2.8 — минимальные `Stage`/`Controls` (подключены в `App.tsx`)
 
 ## Этап 3 · VK
 - [ ] S3.1 — `shared/vkEmbed.ts`
