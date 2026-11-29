@@ -9,8 +9,8 @@
 - [x] B3 — `git init`, `PLAN.md`, `docs/PROGRESS.md`
 
 ## Этап 0 · Разведка VK
-- [ ] V0.1 — `docs/vk-protocol.md` по 10 вопросам §19.1
-- [ ] V0.2 — сырые логи в `docs/vk-probe/`
+- [x] V0.1 — `docs/vk-protocol.md` по 10 вопросам §19.1
+- [x] V0.2 — сырые логи в `docs/vk-probe/`
 
 ## Этап 1 · Комната, места, presence, часы
 - [ ] S1.1 — `shared/protocol.ts` + тест
