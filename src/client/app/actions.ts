@@ -48,6 +48,8 @@ let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let seatHint: SeatId | null = null;
 /** §3.2: last system/lifecycle event; source for isSystemPause in the reconciler. */
 let lastSystemEventAt: number | null = null;
+/** §2.1: one automatic reconnect per rotation; reset by welcome. */
+let rotationRetries = 0;
 
 /** §3.3: prompt after 5 min idle + 20 min; any command/answer restarts it. */
 export function markIdleActivity(preserveExisting = false): void {
@@ -140,6 +142,7 @@ function onMessage(msg: ServerMessage): void {
     seat.value = msg.seat;
     room.value = msg.state;
     pushJoin(); // §6.7: snap to the server position even if this media is already loaded
+    rotationRetries = 0;
     writeRejoin(link.value, msg.seat);
     markIdleActivity(true);
     addEvent(`welcome: место ${msg.seat}`);
@@ -167,6 +170,17 @@ function onMessage(msg: ServerMessage): void {
   }
 }
 
+/** Reconnects must not stack lifecycle listeners (§2.1 rotation, §3.2 rejoin). */
+function unbindLifecycle(): void {
+  document.removeEventListener('visibilitychange', sendPresence);
+  window.removeEventListener('pageshow', markSystemEvent);
+  window.removeEventListener('pagehide', leaveRoom);
+  window.removeEventListener('webkitpresentationmodechanged', markSystemEvent);
+  document.removeEventListener('enterpictureinpicture', markSystemEvent);
+  document.removeEventListener('leavepictureinpicture', markSystemEvent);
+  window.removeEventListener('online', sendPresence);
+}
+
 function connect(target: RoomLink, take = false): void {
   socket?.close();
   socket = new RoomSocket({
@@ -183,6 +197,20 @@ function connect(target: RoomLink, take = false): void {
     },
     onMessage,
     onClose: (code, reason) => {
+      // §2.1: rotation closes both sockets; the reason carries the new secret.
+      if (code === 4001 && reason.startsWith('rotated:')) {
+        const next = reason.slice('rotated:'.length);
+        if (rotationRetries < 1 && /^[A-Za-z0-9_-]{22}$/.test(next) && link.value) {
+          rotationRetries += 1;
+          link.value = { ...link.value, secret: next };
+          history.replaceState({}, '', `/r/${link.value.roomId}.${next}`);
+          addEvent('socket: ссылка обновлена');
+          joinRoom();
+        } else {
+          error.value = 'Ссылка обновилась — открой новую у партнёра';
+        }
+        return;
+      }
       // A rejected takeover also closes with 4001 'taken', but that client has no seat.
       if (code !== 4001 || reason !== 'taken') return;
       writeRejoin(null, null);
@@ -204,6 +232,7 @@ function connect(target: RoomLink, take = false): void {
     isActive: () => !document.hidden || room.value?.playback.intent === 'play',
   });
   socket.connect();
+  unbindLifecycle();
   document.addEventListener('visibilitychange', sendPresence);
   window.addEventListener('pageshow', markSystemEvent);
   window.addEventListener('pagehide', leaveRoom);
@@ -316,13 +345,7 @@ export function leaveRoom(): void {
   idlePrompt.value = false;
   takeover.value = null;
   evictedAt.value = null;
-  document.removeEventListener('visibilitychange', sendPresence);
-  window.removeEventListener('pageshow', markSystemEvent);
-  window.removeEventListener('pagehide', leaveRoom);
-  window.removeEventListener('webkitpresentationmodechanged', markSystemEvent);
-  document.removeEventListener('enterpictureinpicture', markSystemEvent);
-  document.removeEventListener('leavepictureinpicture', markSystemEvent);
-  window.removeEventListener('online', sendPresence);
+  unbindLifecycle();
 }
 
 export async function copyLink(): Promise<void> {

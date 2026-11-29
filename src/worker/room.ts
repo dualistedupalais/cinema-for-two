@@ -371,7 +371,8 @@ export class Room implements DurableObject {
     }
     this.room.secretHash = await hashSecret(next);
     saveRoom(this.state.storage, this.room);
-    for (const ws of this.sockets.values()) ws.close(4001, 'rotated');
+    // §2.1: both clients need the new secret to reconnect; close reason is not a JSON message.
+    for (const ws of this.sockets.values()) ws.close(4001, `rotated:${next}`);
     return new Response(null, { status: 204 });
   }
 

@@ -19,13 +19,16 @@ function makeStorage(): StorageLike {
 async function loadActions(fetchMock: ReturnType<typeof vi.fn>) {
   vi.resetModules();
   const connect = vi.fn();
+  const sockets: Array<{ opts: { onClose?: (code: number, reason: string) => void }; connect: () => void }> = [];
   vi.doMock('../src/client/net/socket', () => ({
     RoomSocket: class {
       connect = connect;
       close = vi.fn();
       send = vi.fn();
       setActive = vi.fn();
-      constructor(public opts: unknown) {}
+      constructor(public opts: { onClose?: (code: number, reason: string) => void }) {
+        sockets.push(this);
+      }
     },
   }));
   vi.doMock('../src/client/player/capabilities', () => ({ probeCaps: () => ({}) }));
@@ -36,7 +39,8 @@ async function loadActions(fetchMock: ReturnType<typeof vi.fn>) {
   vi.stubGlobal('localStorage', makeStorage());
   vi.stubGlobal('location', { pathname: '/', protocol: 'https:', host: 'example.test', origin: 'https://example.test' });
   const pushState = vi.fn();
-  vi.stubGlobal('history', { pushState, replaceState: vi.fn() });
+  const replaceState = vi.fn();
+  vi.stubGlobal('history', { pushState, replaceState });
   vi.stubGlobal('document', {
     hidden: false,
     createElement: () => ({ canPlayType: () => '' }),
@@ -47,7 +51,7 @@ async function loadActions(fetchMock: ReturnType<typeof vi.fn>) {
   vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() });
   const actions = await import('../src/client/app/actions');
   const store = await import('../src/client/app/store');
-  return { actions, store, connect, pushState, pushHuman };
+  return { actions, store, connect, pushState, replaceState, pushHuman, sockets };
 }
 
 const jsonResponse = (status: number, body: unknown): Response =>
@@ -142,5 +146,31 @@ describe('only the host sends playback intents', () => {
 
     actions.togglePlay();
     expect(pushHuman).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('secret rotation reconnect (§2.1)', () => {
+  const NEXT = 'ABCDEFGHIJKLMNOPQRSTUV';
+
+  it('reconnects both clients with the secret from the close reason', async () => {
+    const { actions, store, connect, replaceState, sockets } = await loadActions(vi.fn());
+    actions.useLink(`https://example.test${PATH}`);
+
+    sockets[0]?.opts.onClose?.(4001, `rotated:${NEXT}`);
+
+    expect(store.link.value).toEqual({ roomId: ROOM_ID, secret: NEXT });
+    expect(replaceState).toHaveBeenCalledWith({}, '', `/r/${ROOM_ID}.${NEXT}`);
+    expect(connect).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not reconnect on a malformed rotation reason', async () => {
+    const { actions, store, connect, sockets } = await loadActions(vi.fn());
+    actions.useLink(`https://example.test${PATH}`);
+
+    sockets[0]?.opts.onClose?.(4001, 'rotated:bad');
+
+    expect(store.link.value?.secret).toBe(SECRET);
+    expect(store.error.value).toBe('Ссылка обновилась — открой новую у партнёра');
+    expect(connect).toHaveBeenCalledTimes(1);
   });
 });
