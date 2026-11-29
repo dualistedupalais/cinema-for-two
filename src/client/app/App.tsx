@@ -25,6 +25,7 @@ import { HintWatcher } from './hintWatcher';
 import { useExplain } from './useExplain';
 import { initBridge, stopBridge, unblockPlayer, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
+import { installFullscreenRotation, toggleRoomFullscreen } from './roomFullscreen';
 import { fingerToast } from './seatStatus';
 import { partnerTime } from './partnerTime';
 import { startAtCancelled } from './eveningReport';
@@ -44,6 +45,7 @@ function fmtTime(sec: number): string {
 
 export function App() {
   const video = useRef<HTMLVideoElement>(null);
+  const roomScreen = useRef<HTMLDivElement>(null);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const bindVideo = useCallback((element: HTMLVideoElement | null) => {
     video.current = element;
@@ -71,6 +73,11 @@ export function App() {
   }, [inRoom, videoElement]);
 
   useEffect(() => initPlatform(), []);
+
+  useEffect(() => {
+    if (!inRoom) return;
+    return installFullscreenRotation();
+  }, [inRoom]);
 
   // §20 №15: partner's clock ticks once a minute; no timers or reminders.
   useEffect(() => {
@@ -171,6 +178,7 @@ export function App() {
       <Gate />
       {inRoom && room.value && (
         <div
+          ref={roomScreen}
           id="room-screen"
           class={`room-screen${chatOpen.value && !queueOpen.value ? ' room-screen-chat-open' : ''}`}
         >
@@ -204,11 +212,7 @@ export function App() {
             onOpenYouTube={vkNotice.value && youtubeVideoId
               ? () => { window.open(`https://www.youtube.com/watch?v=${youtubeVideoId}`, '_blank', 'noopener,noreferrer'); }
               : undefined}
-            onFullscreen={() => {
-              const roomScreen = document.getElementById('room-screen');
-              if (document.fullscreenElement) void document.exitFullscreen();
-              else void roomScreen?.requestFullscreen?.();
-            }}
+            onFullscreen={() => void toggleRoomFullscreen(roomScreen.current)}
             onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url') && video.current
               ? () => { if (video.current) void enterPip(video.current); }
               : undefined}
