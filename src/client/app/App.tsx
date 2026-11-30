@@ -186,7 +186,7 @@ export function App() {
                 onTap={() => { if (blocked.value) unblockPlayer(); else togglePlay(); }}
               />
               <Controls
-                playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
+                playing={room.value.playback.intent === 'play'}
                 pos={localPos.value}
                 duration={duration.value}
                 bufferedAhead={bufferedAhead.value}

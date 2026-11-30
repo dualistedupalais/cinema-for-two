@@ -212,6 +212,20 @@ describe('playerBridge → reconciler playerState (§8.2)', () => {
 
   const playRoom = (): RoomState => ({ ...makeRoom(null), playback: { ...playback(null), intent: 'play' } });
 
+  it('play tap in BLOCKED calls unblock and still sends cmd.play', async () => {
+    const { bridge, store } = await start();
+    adapterState = 'BLOCKED';
+    tick?.();
+    expect(store.playerState.value).toBe('BLOCKED');
+    send.mockClear();
+    made[0].unblock.mockClear();
+
+    bridge.pushHuman({ kind: 'human', action: 'play', at: 1000 });
+
+    expect(made[0].unblock).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls.some(([msg]) => msg.type === 'cmd.play')).toBe(true);
+  });
+
   it('follower in READY with future startAt does not call play() directly (waits for playAt)', async () => {
     const { store } = await start();
     store.seat.value = 'B';

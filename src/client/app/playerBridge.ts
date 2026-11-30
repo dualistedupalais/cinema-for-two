@@ -16,7 +16,7 @@ import { reportEnded } from './reportEnded';
 import { readCache, offsetKey } from './localCache';
 import { playerStateToEmit } from './playerStateSignal';
 import { strings } from '../ui/strings';
-import { addEvent, blocked, bufferedAhead, clock, duration, idlePrompt, localPos, manual, playerState, room, seat, statusText, vkGate, vkNotice } from './store';
+import { addEvent, adapterState, blocked, bufferedAhead, clock, duration, idlePrompt, localPos, manual, playerState, room, seat, statusText, vkGate, vkNotice } from './store';
 
 export interface BridgeConfig {
   video: HTMLVideoElement;
@@ -225,6 +225,7 @@ function tick(): void {
     && adapterNowState === 'PLAYING'
     && local >= (state.warmupUntil ?? 0);
   playerState.value = uiStuckSeeking ? adapterNowState : state.player;
+  adapterState.value = adapterNowState;
   localPos.value = adapter.getTime() ?? 0;
   duration.value = adapter.getDuration() ?? 0;
   if (bufferedAhead.value !== ahead) bufferedAhead.value = ahead;
@@ -253,6 +254,10 @@ export function initBridge(next: BridgeConfig): void {
 }
 
 export function pushHuman(event: ReconcileEvent): void {
+  if (event.kind === 'human' && event.action === 'play' && state.player === 'BLOCKED') {
+    // §8.2: app play tap leaves BLOCKED via the user-gesture path, in addition to cmd.play.
+    void (adapter?.unblock ? adapter.unblock() : adapter?.play());
+  }
   queue.push(event);
   tick();
 }
@@ -273,6 +278,11 @@ export function pushPlayerEvent(event: NativePlayerEvent): void {
 export function unblockPlayer(): void {
   void (adapter?.unblock ? adapter.unblock() : adapter?.play());
   tick();
+}
+
+/** §8.2: a human play tap while BLOCKED must go through the user-gesture unblock path. */
+export function isBlocked(): boolean {
+  return state.player === 'BLOCKED';
 }
 
 /** §9.3: ad answers only; no player event becomes a command. */

@@ -27,6 +27,8 @@ export const evictedAt = signal<string | null>(null);
 export const manual = signal(false);
 /** §8.2: reconciler state machine, mirrored for the UI. */
 export const playerState = signal<PlayerState>('IDLE');
+/** §8.2: adapter-level state (not reconciler), for Debug sync line. */
+export const adapterState = signal<PlayerState>('IDLE');
 export const localPos = signal(0);
 export const duration = signal(0);
 /** §8.1: буфер вперёд от адаптера; null — адаптер не знает, полосы нет. */

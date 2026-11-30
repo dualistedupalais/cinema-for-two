@@ -630,7 +630,8 @@ function hostOnly(): boolean {
 export function togglePlay(): void {
   const playback = room.value?.playback;
   if (!playback || !hostOnly()) return;
-  pushHuman({ kind: 'human', action: playback.intent === 'play' ? 'pause' : 'play', at: Date.now() });
+  const action = playback.intent === 'play' ? 'pause' : 'play';
+  pushHuman({ kind: 'human', action, at: Date.now() });
   markIdleActivity();
 }
 

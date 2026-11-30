@@ -1,5 +1,6 @@
 import { SEAT_IDS } from '../../shared/protocol';
 import {
+  adapterState,
   blocked,
   bufferedAhead,
   clock,
@@ -179,6 +180,8 @@ export function Debug() {
         <dl class="debug-facts">
           <dt>{strings.state}</dt>
           <dd>{playerState.value}</dd>
+          <dt>intent / adapter / reconciler / pos</dt>
+          <dd>{`${room.value?.playback.intent ?? '-'} / ${adapterState.value} / ${playerState.value} / ${localPos.value.toFixed(1)}`}</dd>
           <dt>{strings.debugLocalPos}</dt>
           <dd>{numberOrDash(localPos.value, strings.debugSec)}</dd>
           <dt>{strings.debugDuration}</dt>
