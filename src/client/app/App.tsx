@@ -189,6 +189,7 @@ export function App() {
                   ? () => { window.open(`https://www.youtube.com/watch?v=${youtubeVideoId}`, '_blank', 'noopener,noreferrer'); }
                   : undefined}
                 shielded={room.value.media?.kind === 'youtube'}
+                onTap={() => { if (blocked.value) unblockPlayer(); else togglePlay(); }}
               />
               <Controls
                 playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}

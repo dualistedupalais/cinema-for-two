@@ -1,59 +1,98 @@
-# AGENTS.md — Cinema for Two
+# AGENTS.md — Context and test policy
 
-Источник истины — `docs/DECISIONS.md` (v3.2). Если этот файл и DECISIONS расходятся — прав DECISIONS. Если DECISIONS противоречит сам себе или молчит — **остановись и спроси** (см. «Когда остановиться»).
+## Goal
 
-**Прямое указание пользователя (29.11.2026), приоритетнее раздела «Когда остановиться»:** работать полностью автономно, вопросы не задавать, решения принимать самому. При неопределённости фиксировать `[ASSUMPTION]` / `[UNKNOWN]` в `docs/PROGRESS.md` и продолжать; если действие запрещено §0.1 — не делать его и зафиксировать причину. Ручную приёмку на устройствах пользователь делает сам, без имитации `[TESTED]`.
+Keep the existing subagents (`build`, `@ui`, `@qa`, and other explicitly configured agents), but prevent every agent from loading the whole project and rerunning the full test suite for small changes.
 
-## Как читать спецификацию (важно: файл большой)
+## Mandatory context
 
-- **Целиком `docs/DECISIONS.md` не читать.** Сначала оглавление: `grep -n '^## \|^### ' docs/DECISIONS.md`, затем нужный кусок: `sed -n 'N,Mp' docs/DECISIONS.md`.
-- Всегда читай `§0` и `§0.1`. Остальное — только разделы, названные в задаче.
-- Маркеры: `[TESTED]` проверено на устройстве; `[DOC]` из документации; `[ASSUMPTION]` гипотеза (не строить на ней без теста); `[UNKNOWN]` не знаем (не выдумывать); `[CUT]` вырезано.
+Always read only:
 
-## Неприкосновенные правила (кратко §0)
+- `AGENTS.md`
+- `STATUS.md`
+- the files listed in the task
 
-1. TypeScript strict. Зависимости только: `preact`, `@preact/signals`, `hls.js` (лениво), `vite`, `typescript`, `wrangler`, `vitest`. Новые — только с моего согласия.
-2. Чистое ядро: `shared/` и `client/sync/` — без DOM и I/O, время приходит параметром `now`, тест на каждую функцию.
-3. К плееру — только через `PlayerAdapter`, вызывает его один reconciler.
-4. Команды на сервер порождают только намерения человека (+ 3 исключения из §0.4). Флага `isRemoteAction` нет.
-5. Сервер (Durable Object) — истина. `localStorage` — кэш, всегда в try/catch.
-6. Не писать код этапов «на запас». Функция > ~20 строк — упростить.
-7. Приёмка: тесты зелёные → ручная проверка на двух устройствах → коммит.
+Do **not** read these by default:
 
-## Запреты (§0.1) — не предлагать и не делать
+- `PROGRESS.md`
+- `DECISIONS.md`
+- `AUDIT.md`
+- `TEST-MATRIX.md`
+- `archive/**`
 
-Конструкторы медиа, плейлисты-библиотеки, соцфичи (профили, друзья, рекомендации), мультикомнаты, 3+ зрителей, аналитика/телеметрия, A/B, сложные настройки качества, drag-and-drop очередь, всё вне сценария «открыли → посмотрели → закрыли».
+`PROGRESS.md` is historical. `DECISIONS.md` is a legacy master specification. Use one relevant file from `decisions/` instead.
 
-## Команды проверки
+## Decision files
 
-- `npm run typecheck` = `tsc --noEmit`
-- `npm test` = `vitest run`
-- Задача не закончена, пока зелёные обе команды (для узкой задачи минимум `npx vitest run <файл>` + typecheck). Скрипты создаются на этапе 1.
+- General scope and constraints → `decisions/project.md`
+- Room, WebSocket, Durable Object, storage, security → `decisions/network.md`
+- Clock, protocol, reconciler, sync → `decisions/sync.md`
+- PlayerAdapter, VK, YouTube, HTML5/local files → `decisions/players.md`
+- Mobile, device matrix, roadmap and acceptance → `decisions/mobile.md`
 
-## Маршрутизация агентов
+Read only the decision file relevant to the current task. Do not load all decision files.
 
-| Кому | Что отдавать |
+## Subagents
+
+Subagents remain enabled. Delegate only when the task needs a separate role:
+
+- `@ui` — UI/CSS/components only
+- `@qa` — tests, regression checks, and test design only
+- `build` — integration, architecture, Worker, protocol, and final merge
+
+Every delegated task must include:
+
+1. exact files or directories in scope;
+2. one relevant file from `decisions/`;
+3. the expected verification command;
+4. an instruction not to read the whole repository or historical logs.
+
+Do not delegate a one-file documentation change. Do not run multiple agents on the same file at the same time.
+
+## File discovery
+
+Start with:
+
+```bash
+git status --short
+git diff --name-only
+git diff -- <files-in-scope>
+```
+
+Do not run `find`, `rg`, or `cat` over the whole repository unless the task explicitly requires repository-wide discovery. Do not paste full command logs into the conversation; return the exit code and the last relevant lines.
+
+## Test policy
+
+Run the smallest sufficient check:
+
+| Change | Required check |
 |---|---|
-| `plan` | PLAN.md, разбиение этапа на атомарные задачи, сверка со скоупом, обновление плана после этапа |
-| `build` | Всё остальное: каркас, glue-код, адаптеры, интеграция; оркестрация subagent'ов |
-| `ui` | `client/ui/*`, `platform/viewport.ts`, стили, `ui/strings.ts` |
-| `vision` | Анализ скриншотов (только отчёт) |
-| `qa` | `tests/*`, прогон `typecheck`/`test`, отчёты о регрессиях |
+| Markdown/docs only | `git diff --check` |
+| One pure module | `npx vitest run tests/<related>.test.ts` |
+| UI-only change | `npm run typecheck` + related tests |
+| `src/client/sync`, `src/worker`, protocol or shared contracts | targeted tests first; full suite before merge/deploy |
+| Adapter/reconciler change | related adapter/reconciler tests; full suite before merge/deploy |
+| Before merge/deploy | `npm test`, `npm run typecheck`, build/deploy checks as applicable |
 
-## Протокол работы (каждый агент, каждая задача)
+`npm test` is **not** required after every change. Run the full suite only before merge/deploy or when a change crosses multiple layers and targeted tests are insufficient.
 
-1. Прочитай последние ~30 строк `docs/PROGRESS.md` (если нет — создай).
-2. **Одна задача = один файл или одна функция**, до ~80 строк за шаг. Большое — разбей и скажи об этом.
-3. Сделай → прогони проверку из задачи → если красное, исправь (до 2 попыток на одну и ту же ошибку).
-4. Допиши в `docs/PROGRESS.md` одну запись: `дата · агент · задача · файлы · проверка (зелёная/красная) · следующий шаг · вопросы`.
-5. Коммит только при зелёных проверках: `git add -A && git commit -m "stage N: <задача>"`.
-6. Ответ — коротко: что сделано, какие файлы, результат проверки, что дальше. Без пересказа спецификации.
+When a full suite is required, write its output to a log and return a summary:
 
-## Когда остановиться и спросить меня
+```bash
+npm test > .agent-test.log 2>&1
+code=$?
+tail -n 40 .agent-test.log
+exit $code
+```
 
-- В DECISIONS противоречие или пробел для этой задачи.
-- Нужна новая зависимость.
-- Нужен факт со статусом `[UNKNOWN]` или опора на `[ASSUMPTION]`.
-- Для зелёного теста приходится менять спецификацию или ослаблять тест.
-- Две неудачные попытки починить одну и ту же ошибку.
-- Задача требует фичи из запретов §0.1.
+## Status updates
+
+Update `STATUS.md` with only:
+
+- current task;
+- changed files;
+- targeted verification;
+- current blockers;
+- next step.
+
+Do not append long historical narratives to `STATUS.md`. Historical details belong in `PROGRESS.md` and must not be loaded by default.

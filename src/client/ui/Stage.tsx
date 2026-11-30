@@ -1,4 +1,4 @@
-import type { ComponentChildren, Ref } from 'preact';
+import type { ComponentChildren, Ref, TargetedMouseEvent } from 'preact';
 import type { JSX } from 'preact/jsx-runtime';
 import { strings } from './strings';
 
@@ -13,12 +13,26 @@ export interface StageProps {
   shielded?: boolean;
   onFullscreen?: () => void;
   onPip?: () => void;
+  /** Human tap on the video area: play/pause (or leave BLOCKED). */
+  onTap?: () => void;
   children?: ComponentChildren;
 }
 
 export function Stage(props: StageProps): JSX.Element {
+  function handleClick(event: TargetedMouseEvent<HTMLElement>): void {
+    if (!props.onTap) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest?.('button, input, a, label')) return;
+    props.onTap();
+  }
+
   return (
-    <section id="stage" class="stage" aria-label={strings.stage}>
+    <section
+      id="stage"
+      class="stage"
+      aria-label={strings.stage}
+      onClick={props.onTap ? handleClick : undefined}
+    >
       <video
         ref={props.videoRef}
         class="stage-video"
