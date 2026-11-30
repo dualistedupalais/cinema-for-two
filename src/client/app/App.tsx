@@ -29,6 +29,7 @@ import { Countdown } from '../ui/Countdown';
 import { Together } from '../ui/Together';
 import { initBridge, stopBridge, unblockPlayer, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
+import { blessAfterJoin } from '../player/bless';
 import { installFullscreenRotation, toggleRoomFullscreen } from './roomFullscreen';
 import { fingerToast } from './seatStatus';
 import { partnerTime } from './partnerTime';
@@ -73,6 +74,7 @@ export function App() {
   useEffect(() => {
     if (!inRoom || !videoElement) return;
     initBridge({ video: videoElement, send: sendToServer, lastSystemEventAt: systemEventAt });
+    blessAfterJoin(videoElement, Date.now()); // §12.3: spend the join gesture on the mounted <video>
     return () => stopBridge();
   }, [inRoom, videoElement]);
 

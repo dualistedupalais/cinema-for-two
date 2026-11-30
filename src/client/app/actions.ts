@@ -3,6 +3,7 @@ import { canControl } from '../../shared/host';
 import { parseRoomLink, type RoomLink } from '../../shared/roomId';
 import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../worker/presence';
 import { probeCaps } from '../player/capabilities';
+import { noteJoinGesture } from '../player/bless';
 import { createDeviceId } from './deviceId';
 import { completeCommand, type CommandInput } from './commands';
 import { BAD_MEDIA_LINK, humanError } from './errors';
@@ -319,6 +320,7 @@ export function useLink(raw: string): void {
 /** §2.2: `take` requires an explicit tap; `hint` is the seat being reclaimed. */
 export function joinRoom(take = false, hint: SeatId | null = null): void {
   if (!link.value) return;
+  noteJoinGesture(Date.now()); // §12.3: the join tap is the autoplay gesture
   if (hint !== null) seatHint = hint;
   error.value = null;
   takeover.value = null;
