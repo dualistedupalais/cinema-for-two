@@ -25,7 +25,7 @@ export function VkShield(props: VkShieldProps): JSX.Element | null {
   }[props.gate];
 
   return (
-    <div class="vk-shield" role="dialog" aria-label={copy.title}>
+    <div class="vk-shield" role="dialog" aria-modal="true" aria-label={copy.title}>
       <section class="vk-shield-card">
         <h2>{copy.title}</h2>
         <p class="muted">{copy.hint}</p>

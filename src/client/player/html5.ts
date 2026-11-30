@@ -19,6 +19,7 @@ export class Html5Adapter implements PlayerAdapter {
   private mediaId: string | null = null;
   private blobUrl: string | null = null;
   private blocked = false;
+  private lastAppliedRate: number | null = null;
   private handler: ((event: NativePlayerEvent) => void) | null = null;
   private nativePause: (() => void) | null = null;
   private nativePlay: (() => void) | null = null;
@@ -107,8 +108,12 @@ export class Html5Adapter implements PlayerAdapter {
   }
 
   async setRate(rate: number): Promise<boolean> {
+    // §7.1: fineRate fires every 500 ms; writing the same value can stall mobile/HLS.
+    if (this.lastAppliedRate === rate && this.video.playbackRate === rate) return true;
     this.video.playbackRate = rate;
-    return this.video.playbackRate === rate;
+    const applied = this.video.playbackRate === rate;
+    this.lastAppliedRate = applied ? rate : null;
+    return applied;
   }
 
   setMuted(muted: boolean): void {

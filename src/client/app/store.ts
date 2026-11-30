@@ -29,6 +29,8 @@ export const manual = signal(false);
 export const playerState = signal<PlayerState>('IDLE');
 export const localPos = signal(0);
 export const duration = signal(0);
+/** §8.1: буфер вперёд от адаптера; null — адаптер не знает, полосы нет. */
+export const bufferedAhead = signal<number | null>(null);
 export const statusText = signal<string | null>(null);
 export const blocked = signal(false);
 /** §9.2(7)/§9.3: VK only — the active shield gate, mirrored for the UI. */

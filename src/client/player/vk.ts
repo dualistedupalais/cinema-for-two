@@ -104,6 +104,8 @@ export class VkAdapter implements PlayerAdapter {
     // §12.3: `started`/`resumed`/state=playing prove that our `play()` worked.
     if (snap.event === 'started' || snap.event === 'resumed' || snap.state === 'playing') {
       this.clearBlockWatchdog();
+      // §12.3: a slow watchdog is a false positive once real playback is visible.
+      if (this.state.blocked) this.state = { ...this.state, blocked: false };
     }
     this.events.onSnapshot?.(snap);
   }

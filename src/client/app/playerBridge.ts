@@ -16,7 +16,7 @@ import { runEffects } from './effectRunner';
 import { reportEnded } from './reportEnded';
 import { readCache, offsetKey } from './localCache';
 import { strings } from '../ui/strings';
-import { addEvent, blocked, clock, duration, idlePrompt, localPos, manual, playerState, room, seat, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
+import { addEvent, blocked, bufferedAhead, clock, duration, idlePrompt, localPos, manual, playerState, room, seat, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
 
 export interface BridgeConfig {
   video: HTMLVideoElement;
@@ -155,6 +155,7 @@ function tick(): void {
     controller = new AbortController();
   }
   const selected = clock.value.selected;
+  const ahead = adapter.getBufferedAhead();
   const result = reconcile(state, {
     now: local,
     serverNow: serverNow(clock.value, performance.timeOrigin, mono),
@@ -165,7 +166,7 @@ function tick(): void {
     mediaKey: key,
     caps: adapter.caps,
     localPos: adapter.getTime(),
-    bufferedAhead: adapter.getBufferedAhead(),
+    bufferedAhead: ahead,
     duration: adapter.getDuration(),
     profile: room.value.media?.kind === 'vk'
       ? VK_DRIFT_PROFILE
@@ -217,6 +218,7 @@ function tick(): void {
   playerState.value = state.player;
   localPos.value = adapter.getTime() ?? 0;
   duration.value = adapter.getDuration() ?? 0;
+  if (bufferedAhead.value !== ahead) bufferedAhead.value = ahead;
   // §20 №2: save watched position every 5 s; the server keys it by mediaKey.
   const progressAt = performance.timeOrigin + performance.now();
   if (room.value.media && progressAt - lastProgressAt > 5_000) {

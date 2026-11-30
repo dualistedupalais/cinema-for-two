@@ -156,6 +156,22 @@ describe('VkAdapter', () => {
     await expect(adapter.play()).resolves.toBe('blocked');
   });
 
+  it('a late VK playing snapshot clears a false BLOCKED watchdog', async () => {
+    vi.useFakeTimers();
+    const { host, emit } = makeHost();
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    emit({ event: 'inited', time: 0, duration: 10, state: 'unstarted', videoId: '-1_2' });
+    await p;
+
+    await adapter.play();
+    vi.advanceTimersByTime(1_600);
+    expect(adapter.getPlayerState()).toBe('BLOCKED');
+
+    emit({ event: 'timeupdate', time: 0.2, duration: 10, state: 'playing', videoId: '-1_2' });
+    expect(adapter.getPlayerState()).toBe('PLAYING');
+  });
+
   it('getTime extrapolates while playing; getDuration and getBufferedAhead contract', async () => {
     vi.useFakeTimers();
     const { host, emit, setNow } = makeHost(1000);

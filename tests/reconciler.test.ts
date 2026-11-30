@@ -357,7 +357,7 @@ describe('drift', () => {
   });
 
   it('hard -> local seek to target + ledger + SEEKING (not a server cmd)', () => {
-    const s = playingState({ samples: [3, 3], warmupUntil: 0 });
+    const s = playingState({ samples: [3, 3], warmupUntil: 0, mediaId: 'm1', lastEpoch: 1, lastUserSeq: 0 });
     const { i } = driftInput(3, 0, {}, s);
     const r = reconcile(s, i);
     const seeks = effectsOf('seek', r);
@@ -365,6 +365,9 @@ describe('drift', () => {
     expect(r.state.player).toBe('SEEKING');
     expect(r.effects.filter((e) => e.kind === 'command').length).toBe(0); // hard seek is local
     expect(r.state.ledger.some((e) => e.kind === 'seek')).toBe(true);
+    // §7.2: silent local seek must not send `loading`, which would freeze the DO barrier.
+    expect(effectsOf('report', r).length).toBe(0);
+    expect(r.state.lastReportState).toBe('loading');
   });
 
   it('no-fineRate profile -> sustained exceedance -> resync cmd', () => {

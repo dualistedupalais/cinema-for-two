@@ -22,7 +22,15 @@ export function RoomSheet(props: RoomSheetProps): JSX.Element | null {
   if (!props.open) return null;
 
   return (
-    <div class="sheet" role="dialog" aria-label={strings.roomSheetTitle}>
+    <div
+      class="sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-label={strings.roomSheetTitle}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) props.onClose();
+      }}
+    >
       <section class="sheet-card">
         <div class="sheet-head">
           <h2 class="sheet-title">{strings.roomSheetTitle}</h2>

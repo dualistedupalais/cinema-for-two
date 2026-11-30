@@ -78,6 +78,19 @@ describe('YouTube iframe autoplay watchdog (§12.3)', () => {
     expect(h.player.playVideo).toHaveBeenCalledTimes(1);
   });
 
+  it('does not block while YouTube is buffering (state 3)', async () => {
+    const errors: string[] = [];
+    const h = makeHarness({ onError: (text) => errors.push(text) });
+    await ready(h);
+
+    await h.adapter.play();
+    h.handler().onStateChange(3);
+    await vi.advanceTimersByTimeAsync(1_600);
+
+    expect(errors).toEqual([]);
+    expect(h.adapter.getPlayerState()).not.toBe('BLOCKED');
+  });
+
   it('cancels the watchdog on onStateChange(1) before the deadline', async () => {
     const errors: string[] = [];
     const h = makeHarness({ onError: (text) => errors.push(text) });

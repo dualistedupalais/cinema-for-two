@@ -40,7 +40,7 @@ import {
   sendToServer, sendTyping, setManual, syncNow, systemEventAt, toggleLightsOut,
   togglePlay, updateProfile, watchAgain,
 } from './actions';
-import { addReportSample, blocked, clock, color, debugOpen, duration, error, hint, lightsOut, link, localPos, manual, name, playerState, proposal, recap, reportCancels, resume, room, route, seat, sessionAt, status, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
+import { addReportSample, blocked, bufferedAhead, clock, color, debugOpen, duration, error, hint, lightsOut, link, localPos, manual, name, playerState, proposal, recap, reportCancels, resume, room, route, seat, sessionAt, status, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
 
 function fmtTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -228,6 +228,7 @@ export function App() {
                 playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
                 pos={localPos.value}
                 duration={duration.value}
+                bufferedAhead={bufferedAhead.value}
                 disabled={!isHost}
                 follow={follow}
                 onTogglePlay={togglePlay}

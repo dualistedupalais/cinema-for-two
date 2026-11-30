@@ -91,6 +91,14 @@ export function Gate() {
     );
   }
 
+  if (
+    route.value === 'room' &&
+    room.value !== null &&
+    (status.value === 'connecting' || status.value === 'open' || status.value === 'reconnecting')
+  ) {
+    return null;
+  }
+
   const notice = takeover.value;
   const evicted = evictedAt.value;
 

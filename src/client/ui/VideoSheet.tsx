@@ -74,7 +74,15 @@ export function VideoSheet(props: VideoSheetProps): JSX.Element | null {
   };
 
   return (
-    <div class="sheet" role="dialog" aria-label={strings.videoSheetTitle}>
+    <div
+      class="sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-label={strings.videoSheetTitle}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) props.onClose();
+      }}
+    >
       <section class="sheet-card">
         <div class="sheet-head">
           <h2 class="sheet-title">{strings.videoSheetTitle}</h2>

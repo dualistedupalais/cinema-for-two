@@ -49,6 +49,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   /** §10.2: YT state codes: -1 unstarted, 5 cued, 1 playing, 2 paused, 3 buffering. */
   private ytState = -1;
   private ytError = false;
+  private playFrom = 0;
 
   constructor(
     private readonly host: YouTubeHost,
@@ -154,10 +155,13 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (this.blocked) return 'blocked';
     if (this.apiMissing()) return 'timeout';
     this.player?.playVideo();
+    this.playFrom = this.player?.getCurrentTime() ?? 0;
     this.clearBlockWatchdog();
     this.blockWatchdog = setTimeout(() => {
       this.blockWatchdog = null;
-      if (this.ytState === 1) return;
+      // §12.3: BLOCKED is for autoplay refusal, not for buffering (state 3) or ads.
+      if (this.ytState === 1 || this.ytState === 3 || this.adSuspected) return;
+      if ((this.player?.getCurrentTime() ?? 0) > this.playFrom + 0.05) return;
       this.block();
     }, BLOCK_MS);
     return 'playing';

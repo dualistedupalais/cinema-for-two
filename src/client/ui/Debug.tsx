@@ -24,7 +24,7 @@ export function Debug() {
   const h = health(input);
 
   return (
-    <aside class="debug-panel">
+    <div class="debug-panel" role="dialog" aria-modal="true" aria-label={strings.reportTitle}>
       <header class="debug-header">
         <strong>{strings.reportTitle}</strong>
         <button class="ghost debug-close" type="button" onClick={() => (debugOpen.value = false)}>
@@ -44,6 +44,6 @@ export function Debug() {
       </div>
       {error.value ? <p class="error debug-error">{error.value}</p> : null}
       <textarea class="report-text" readOnly value={report} />
-    </aside>
+    </div>
   );
 }

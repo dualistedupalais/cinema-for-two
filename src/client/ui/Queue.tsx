@@ -38,7 +38,15 @@ export function Queue(props: QueueProps): JSX.Element {
   }
 
   return (
-    <section class="queue" aria-label={strings.queue}>
+    <section
+      class={`queue${open ? ' queue-open' : ''}`}
+      aria-label={strings.queue}
+      role={open ? 'dialog' : undefined}
+      aria-modal={open ? 'true' : undefined}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && open) setOpen(false);
+      }}
+    >
       {props.ended && props.items.length === 0 && (
         <p class="queue-ended" role="status">{strings.queueEnded}</p>
       )}

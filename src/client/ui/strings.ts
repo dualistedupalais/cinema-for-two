@@ -84,6 +84,7 @@ export const strings = {
   pause: 'Пауза',
   seek: 'Позиция в фильме',
   syncNow: 'Синхронизировать сейчас',
+  syncShort: 'Синхро',
   /** §20 №12: вернуться на 15 с назад. */
   watchAgain: () => '↺ Ещё раз',
   ytAd: 'У меня реклама',
@@ -121,6 +122,7 @@ export const strings = {
   chatPlaceholder: 'Напиши паре…',
   chatSend: 'Отправить',
   chatSealed: 'Сейчас не получится написать — попробуй чуть позже',
+  chatDown: 'К последним ↓',
   reactions: 'Реакции',
   reactionLaugh: '😂',
   reactionHeart: '❤️',

@@ -14,6 +14,7 @@ class FakeVideo {
   src = '';
   playsInline = false;
   rateSticks = true;
+  rateWrites = 0;
   loadCalls = 0;
   playCalls = 0;
   pauseCalls = 0;
@@ -29,6 +30,7 @@ class FakeVideo {
   }
 
   set playbackRate(value: number) {
+    this.rateWrites += 1;
     if (this.rateSticks) this.rate = value;
   }
 
@@ -246,5 +248,14 @@ describe('Html5Adapter', () => {
     video.rateSticks = false;
     await expect(adapter.setRate(2)).resolves.toBe(false);
     expect(video.playbackRate).toBe(1.5);
+  });
+
+  it('does not rewrite an unchanged playbackRate on every reconcile tick', async () => {
+    const { adapter, video } = makeAdapter();
+
+    await expect(adapter.setRate(1.05)).resolves.toBe(true);
+    await expect(adapter.setRate(1.05)).resolves.toBe(true);
+
+    expect(video.rateWrites).toBe(1);
   });
 });
