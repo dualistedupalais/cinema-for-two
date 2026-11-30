@@ -430,6 +430,19 @@ button:disabled {
   pointer-events: auto;
 }
 
+/* Step 8 variant A: block native iframe controls; app buttons above (z-index 2+) still work. */
+.stage-native-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.stage-native-shield.passthrough {
+  pointer-events: none;
+}
+
 .stage-overlay {
   position: absolute;
   inset: 0;

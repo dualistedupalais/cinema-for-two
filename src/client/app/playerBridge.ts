@@ -280,11 +280,6 @@ export function unblockPlayer(): void {
   tick();
 }
 
-/** §8.2: a human play tap while BLOCKED must go through the user-gesture unblock path. */
-export function isBlocked(): boolean {
-  return state.player === 'BLOCKED';
-}
-
 /** §9.3: ad answers only; no player event becomes a command. */
 export function vkShieldAction(kind: 'ad' | 'notAd'): void {
   const ctx = shieldContext();

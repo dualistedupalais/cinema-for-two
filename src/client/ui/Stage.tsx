@@ -12,6 +12,10 @@ export interface StageProps {
   shielded?: boolean;
   onFullscreen?: () => void;
   onPip?: () => void;
+  /** §8/variant A: transparent layer over native iframe controls (VK/YouTube). */
+  nativeShield?: boolean;
+  /** Disable shield (pointer-events:none) for blocked/ad/manual/error/unavailable. */
+  nativeShieldPassThrough?: boolean;
   /** Human tap on the video area: play/pause (or leave BLOCKED). */
   onTap?: () => void;
   children?: ComponentChildren;
@@ -40,6 +44,12 @@ export function Stage(props: StageProps): JSX.Element {
         poster={props.poster ?? undefined}
       />
       {props.shielded ? <div class="stage-shield" aria-hidden="true" /> : null}
+      {props.nativeShield ? (
+        <div
+          class={`stage-native-shield${props.nativeShieldPassThrough ? ' passthrough' : ''}`}
+          aria-hidden="true"
+        />
+      ) : null}
       {(props.statusText || props.blocked) && (
         <div class="stage-overlay" role="status" aria-live="polite">
           {props.statusText && <p class="stage-status">{props.statusText}</p>}
