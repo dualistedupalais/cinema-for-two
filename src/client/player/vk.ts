@@ -59,6 +59,7 @@ export class VkAdapter implements PlayerAdapter {
   private startPos = 0;
   private loadFailed = false;
   private frameLoaded = false;
+  private ready = false;
   private unload: (() => void) | null = null;
 
   constructor(private readonly host: VkHost, private readonly events: VkAdapterEvents = {}) {}
@@ -69,6 +70,7 @@ export class VkAdapter implements PlayerAdapter {
     const frame = this.host.create();
     this.frame = frame;
     this.frameLoaded = false;
+    this.ready = false;
     this.unlisten = this.host.listen((event) => this.onMessage(event));
     const { oid, videoId, hash } = media.source;
     this.source = { oid, videoId, ...(hash ? { hash } : {}) };
@@ -93,6 +95,7 @@ export class VkAdapter implements PlayerAdapter {
     const snap = parseVkMessage(event.data, this.host.now());
     if (!snap) return;
     if (snap.event === 'inited') {
+      this.ready = true;
       const now = this.host.now();
       if (isAutoNext({ videoId: this.expectedVideoId, loadAt: this.loadAt }, snap.videoId, now)) {
         this.handleAutoNext(snap.videoId!, now);
@@ -127,6 +130,7 @@ export class VkAdapter implements PlayerAdapter {
   }
 
   private post(command: object): void {
+    if (!this.ready) return;
     this.frame?.contentWindow?.postMessage(command, this.origin);
   }
 
@@ -226,6 +230,7 @@ export class VkAdapter implements PlayerAdapter {
     this.unload?.();
     this.unload = null;
     this.frameLoaded = false;
+    this.ready = false;
     this.frame?.remove();
     this.frame = null;
     this.state = INITIAL_VK_STATE;

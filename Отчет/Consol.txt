@@ -1,0 +1,232 @@
+window.__vkmsgs = [];
+window.addEventListener('message', e => {
+  const f = document.querySelector('iframe');
+  window.__vkmsgs.push({ origin: e.origin, sameSource: e.source === f?.contentWindow, data: e.data });
+  console.log('VKMSG', e.origin, e.source === f?.contentWindow, e.data);
+});
+undefined
+index-BW77rJUY.js:1 Failed to execute 'postMessage' on 'DOMWindow': The target origin provided ('https://vkvideo.ru') does not match the recipient window's origin ('http://192.168.0.81:8787').
+post @ index-BW77rJUY.js:1
+pause @ index-BW77rJUY.js:1
+ka @ index-BW77rJUY.js:1
+$a @ index-BW77rJUY.js:1
+(anonymous) @ index-BW77rJUY.js:1
+Je @ index-BW77rJUY.js:1
+ft.name @ index-BW77rJUY.js:1
+dt.c @ index-BW77rJUY.js:1
+Ge @ index-BW77rJUY.js:1
+set @ index-BW77rJUY.js:1
+Do @ index-BW77rJUY.js:1
+handleMessage @ index-BW77rJUY.js:1
+e.onmessage @ index-BW77rJUY.js:1
+803.f40360d0.js:1  POST https://sdk-api.apptracer.ru/api/crash/trackSession?crashToken=gx35BR5FEE195yNBV3vWpHvXNErPSqXvcCWKYF3FRTv0&sdkVersion=3.0.0 net::ERR_BLOCKED_BY_CLIENT
+S @ 803.f40360d0.js:1
+g @ 803.f40360d0.js:1
+uploadSessionInfo @ 803.f40360d0.js:2
+upload @ 803.f40360d0.js:2
+setRunning @ 803.f40360d0.js:2
+enable @ 803.f40360d0.js:2
+n @ 803.f40360d0.js:1
+(anonymous) @ 803.f40360d0.js:2
+n @ 803.f40360d0.js:1
+y @ 803.f40360d0.js:2
+a.enable.tags @ core_spa.103ccfb7.js:1
+(anonymous) @ core_spa.103ccfb7.js:1
+10861 @ core_spa.103ccfb7.js:1
+__webpack_require__ @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+__webpack_require__.O @ core_spa.103ccfb7.js:9
+o @ core_spa.103ccfb7.js:9
+(anonymous) @ 803.f40360d0.js:1
+803.f40360d0.js:2  GET https://stats.vk-portal.net/ net::ERR_BLOCKED_BY_CLIENT
+(anonymous) @ 803.f40360d0.js:2
+checkAdblock @ core_spa.103ccfb7.js:9
+sendStats @ core_spa.103ccfb7.js:9
+await in sendStats
+sendStatsWithBatching @ core_spa.103ccfb7.js:9
+idlizeCall @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+r @ 803.f40360d0.js:2
+setTimeout
+(anonymous) @ 803.f40360d0.js:3
+a @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+requestIdleCallback
+idlizeCall @ core_spa.103ccfb7.js:9
+saveAndSendStatsNew @ core_spa.103ccfb7.js:9
+saveAndSendStats @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+writeLocked @ core_spa.103ccfb7.js:9
+writeAndSendWebStats @ core_spa.103ccfb7.js:9
+saveStatlogEvents @ core_spa.103ccfb7.js:9
+saveStatlogEvents @ core_spa.103ccfb7.js:9
+sendStatlogEvents @ core_spa.103ccfb7.js:1
+logEvent @ core_spa.103ccfb7.js:1
+[init] @ core_spa.103ccfb7.js:1
+eJ @ 803.f40360d0.js:1
+Symbol(init) @ 803.f40360d0.js:1
+(anonymous) @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+sF @ 803.f40360d0.js:1
+oz @ 803.f40360d0.js:1
+(anonymous) @ 803.f40360d0.js:1
+k @ 803.f40360d0.js:1
+P @ 803.f40360d0.js:1
+C.<computed> @ 803.f40360d0.js:1
+A @ 803.f40360d0.js:1
+R @ 803.f40360d0.js:1
+postMessage
+setImmediate @ 803.f40360d0.js:1
+s @ 803.f40360d0.js:1
+P @ 803.f40360d0.js:1
+C.<computed> @ 803.f40360d0.js:1
+A @ 803.f40360d0.js:1
+R @ 803.f40360d0.js:1
+postMessage
+setImmediate @ 803.f40360d0.js:1
+s @ 803.f40360d0.js:1
+I @ 803.f40360d0.js:1
+t.unstable_scheduleCallback @ 803.f40360d0.js:1
+oT @ 803.f40360d0.js:1
+ok @ 803.f40360d0.js:1
+o8 @ 803.f40360d0.js:1
+lr.render.li.render @ 803.f40360d0.js:1
+rO @ core_spa.103ccfb7.js:1
+10861 @ core_spa.103ccfb7.js:1
+__webpack_require__ @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+__webpack_require__.O @ core_spa.103ccfb7.js:9
+o @ core_spa.103ccfb7.js:9
+(anonymous) @ 803.f40360d0.js:1
+803.f40360d0.js:3  POST https://stats.vk-portal.net/web-stats/p?device_id=6c926a2a55c530be3458922d497b6f6f net::ERR_BLOCKED_BY_CLIENT
+(anonymous) @ 803.f40360d0.js:3
+apply @ 803.f40360d0.js:2
+g @ core_spa.103ccfb7.js:9
+sendStats @ core_spa.103ccfb7.js:9
+await in sendStats
+sendStatsWithBatching @ core_spa.103ccfb7.js:9
+idlizeCall @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+r @ 803.f40360d0.js:2
+setTimeout
+(anonymous) @ 803.f40360d0.js:3
+a @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+requestIdleCallback
+idlizeCall @ core_spa.103ccfb7.js:9
+saveAndSendStatsNew @ core_spa.103ccfb7.js:9
+saveAndSendStats @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+writeLocked @ core_spa.103ccfb7.js:9
+writeAndSendWebStats @ core_spa.103ccfb7.js:9
+saveStatlogEvents @ core_spa.103ccfb7.js:9
+saveStatlogEvents @ core_spa.103ccfb7.js:9
+sendStatlogEvents @ core_spa.103ccfb7.js:1
+logEvent @ core_spa.103ccfb7.js:1
+[init] @ core_spa.103ccfb7.js:1
+eJ @ 803.f40360d0.js:1
+Symbol(init) @ 803.f40360d0.js:1
+(anonymous) @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+sF @ 803.f40360d0.js:1
+oz @ 803.f40360d0.js:1
+(anonymous) @ 803.f40360d0.js:1
+k @ 803.f40360d0.js:1
+P @ 803.f40360d0.js:1
+C.<computed> @ 803.f40360d0.js:1
+A @ 803.f40360d0.js:1
+R @ 803.f40360d0.js:1
+postMessage
+setImmediate @ 803.f40360d0.js:1
+s @ 803.f40360d0.js:1
+P @ 803.f40360d0.js:1
+C.<computed> @ 803.f40360d0.js:1
+A @ 803.f40360d0.js:1
+R @ 803.f40360d0.js:1
+postMessage
+setImmediate @ 803.f40360d0.js:1
+s @ 803.f40360d0.js:1
+I @ 803.f40360d0.js:1
+t.unstable_scheduleCallback @ 803.f40360d0.js:1
+oT @ 803.f40360d0.js:1
+ok @ 803.f40360d0.js:1
+o8 @ 803.f40360d0.js:1
+lr.render.li.render @ 803.f40360d0.js:1
+rO @ core_spa.103ccfb7.js:1
+10861 @ core_spa.103ccfb7.js:1
+__webpack_require__ @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+__webpack_require__.O @ core_spa.103ccfb7.js:9
+o @ core_spa.103ccfb7.js:9
+(anonymous) @ 803.f40360d0.js:1
+803.f40360d0.js:3  POST https://sdk-api.apptracer.ru/api/crash/trackSession?crashToken=gx35BR5FEE195yNBV3vWpHvXNErPSqXvcCWKYF3FRTv0&sdkVersion=3.0.0 net::ERR_BLOCKED_BY_CLIENT
+(anonymous) @ 803.f40360d0.js:3
+apply @ 803.f40360d0.js:2
+S @ 803.f40360d0.js:1
+w @ 803.f40360d0.js:1
+r @ 803.f40360d0.js:2
+setTimeout
+(anonymous) @ 803.f40360d0.js:3
+_ @ 803.f40360d0.js:1
+XMLHttpRequest.send
+S @ 803.f40360d0.js:1
+g @ 803.f40360d0.js:1
+uploadSessionInfo @ 803.f40360d0.js:2
+upload @ 803.f40360d0.js:2
+setRunning @ 803.f40360d0.js:2
+enable @ 803.f40360d0.js:2
+n @ 803.f40360d0.js:1
+(anonymous) @ 803.f40360d0.js:2
+n @ 803.f40360d0.js:1
+y @ 803.f40360d0.js:2
+a.enable.tags @ core_spa.103ccfb7.js:1
+(anonymous) @ core_spa.103ccfb7.js:1
+10861 @ core_spa.103ccfb7.js:1
+__webpack_require__ @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+__webpack_require__.O @ core_spa.103ccfb7.js:9
+o @ core_spa.103ccfb7.js:9
+(anonymous) @ 803.f40360d0.js:1
+copy(JSON.stringify(window.__vkmsgs))
+undefined
+803.f40360d0.js:3  POST https://sdk-api.apptracer.ru/api/crash/trackSession?crashToken=gx35BR5FEE195yNBV3vWpHvXNErPSqXvcCWKYF3FRTv0&sdkVersion=3.0.0 net::ERR_BLOCKED_BY_CLIENT
+(anonymous) @ 803.f40360d0.js:3
+apply @ 803.f40360d0.js:2
+S @ 803.f40360d0.js:1
+w @ 803.f40360d0.js:1
+r @ 803.f40360d0.js:2
+setTimeout
+(anonymous) @ 803.f40360d0.js:3
+_ @ 803.f40360d0.js:1
+r @ 803.f40360d0.js:2
+XMLHttpRequest.send
+(anonymous) @ 803.f40360d0.js:3
+apply @ 803.f40360d0.js:2
+S @ 803.f40360d0.js:1
+w @ 803.f40360d0.js:1
+r @ 803.f40360d0.js:2
+setTimeout
+(anonymous) @ 803.f40360d0.js:3
+_ @ 803.f40360d0.js:1
+XMLHttpRequest.send
+S @ 803.f40360d0.js:1
+g @ 803.f40360d0.js:1
+uploadSessionInfo @ 803.f40360d0.js:2
+upload @ 803.f40360d0.js:2
+setRunning @ 803.f40360d0.js:2
+enable @ 803.f40360d0.js:2
+n @ 803.f40360d0.js:1
+(anonymous) @ 803.f40360d0.js:2
+n @ 803.f40360d0.js:1
+y @ 803.f40360d0.js:2
+a.enable.tags @ core_spa.103ccfb7.js:1
+(anonymous) @ core_spa.103ccfb7.js:1
+10861 @ core_spa.103ccfb7.js:1
+__webpack_require__ @ core_spa.103ccfb7.js:9
+(anonymous) @ core_spa.103ccfb7.js:9
+__webpack_require__.O @ core_spa.103ccfb7.js:9
+o @ core_spa.103ccfb7.js:9
+(anonymous) @ 803.f40360d0.js:1
+copy(document.querySelector('iframe')?.outerHTML)
+undefined
+803.f40360d0.js:3  POST https://sdk-api.apptracer.ru/api/crash/trackSession?crashToken=gx35BR5FEE195yNBV3vWpHvXNErPSqXvcCWKYF3FRTv0&sdkVersion=3.0.0 net::ERR_BLOCKED_BY_CLIENT
