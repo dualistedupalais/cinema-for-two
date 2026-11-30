@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mediaFromLink } from '../src/client/app/mediaFromLink';
 
 const VK_BASE = 'https://vkvideo.ru/video_ext.php';
+const VK_RU_BASE = 'https://vk.ru/video_ext.php';
 const YT_ID = 'dQw4w9WgXcQ';
 const YT_ORIGIN = 'https://localhost:5173';
 const YT_PARAMS = 'enablejsapi=1&playsinline=1&controls=0&disablekb=1&fs=0&rel=0&iv_load_policy=3';
@@ -63,6 +64,23 @@ describe('mediaFromLink — VK (§20.2, §9.5)', () => {
         videoId: '67890',
         hash: 'AbC_123-x',
         embedUrl: `${VK_BASE}?oid=12345&id=67890&hash=AbC_123-x&hd=2&js_api=1&t=0`,
+      },
+    });
+  });
+
+  it('exact vk.ru export iframe from user report → vk media with vk.ru embedUrl', () => {
+    const snippet = '<iframe src="https://vk.ru/video_ext.php?oid=-202376773&id=456241421&hash=9ceabc5b0c7515a5&hd=4" width="1920" height="1080" allow="autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock;" frameborder="0" allowfullscreen></iframe>';
+    expect(mediaFromLink(snippet)).toEqual({
+      id: 'vk:-202376773_456241421',
+      kind: 'vk',
+      title: 'VK 456241421',
+      duration: 0,
+      source: {
+        kind: 'vk',
+        oid: '-202376773',
+        videoId: '456241421',
+        hash: '9ceabc5b0c7515a5',
+        embedUrl: `${VK_RU_BASE}?oid=-202376773&id=456241421&hash=9ceabc5b0c7515a5&hd=2&js_api=1&t=0`,
       },
     });
   });

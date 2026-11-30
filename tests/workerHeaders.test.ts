@@ -16,7 +16,7 @@ describe('worker secure() headers', () => {
     const value = csp(response);
     expect(value).toContain("default-src 'self'");
     expect(value).toContain("script-src 'self' https://www.youtube.com");
-    expect(value).toContain('frame-src https://vkvideo.ru https://*.vkvideo.ru https://vk.com https://www.youtube.com');
+    expect(value).toContain('frame-src https://vkvideo.ru https://*.vkvideo.ru https://vk.ru https://*.vk.ru https://vk.com https://www.youtube.com');
     expect(value).toContain("connect-src 'self' wss://cinema.example ws://cinema.example");
     expect(value).toContain("base-uri 'none'");
     expect(value).toContain("frame-ancestors 'none'");

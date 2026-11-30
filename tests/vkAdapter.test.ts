@@ -5,6 +5,9 @@ import type { Media } from '../src/shared/protocol';
 
 type MsgHandler = (event: { origin: string; source: unknown; data: unknown }) => void;
 
+const VK_RU_ORIGIN = 'https://vk.ru';
+const VK_RU_BASE = `${VK_RU_ORIGIN}/video_ext.php`;
+
 class FakeFrame implements VkFrame {
   contentWindow = { postMessage: vi.fn<(message: unknown, targetOrigin: string) => void>() };
   src = '';
@@ -143,6 +146,41 @@ describe('VkAdapter', () => {
         expect(msg).toHaveProperty('time');
       }
     }
+  });
+
+  it('uses vk.ru origin from source.embedUrl for frame.src, commands and inited', async () => {
+    vi.useFakeTimers();
+    const { host, frame, emit } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const media = vkMedia({ embedUrl: `${VK_RU_BASE}?oid=-1&id=2&hash=h` });
+    const p = adapter.load(media, 7.5, new AbortController().signal);
+    expect(frame.src).toBe(`${VK_RU_BASE}?oid=-1&id=2&hash=h&hd=2&js_api=1&t=7.5`);
+
+    let settled = false;
+    void p.then(() => { settled = true; }, () => { settled = true; });
+    emit({ event: 'inited', time: 7.5, duration: 541, state: 'unstarted', videoId: '-1_2' }, VK_ORIGIN);
+    emit({ event: 'inited', time: 7.5, duration: 541, state: 'unstarted', videoId: '-1_2' }, VK_RU_ORIGIN, { postMessage() {} });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(settled).toBe(false);
+
+    emit({ event: 'inited', time: 7.5, duration: 541, state: 'unstarted', videoId: '-1_2' }, VK_RU_ORIGIN);
+    await expect(p).resolves.toBeUndefined();
+
+    await adapter.play();
+    await adapter.pause();
+    await adapter.seek(33.5);
+    adapter.setMuted(true);
+    adapter.setMuted(false);
+
+    const calls = frame.contentWindow.postMessage.mock.calls;
+    expect(calls).toContainEqual([{ method: 'play', params: {} }, VK_RU_ORIGIN]);
+    expect(calls).toContainEqual([{ method: 'pause', params: {} }, VK_RU_ORIGIN]);
+    expect(calls).toContainEqual([{ method: 'seek', time: 33.5 }, VK_RU_ORIGIN]);
+    expect(calls).toContainEqual([{ method: 'mute', params: {} }, VK_RU_ORIGIN]);
+    expect(calls).toContainEqual([{ method: 'unmute', params: {} }, VK_RU_ORIGIN]);
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every(([, targetOrigin]) => targetOrigin === VK_RU_ORIGIN)).toBe(true);
+    expect(calls.some(([, targetOrigin]) => targetOrigin === VK_ORIGIN)).toBe(false);
   });
 
   it('play() returns blocked after autoplaySoundProhibited', async () => {

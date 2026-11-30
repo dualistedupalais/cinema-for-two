@@ -1,7 +1,8 @@
 import type { PlayerCaps } from '../../shared/protocol';
+import { VK_EMBED_ORIGIN, vkFrameOrigin } from '../../shared/vkHosts';
 
-/** §9.1/§9.4: VK lives only on vkvideo.ru; commands are flat, `t` is always sent. */
-export const VK_ORIGIN = 'https://vkvideo.ru';
+/** §9.1/§9.4: canonical VK origin; the vk.ru alias is accepted from export code. */
+export const VK_ORIGIN = VK_EMBED_ORIGIN;
 
 export const VK_PROFILE: PlayerCaps = {
   fineRate: false,
@@ -61,11 +62,17 @@ export function parseVkMessage(data: unknown, now: number): VkSnapshot | null {
   };
 }
 
+export function vkPlayerOrigin(embedUrl: string): string {
+  return vkFrameOrigin(embedUrl) ?? VK_ORIGIN;
+}
+
 export function isVkMessage(
   event: { origin: string; source: unknown },
-  frame: { contentWindow: unknown },
+  frame: { contentWindow: unknown; src?: string },
 ): boolean {
-  return event.origin === VK_ORIGIN && frame.contentWindow !== null && event.source === frame.contentWindow;
+  if (frame.contentWindow === null || event.source !== frame.contentWindow) return false;
+  const origin = frame.src === undefined ? VK_ORIGIN : vkFrameOrigin(frame.src);
+  return origin !== null && event.origin === origin;
 }
 
 /** §9.1: `seek` takes a flat `time`; nested `params.time` does not work. */
@@ -79,6 +86,7 @@ export function vkEmbedUrl(
   videoId: string,
   hash: string | undefined,
   t: number,
+  origin: string = VK_ORIGIN,
 ): string {
   const query = [
     `oid=${encodeURIComponent(oid)}`,
@@ -88,5 +96,5 @@ export function vkEmbedUrl(
     'js_api=1',
     `t=${Number.isFinite(t) ? Math.max(0, t) : 0}`,
   ].join('&');
-  return `${VK_ORIGIN}/video_ext.php?${query}`;
+  return `${origin}/video_ext.php?${query}`;
 }

@@ -14,7 +14,7 @@ export function secure(request: Request, response: Response): Response {
   const csp = [
     "default-src 'self'",
     "script-src 'self' https://www.youtube.com",
-    'frame-src https://vkvideo.ru https://*.vkvideo.ru https://vk.com https://www.youtube.com',
+    'frame-src https://vkvideo.ru https://*.vkvideo.ru https://vk.ru https://*.vk.ru https://vk.com https://www.youtube.com',
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: https:",
     `connect-src 'self' wss://${host} ws://${host}`,

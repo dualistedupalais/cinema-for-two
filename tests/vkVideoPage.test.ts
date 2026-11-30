@@ -2,8 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseVkVideoPage, vkPageUrl, vkPlayerUrl, type VkVideoRef } from '../src/shared/vkVideoPage';
 
 const PLAYER = 'https://vkvideo.ru/video_ext.php';
+const VK_RU_PLAYER = 'https://vk.ru/video_ext.php';
 const canonical = (oid: string, id: string, hash?: string): string =>
   `${PLAYER}?oid=${oid}&id=${id}${hash ? `&hash=${hash}` : ''}&hd=2&js_api=1&t=0`;
+const canonicalRu = (oid: string, id: string, hash?: string): string =>
+  `${VK_RU_PLAYER}?oid=${oid}&id=${id}${hash ? `&hash=${hash}` : ''}&hd=2&js_api=1&t=0`;
 
 function forbidImpureApis(): void {
   vi.spyOn(Date, 'now');
@@ -211,5 +214,35 @@ describe('vkPlayerUrl — канонический iframe URL (§9.1)', () => {
   it('24: vkPageUrl ведёт на страницу VK, где можно выбрать другое видео (§9.5)', () => {
     expect(vkPageUrl('-1', '2')).toBe('https://vkvideo.ru/video-1_2');
     expect(vkPageUrl('1', '2')).toBe('https://vkvideo.ru/video1_2');
+  });
+
+  it('25: страница https://vk.ru/video-202376773_456241421 сохраняет vk.ru в ref и плеере', () => {
+    const ref = parseVkVideoPage('https://vk.ru/video-202376773_456241421');
+    expect(ref).toEqual({ oid: '-202376773', videoId: '456241421', origin: 'https://vk.ru' });
+    if (ref) expect(vkPlayerUrl(ref)).toBe(canonicalRu('-202376773', '456241421'));
+  });
+
+  it('26: iframe-код с vk.ru и hash сохраняет origin и hash', () => {
+    const snippet = '<iframe src="https://vk.ru/video_ext.php?oid=-202376773&id=456241421&hash=9ceabc5b0c7515a5&hd=4" width="1920" height="1080" allow="autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock;" frameborder="0" allowfullscreen></iframe>';
+    const ref = parseVkVideoPage(snippet);
+    expect(ref).toEqual({
+      oid: '-202376773',
+      videoId: '456241421',
+      hash: '9ceabc5b0c7515a5',
+      origin: 'https://vk.ru',
+    });
+    if (ref) expect(vkPlayerUrl(ref)).toBe(canonicalRu('-202376773', '456241421', '9ceabc5b0c7515a5'));
+  });
+
+  it('27: m.vkvideo.ru и www.vkvideo.ru по-прежнему каноникализуются в https://vkvideo.ru', () => {
+    for (const url of [
+      'https://m.vkvideo.ru/video1_2',
+      'https://www.vkvideo.ru/video-1_2',
+      'https://m.vkvideo.ru/video_ext.php?oid=1&id=2&hash=h',
+    ]) {
+      const ref = parseVkVideoPage(url);
+      expect(ref).not.toHaveProperty('origin');
+      if (ref) expect(vkPlayerUrl(ref)).toBe(canonical(ref.oid, ref.videoId, ref.hash));
+    }
   });
 });

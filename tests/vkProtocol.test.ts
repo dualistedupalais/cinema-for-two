@@ -6,6 +6,7 @@ import {
   VK_PROFILE,
   vkCommand,
   vkEmbedUrl,
+  vkPlayerOrigin,
 } from '../src/client/player/vkProtocol';
 
 describe('vkProtocol', () => {
@@ -120,6 +121,34 @@ describe('vkProtocol', () => {
     it('rejects when frame.contentWindow is null', () => {
       const cw = { postMessage() {} };
       expect(isVkMessage({ origin: VK_ORIGIN, source: cw }, { contentWindow: null })).toBe(false);
+    });
+
+    it('accepts vk.ru only for a vk.ru frame: other VK origin and foreign source are rejected', () => {
+      const cw = { postMessage() {} };
+      const frame = {
+        contentWindow: cw,
+        src: 'https://vk.ru/video_ext.php?oid=-202376773&id=456241421&hash=9ceabc5b0c7515a5&hd=2&js_api=1&t=0',
+      };
+      expect(isVkMessage({ origin: 'https://vk.ru', source: cw }, frame)).toBe(true);
+      expect(isVkMessage({ origin: VK_ORIGIN, source: cw }, frame)).toBe(false);
+      expect(isVkMessage({ origin: 'https://vk.ru.evil.test', source: cw }, frame)).toBe(false);
+      expect(isVkMessage({ origin: 'https://vk.ru', source: { postMessage() {} } }, frame)).toBe(false);
+    });
+  });
+
+  describe('vkPlayerOrigin / vkEmbedUrl — vk.ru alias', () => {
+    const VK_RU_EMBED = 'https://vk.ru/video_ext.php?oid=-202376773&id=456241421&hash=9ceabc5b0c7515a5&hd=2&js_api=1&t=0';
+
+    it('vkPlayerOrigin takes https://vk.ru from the export URL', () => {
+      expect(vkPlayerOrigin(VK_RU_EMBED)).toBe('https://vk.ru');
+      expect(vkPlayerOrigin(`${VK_ORIGIN}/video_ext.php?oid=-1&id=2`)).toBe(VK_ORIGIN);
+    });
+
+    it('vkEmbedUrl keeps the explicit vk.ru origin with mandatory t', () => {
+      expect(vkEmbedUrl('-202376773', '456241421', '9ceabc5b0c7515a5', 0, 'https://vk.ru')).toBe(VK_RU_EMBED);
+      expect(vkEmbedUrl('-1', '2', undefined, 12.3, 'https://vk.ru')).toBe(
+        'https://vk.ru/video_ext.php?oid=-1&id=2&hd=2&js_api=1&t=12.3',
+      );
     });
   });
 

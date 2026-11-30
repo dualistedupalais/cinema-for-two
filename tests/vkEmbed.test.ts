@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseVkEmbed } from '../src/shared/vkEmbed';
 
 const BASE = 'https://vkvideo.ru/video_ext.php';
+const VK_RU_BASE = 'https://vk.ru/video_ext.php';
 const PRIVATE_SRC = `${BASE}?oid=12345&id=67890&hash=AbC_123-x&hd=2&js_api=1&t=47.9`;
 const PRIVATE_EXPECTED = {
   oid: '12345',
@@ -69,6 +70,16 @@ describe('parseVkEmbed — valid pasted embeds (§9.5)', () => {
       embedUrl: `${BASE}?oid=-1&id=2&hash=abc&hd=2&js_api=1&t=0`,
     });
   });
+
+  it('exact vk.ru export iframe from user report keeps host and hash, rebuilds t=0', () => {
+    const snippet = '<iframe src="https://vk.ru/video_ext.php?oid=-202376773&id=456241421&hash=9ceabc5b0c7515a5&hd=4" width="1920" height="1080" allow="autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock;" frameborder="0" allowfullscreen></iframe>';
+    expect(parseVkEmbed(snippet)).toEqual({
+      oid: '-202376773',
+      videoId: '456241421',
+      hash: '9ceabc5b0c7515a5',
+      embedUrl: `${VK_RU_BASE}?oid=-202376773&id=456241421&hash=9ceabc5b0c7515a5&hd=2&js_api=1&t=0`,
+    });
+  });
 });
 
 describe('parseVkEmbed — VK page/share URLs reported by users', () => {
@@ -92,6 +103,11 @@ describe('parseVkEmbed — VK page/share URLs reported by users', () => {
       'm.vkvideo.ru/video1_2',
       'https://m.vkvideo.ru/video1_2',
       { oid: '1', videoId: '2', embedUrl: `${BASE}?oid=1&id=2&hd=2&js_api=1&t=0` },
+    ],
+    [
+      'vk.ru/video-202376773_456241421',
+      'https://vk.ru/video-202376773_456241421',
+      { oid: '-202376773', videoId: '456241421', embedUrl: `${VK_RU_BASE}?oid=-202376773&id=456241421&hd=2&js_api=1&t=0` },
     ],
   ])('parses %s', (_name, input, expected) => {
     expect(parseVkEmbed(input)).toEqual(expected);

@@ -1,7 +1,7 @@
 import type { Media } from '../../shared/protocol';
 import type { PlayerAdapter, PlayerState } from './PlayerAdapter';
 import {
-  isVkMessage, parseVkMessage, vkCommand, vkEmbedUrl, VK_ORIGIN, VK_PROFILE,
+  isVkMessage, parseVkMessage, vkCommand, vkEmbedUrl, VK_ORIGIN, vkPlayerOrigin, VK_PROFILE,
 } from './vkProtocol';
 import { applyVkSnapshot, INITIAL_VK_STATE, vkPosition, type VkState } from './vkState';
 import type { VkSnapshot } from './vkProtocol';
@@ -55,6 +55,7 @@ export class VkAdapter implements PlayerAdapter {
   private expectedVideoId: string | null = null;
   private loadAt: number | null = null;
   private source: { oid: string; videoId: string; hash?: string } | null = null;
+  private origin = VK_ORIGIN;
   private startPos = 0;
   private loadFailed = false;
   private frameLoaded = false;
@@ -71,11 +72,12 @@ export class VkAdapter implements PlayerAdapter {
     this.unlisten = this.host.listen((event) => this.onMessage(event));
     const { oid, videoId, hash } = media.source;
     this.source = { oid, videoId, ...(hash ? { hash } : {}) };
+    this.origin = vkPlayerOrigin(media.source.embedUrl);
     this.startPos = startPos;
     this.loadFailed = false;
     this.expectedVideoId = `${oid}_${videoId}`;
     this.loadAt = this.host.now();
-    frame.src = vkEmbedUrl(oid, videoId, hash, startPos);
+    frame.src = vkEmbedUrl(oid, videoId, hash, startPos, this.origin);
     // Subscribed after `src`: an `about:blank` load must not look like VK's reply.
     this.unload = frame.onLoad?.(() => { this.frameLoaded = true; }) ?? null;
     await new Promise<void>((resolve, reject) => {
@@ -118,14 +120,14 @@ export class VkAdapter implements PlayerAdapter {
     if (this.frame && this.source) {
       const { oid, videoId: id, hash } = this.source;
       this.frameLoaded = false;
-      this.frame.src = vkEmbedUrl(oid, id, hash, this.startPos);
+      this.frame.src = vkEmbedUrl(oid, id, hash, this.startPos, this.origin);
     }
     this.loadAt = now;
     this.armInitWatchdog();
   }
 
   private post(command: object): void {
-    this.frame?.contentWindow?.postMessage(command, VK_ORIGIN);
+    this.frame?.contentWindow?.postMessage(command, this.origin);
   }
 
   private armInitWatchdog(): void {
@@ -232,6 +234,7 @@ export class VkAdapter implements PlayerAdapter {
     this.expectedVideoId = null;
     this.loadAt = null;
     this.source = null;
+    this.origin = VK_ORIGIN;
     this.loadFailed = false;
   }
 }
