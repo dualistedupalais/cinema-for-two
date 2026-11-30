@@ -1,6 +1,7 @@
 import { useSignal } from '@preact/signals';
 import type { JSX } from 'preact/jsx-runtime';
 import type { SeatId } from '../../shared/protocol';
+import { ReportPanel } from './ReportPanel';
 import { strings } from './strings';
 
 export interface RoomTopBarProps {
@@ -20,6 +21,7 @@ export interface RoomTopBarProps {
 /** Компактная шапка комнаты: статус в одну строку, места раскрываются без модалки. */
 export function RoomTopBar(props: RoomTopBarProps): JSX.Element {
   const seatsOpen = useSignal(false);
+  const reportOpen = useSignal(false);
   const detail = props.detail?.trim();
   const toast = props.toast?.trim();
   const time = props.time?.trim();
@@ -80,7 +82,7 @@ export function RoomTopBar(props: RoomTopBarProps): JSX.Element {
             class="room-topbar-icon room-topbar-report"
             type="button"
             aria-label={strings.reportButton}
-            onClick={props.onDebug}
+            onClick={() => (reportOpen.value = true)}
           >
             <span class="room-topbar-report-label">{strings.reportButton}</span>
           </button>
@@ -98,6 +100,7 @@ export function RoomTopBar(props: RoomTopBarProps): JSX.Element {
           ))}
         </ul>
       ) : null}
+      <ReportPanel open={reportOpen.value} onClose={() => (reportOpen.value = false)} />
     </header>
   );
 }

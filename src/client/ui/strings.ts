@@ -62,6 +62,7 @@ export const strings = {
   serverTime: 'Время сервера',
   state: 'Состояние',
   events: 'События',
+  debugEvents: 'Последние события',
   noEvents: 'Пока тихо',
   badLink: 'Ссылка не похожа на приглашение',
   createFailed: 'Не получилось создать комнату',
