@@ -352,7 +352,7 @@ describe('drift', () => {
     const { i } = driftInput(0.5, 0, {}, s);
     const r = reconcile(s, i);
     expect(effectsOf('setRate', r).length).toBe(1);
-    expect((effectsOf('setRate', r)[0] as { rate: number }).rate).toBeLessThan(1); // positive drift (local ahead) -> slower
+    expect((effectsOf('setRate', r)[0] as { rate: number }).rate).toBe(0.75); // positive drift (local ahead) -> slower, 0.25 step
     expect(r.state.ledger.some((e) => e.kind === 'rate')).toBe(true);
   });
 
@@ -374,7 +374,7 @@ describe('drift', () => {
     // VK hard=2.0, stableMs=3000, no fineRate; d=1 in-band; stableSince already 4000 ms old; cooldown ok
     const s = playingState({
       samples: [1, 1, 1], warmupUntil: 0,
-      driftState: { correcting: true, lastHardAt: null, lastResyncAt: null, stableSince: 600, hardStamps: [] },
+      driftState: { correcting: true, lastHardAt: null, lastResyncAt: null, stableSince: 600, hardStamps: [], lastFineDirection: 0, fineRedFlags: 0, fineSettled: 0 },
     });
     const { i } = driftInput(1, 0, { profile: VK_PROFILE as DriftProfile, clockFresh: true, now: 5000 }, s);
     const r = reconcile(s, i);
@@ -404,7 +404,7 @@ describe('drift', () => {
     const s = playingState({
       samples: [3, 3, 3],
       warmupUntil: 0,
-      driftState: { correcting: true, lastHardAt: null, lastResyncAt: null, stableSince: null, hardStamps: [900, 800, 700] },
+      driftState: { correcting: true, lastHardAt: null, lastResyncAt: null, stableSince: null, hardStamps: [900, 800, 700], lastFineDirection: 0, fineRedFlags: 0, fineSettled: 0 },
     });
     const { i } = driftInput(3, 0, {}, s);
     const r = reconcile(s, i);
@@ -476,7 +476,7 @@ describe('purity', () => {
   });
 
   it('input and state not mutated; deep-frozen safe', () => {
-    const s = deepFreeze(state({ player: 'PLAYING', samples: [0.1, 0.2, 0.3], ledger: [{ kind: 'seek', at: 900 }], inferredStamps: [900], cancelStamps: [900], driftState: { correcting: false, lastHardAt: null, lastResyncAt: null, stableSince: null, hardStamps: [800] }, lastIntent: 'play', warmupUntil: 0 }));
+    const s = deepFreeze(state({ player: 'PLAYING', samples: [0.1, 0.2, 0.3], ledger: [{ kind: 'seek', at: 900 }], inferredStamps: [900], cancelStamps: [900], driftState: { correcting: false, lastHardAt: null, lastResyncAt: null, stableSince: null, hardStamps: [800], lastFineDirection: 0, fineRedFlags: 0, fineSettled: 0 }, lastIntent: 'play', warmupUntil: 0 }));
     const i = deepFreeze(input({ localPos: 3, serverNow: 1000, playback: playback({ intent: 'play', pos: 1, anchorAt: 1000, startAt: 1000 }), events: [{ kind: 'playerState', state: 'PLAYING', at: 1000 }] }));
     expect(() => reconcile(s, i)).not.toThrow();
   });

@@ -51,7 +51,7 @@ describe('profiles (§7.1)', () => {
     expect(YT_PROFILE).toEqual({ enter: 1.0, exit: 0.5, hard: 2.5, hardCooldownMs: 3000, fineRate: false, stableMs: 3000, resyncCooldownMs: 60000 });
   });
   it('INITIAL_DRIFT_STATE', () => {
-    expect(INITIAL_DRIFT_STATE).toEqual({ correcting: false, lastHardAt: null, lastResyncAt: null, stableSince: null, hardStamps: [] });
+    expect(INITIAL_DRIFT_STATE).toEqual({ correcting: false, lastHardAt: null, lastResyncAt: null, stableSince: null, hardStamps: [], lastFineDirection: 0, fineRedFlags: 0, fineSettled: 0 });
   });
 });
 
@@ -237,27 +237,27 @@ describe('hard (§7.1): |d| >= hard + hardCooldownMs since lastHardAt', () => {
   });
 });
 
-describe('fineRate (§7.1/§7.2): enter < |d| < hard → rate × (1 ± 0.05), clamp [0.5, 2]', () => {
-  it('positive drift → slow down: rate = baseRate × 0.95', () => {
+describe('fineRate (§7.1/§7.2): enter < |d| < hard → rate × (1 ± 0.05/0.25), clamp [0.5, 2]', () => {
+  it('positive drift → slow down: rate = baseRate × 0.75', () => {
     const r = decide({ samples: samples(0.5), baseRate: 1 });
-    expect(r.decision).toEqual({ kind: 'fine', rate: 0.95 });
+    expect(r.decision).toEqual({ kind: 'fine', rate: 0.75 });
   });
 
-  it('negative drift → speed up: rate = baseRate × 1.05', () => {
+  it('negative drift → speed up: rate = baseRate × 1.25', () => {
     const r = decide({ samples: samples(-0.5), baseRate: 1 });
-    expect(r.decision).toEqual({ kind: 'fine', rate: 1.05 });
+    expect(r.decision).toEqual({ kind: 'fine', rate: 1.25 });
   });
 
   it('sign taken from drift d, not abs', () => {
     const pos = decide({ samples: samples(0.8) }).decision;
     const neg = decide({ samples: samples(-0.8) }).decision;
-    expect(pos).toEqual({ kind: 'fine', rate: 0.95 });
-    expect(neg).toEqual({ kind: 'fine', rate: 1.05 });
+    expect(pos).toEqual({ kind: 'fine', rate: 0.75 });
+    expect(neg).toEqual({ kind: 'fine', rate: 1.25 });
   });
 
   it('baseRate respected', () => {
-    expect(decide({ samples: samples(0.5), baseRate: 2 }).decision).toEqual({ kind: 'fine', rate: 1.9 });
-    expect(decide({ samples: samples(-0.5), baseRate: 0.5 }).decision).toEqual({ kind: 'fine', rate: 0.525 });
+    expect(decide({ samples: samples(0.5), baseRate: 2 }).decision).toEqual({ kind: 'fine', rate: 1.5 });
+    expect(decide({ samples: samples(-0.5), baseRate: 0.5 }).decision).toEqual({ kind: 'fine', rate: 0.625 });
   });
 
   it('clamp upper bound 2', () => {
@@ -268,7 +268,7 @@ describe('fineRate (§7.1/§7.2): enter < |d| < hard → rate × (1 ± 0.05), cl
   it('clamp lower bound 0.5', () => {
     expect(decide({ samples: samples(0.5), baseRate: 0.01 }).decision).toEqual({ kind: 'fine', rate: 0.5 });
     expect(decide({ samples: samples(-0.5), baseRate: 0.01 }).decision).toEqual({ kind: 'fine', rate: 0.5 });
-    expect(decide({ samples: samples(0.5), baseRate: 0.4 }).decision).toEqual({ kind: 'fine', rate: 0.5 }); // 0.38 → 0.5
+    expect(decide({ samples: samples(0.5), baseRate: 0.4 }).decision).toEqual({ kind: 'fine', rate: 0.5 }); // 0.3 → 0.5
   });
 
   it('fine only between enter and hard, not at hard', () => {
@@ -282,13 +282,105 @@ describe('fineRate (§7.1/§7.2): enter < |d| < hard → rate × (1 ± 0.05), cl
     const r1 = decide({ state, samples: samples(0.5) });
     state = r1.state;
     const r2 = decide({ state, samples: samples(0.5), now: 10_500 });
-    expect(r2.decision).toEqual({ kind: 'fine', rate: 0.95 });
+    expect(r2.decision).toEqual({ kind: 'fine', rate: 0.75 });
     expect(r2.state.correcting).toBe(true);
   });
 
   it('stableSince never set for fineRate profile', () => {
     const r = decide({ samples: samples(0.5) });
     expect(r.state.stableSince).toBeNull();
+  });
+});
+
+describe('anti-oscillation fineRate (§7.2): step threshold 0.15 → 0.5', () => {
+  const bandProfile: DriftProfile = { ...HTML5_PROFILE, enter: 0.25, exit: 0.1 };
+
+  it('(а) first correction above 0.15 uses 0.25 step; at the boundary uses 0.05', () => {
+    const slow = decide({ state: correcting(), samples: samples(0.5), baseRate: 1 });
+    expect(slow.decision).toEqual({ kind: 'fine', rate: 0.75 });
+    expect(slow.state.lastFineDirection).toBe(-1);
+    expect(slow.state.fineRedFlags).toBe(0);
+
+    const fast = decide({ state: correcting(), samples: samples(-0.5), baseRate: 1 });
+    expect(fast.decision).toEqual({ kind: 'fine', rate: 1.25 });
+    expect(fast.state.lastFineDirection).toBe(1);
+
+    const narrow: DriftProfile = { ...HTML5_PROFILE, enter: 0.1, exit: 0.05 };
+    expect(decide({ profile: narrow, state: correcting(), samples: samples(0.15), baseRate: 1 }).decision).toEqual({ kind: 'fine', rate: 0.95 });
+    expect(decide({ profile: narrow, state: correcting(), samples: samples(0.1500001), baseRate: 1 }).decision).toEqual({ kind: 'fine', rate: 0.75 });
+  });
+
+  it('(б) direction flip without settled cycles raises fineRedFlags to 2: |d|=0.3 → 0.05, |d|=0.6 → 0.25', () => {
+    const flipped = decide({ profile: bandProfile, state: correcting({ lastFineDirection: -1 }), samples: samples(-0.6), baseRate: 1 });
+    expect(flipped.decision).toEqual({ kind: 'fine', rate: 1.25 });
+    expect(flipped.state.fineRedFlags).toBe(2);
+    expect(flipped.state.lastFineDirection).toBe(1);
+    expect(flipped.state.fineSettled).toBe(0);
+
+    const small = decide({ profile: bandProfile, state: flipped.state, samples: samples(0.3), baseRate: 1 });
+    expect(small.decision).toEqual({ kind: 'fine', rate: 0.95 });
+    expect(small.state.fineRedFlags).toBe(4);
+
+    const large = decide({ profile: bandProfile, state: flipped.state, samples: samples(0.6), baseRate: 1 });
+    expect(large.decision).toEqual({ kind: 'fine', rate: 0.75 });
+    expect(large.state.fineRedFlags).toBe(4);
+  });
+
+  it('(б) one settled cycle gives a single red flag; threshold stays 0.15', () => {
+    const flipped = decide({ profile: bandProfile, state: correcting({ lastFineDirection: -1, fineSettled: 1 }), samples: samples(-0.6), baseRate: 1 });
+    expect(flipped.state.fineRedFlags).toBe(1);
+    const sameDirection = decide({ profile: bandProfile, state: { ...flipped.state, lastFineDirection: -1 }, samples: samples(0.3), baseRate: 1 });
+    expect(sameDirection.decision).toEqual({ kind: 'fine', rate: 0.75 });
+    expect(sameDirection.state.fineRedFlags).toBe(1);
+  });
+
+  it('(в) two quiet cycles settle and protect the next flip from a red flag', () => {
+    const quiet1 = decide({ profile: bandProfile, state: correcting({ lastFineDirection: -1 }), samples: samples(0.05) });
+    expect(quiet1.decision).toEqual({ kind: 'none' });
+    expect(quiet1.state.fineSettled).toBe(1);
+
+    const quiet2 = decide({ profile: bandProfile, state: quiet1.state, samples: samples(0.05) });
+    expect(quiet2.state.fineSettled).toBe(2);
+
+    const flip = decide({ profile: bandProfile, state: quiet2.state, samples: samples(-0.6), baseRate: 1 });
+    expect(flip.state.fineRedFlags).toBe(0);
+    expect(flip.decision).toEqual({ kind: 'fine', rate: 1.25 });
+  });
+
+  it('(г) pure reducer: new fields preserved on skip, copied and reset on fine', () => {
+    const state: DriftState = Object.freeze({
+      ...correcting(),
+      hardStamps: Object.freeze([1_000]),
+      lastFineDirection: -1,
+      fineRedFlags: 3,
+      fineSettled: 2,
+    });
+
+    const r = decide({ state, samples: samples(0.6), baseRate: 1 });
+    expect(r.decision).toEqual({ kind: 'fine', rate: 0.75 });
+    expect(r.state).not.toBe(state);
+    expect(r.state.lastFineDirection).toBe(-1);
+    expect(r.state.fineRedFlags).toBe(3);
+    expect(r.state.fineSettled).toBe(0);
+    expect(state.lastFineDirection).toBe(-1);
+    expect(state.fineRedFlags).toBe(3);
+    expect(state.fineSettled).toBe(2);
+
+    const skipped = decide({ state, samples: samples(0.6), gated: true });
+    expect(skipped.state).toEqual(state);
+    expect(skipped.state).not.toBe(state);
+    expect(skipped.decision).toEqual({ kind: 'none' });
+  });
+
+  it('clamp to the same rate → none, but fine state advances', () => {
+    const slow = decide({ state: correcting(), samples: samples(0.5), baseRate: 0.5 });
+    expect(slow.decision).toEqual({ kind: 'none' });
+    expect(slow.state.lastFineDirection).toBe(-1);
+    expect(slow.state.correcting).toBe(true);
+
+    const fast = decide({ state: correcting(), samples: samples(-0.5), baseRate: 2 });
+    expect(fast.decision).toEqual({ kind: 'none' });
+    expect(fast.state.lastFineDirection).toBe(1);
   });
 });
 
@@ -480,6 +572,9 @@ describe('purity (§0.2): input not mutated, output fresh, deterministic', () =>
     lastResyncAt: 2_000,
     stableSince: 3_000,
     hardStamps: Object.freeze([4_000, 5_000]),
+    lastFineDirection: 1,
+    fineRedFlags: 1,
+    fineSettled: 1,
   };
 
   it('never mutates input state or samples', () => {
@@ -526,6 +621,6 @@ describe('purity (§0.2): input not mutated, output fresh, deterministic', () =>
   it('works with a custom profile', () => {
     const profile: DriftProfile = { enter: 0.1, exit: 0.05, hard: 0.5, hardCooldownMs: 0, fineRate: true, stableMs: 0, resyncCooldownMs: 0 };
     const r = decideCorrection(baseInput({ profile, samples: samples(0.2) }));
-    expect(r.decision).toEqual({ kind: 'fine', rate: 0.95 });
+    expect(r.decision).toEqual({ kind: 'fine', rate: 0.75 });
   });
 });

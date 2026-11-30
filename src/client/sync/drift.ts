@@ -69,6 +69,9 @@ export interface DriftState {
   lastResyncAt: number | null;
   stableSince: number | null;
   hardStamps: readonly number[];
+  lastFineDirection: -1 | 0 | 1;
+  fineRedFlags: number;
+  fineSettled: number;
 }
 
 export const INITIAL_DRIFT_STATE: DriftState = Object.freeze({
@@ -77,6 +80,9 @@ export const INITIAL_DRIFT_STATE: DriftState = Object.freeze({
   lastResyncAt: null,
   stableSince: null,
   hardStamps: Object.freeze([] as number[]),
+  lastFineDirection: 0,
+  fineRedFlags: 0,
+  fineSettled: 0,
 });
 
 export interface DriftInput {
@@ -99,10 +105,16 @@ const NONE: Correction = { kind: 'none' };
 const STALLED_WINDOW_MS = 30_000;
 const STALLED_COUNT = 3;
 
-/** fineRate adjustment ±5% (§7.1, §7.2); rate clamped [0.5, 2]. */
-const FINE_ADJUST = 0.05;
+/** fineRate: rate clamped [0.5, 2] (§7.1, §7.2). */
 const FINE_MIN_RATE = 0.5;
 const FINE_MAX_RATE = 2;
+/** Anti-oscillation (VideoPlayerSync dump): a flip without settled ticks raises the step threshold. */
+const FINE_STEP_THRESHOLD = 0.15;
+const FINE_STEP_THRESHOLD_HOT = 0.5;
+const FINE_STEP_SMALL = 0.05;
+const FINE_STEP_LARGE = 0.25;
+const FINE_SETTLED_MAX = 2;
+const FINE_RED_FLAGS_HOT = 2;
 
 export function decideCorrection(input: DriftInput): { decision: Correction; state: DriftState } {
   const { profile, state, samples, target, now, baseRate } = input;
@@ -117,6 +129,8 @@ export function decideCorrection(input: DriftInput): { decision: Correction; sta
   if (samples.length < 3) return { decision: NONE, state: copyState(state) };
   const d = median3(samples);
   const absD = Math.abs(d);
+  const direction: -1 | 0 | 1 = d > 0 ? -1 : d < 0 ? 1 : 0;
+  const settled = absD < profile.exit ? Math.min(FINE_SETTLED_MAX, state.fineSettled + 1) : 0;
 
   let correcting = state.correcting;
   let stableSince = state.stableSince;
@@ -124,7 +138,7 @@ export function decideCorrection(input: DriftInput): { decision: Correction; sta
   // §7.1 hysteresis.
   if (!correcting && absD > profile.enter) correcting = true;
   else if (correcting && absD < profile.exit) {
-    return { decision: NONE, state: { ...copyState(state), correcting: false, stableSince: null } };
+    return { decision: NONE, state: { ...copyState(state), correcting: false, stableSince: null, fineSettled: settled } };
   }
 
   const hardStamps = state.hardStamps.slice();
@@ -139,7 +153,7 @@ export function decideCorrection(input: DriftInput): { decision: Correction; sta
     if (!cooldownOk) return keep({}, NONE);
     const stamps = pruneWindow(hardStamps, now);
     stamps.push(now);
-    const base = { lastHardAt: now, hardStamps: stamps };
+    const base = { lastHardAt: now, hardStamps: stamps, fineSettled: 0 };
     // §7.2: 3 hard events in (now − 30000, now] → stalled instead of the normal decision.
     if (stamps.length >= STALLED_COUNT) return { decision: { kind: 'stalled' }, state: { ...copyState(state), correcting, ...base } };
     if (profile.fineRate) return { decision: { kind: 'hard', target }, state: { ...copyState(state), correcting, ...base } };
@@ -163,13 +177,20 @@ export function decideCorrection(input: DriftInput): { decision: Correction; sta
   }
   stableSince = null;
 
-  // §7.1 fineRate, enter < |d| < hard: rate × (1 ± 0.05), clamped [0.5, 2].
   if (inBand && profile.fineRate) {
-    const rate = clamp(baseRate * (1 - FINE_ADJUST * (d > 0 ? 1 : -1)), FINE_MIN_RATE, FINE_MAX_RATE);
-    return keep({ stableSince }, { kind: 'fine', rate });
+    let fineRedFlags = state.fineRedFlags;
+    if (state.lastFineDirection !== 0 && state.lastFineDirection !== direction) {
+      fineRedFlags += state.fineSettled === 0 ? 2 : state.fineSettled === 1 ? 1 : 0;
+    }
+    const threshold = fineRedFlags >= FINE_RED_FLAGS_HOT ? FINE_STEP_THRESHOLD_HOT : FINE_STEP_THRESHOLD;
+    const step = absD > threshold ? FINE_STEP_LARGE : FINE_STEP_SMALL;
+    const rate = clamp(baseRate * (1 + direction * step), FINE_MIN_RATE, FINE_MAX_RATE);
+    const fineState = { stableSince, lastFineDirection: direction, fineRedFlags, fineSettled: 0 };
+    if (rate === baseRate) return keep(fineState, NONE);
+    return keep(fineState, { kind: 'fine', rate });
   }
 
-  return keep({ stableSince }, NONE);
+  return keep({ stableSince, fineSettled: settled }, NONE);
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -188,5 +209,8 @@ function copyState(state: DriftState): DriftState {
     lastResyncAt: state.lastResyncAt,
     stableSince: state.stableSince,
     hardStamps: state.hardStamps.slice(),
+    lastFineDirection: state.lastFineDirection,
+    fineRedFlags: state.fineRedFlags,
+    fineSettled: state.fineSettled,
   };
 }
