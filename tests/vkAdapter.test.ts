@@ -236,6 +236,49 @@ describe('VkAdapter', () => {
     expect(frame.contentWindow.postMessage.mock.calls.some(([msg]) => (msg as { method?: string }).method === 'setRate')).toBe(false);
   });
 
+  it('play() before inited does not arm BLOCKED watchdog', async () => {
+    vi.useFakeTimers();
+    const { host, emit } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    await expect(adapter.play()).resolves.toBe('playing');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(adapter.getPlayerState()).toBe('LOADING');
+    emit({ event: 'inited', time: 0, duration: 10, state: 'unstarted', videoId: '-1_2' });
+    await p;
+  });
+
+  it('after AUTO_NEXT commands are not sent until new inited', async () => {
+    vi.useFakeTimers();
+    const { host, frame, emit, setNow } = makeHost(1_000);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 10, new AbortController().signal);
+    emit({ event: 'inited', time: 10, duration: 541, state: 'unstarted', videoId: '-1_2' });
+    await p;
+    frame.contentWindow.postMessage.mockClear();
+    setNow(2_000);
+
+    emit({ event: 'inited', time: 20, duration: 541, state: 'unstarted', videoId: '-999_999' }, VK_ORIGIN);
+    await adapter.play();
+    await adapter.seek(30);
+    const methods = frame.contentWindow.postMessage.mock.calls.map(([msg]) => (msg as { method?: string }).method);
+    expect(methods).toEqual(['pause']);
+  });
+
+  it('time growth during play watchdog prevents BLOCKED', async () => {
+    vi.useFakeTimers();
+    const { host, emit, setNow } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    emit({ event: 'inited', time: 0, duration: 10, state: 'unstarted', videoId: '-1_2' });
+    await p;
+    await adapter.play();
+    setNow(1_000);
+    emit({ event: 'timeupdate', time: 0.4, duration: 10, state: 'paused', videoId: '-1_2' });
+    await vi.advanceTimersByTimeAsync(1_600);
+    expect(adapter.getPlayerState()).not.toBe('BLOCKED');
+  });
+
   it('destroy removes listener/watchdog/frame; late messages ignored', async () => {
     vi.useFakeTimers();
     const { host, frame, emit } = makeHost(0);

@@ -119,6 +119,7 @@ export class VkAdapter implements PlayerAdapter {
   private handleAutoNext(videoId: string, now: number): void {
     this.clearBlockWatchdog();
     this.post(vkCommand('pause'));
+    this.ready = false;
     this.events.onAutoNext?.(videoId);
     if (this.frame && this.source) {
       const { oid, videoId: id, hash } = this.source;
@@ -166,11 +167,18 @@ export class VkAdapter implements PlayerAdapter {
 
   async play(): Promise<'playing' | 'blocked' | 'timeout'> {
     if (this.state.blocked) return 'blocked';
+    if (!this.ready) {
+      return 'playing';
+    }
     this.post(vkCommand('play'));
     this.clearBlockWatchdog();
+    const startTime = this.state.snapshot?.time ?? this.getTime() ?? this.startPos;
     this.blockWatchdog = setTimeout(() => {
       this.blockWatchdog = null;
+      const nowTime = this.state.snapshot?.time ?? this.getTime();
       if (this.state.snapshot?.state === 'playing') return;
+      if (nowTime !== null && nowTime > startTime + 0.05) return;
+      console.debug('[vk] BLOCKED watchdog fired', { elapsedMs: this.host.now() - (this.loadAt ?? 0), startTime, nowTime });
       this.state = { ...this.state, blocked: true }; // §12.3: only a human tap clears it
     }, BLOCK_MS);
     return 'playing';
@@ -188,6 +196,10 @@ export class VkAdapter implements PlayerAdapter {
 
   async seek(sec: number): Promise<void> {
     this.clearBlockWatchdog();
+    if (!this.ready) {
+      this.startPos = sec;
+      return;
+    }
     this.post(vkCommand('seek', sec));
     this.state = { ...this.state, lastTime: sec, settleUntil: 0 };
     const snap = this.state.snapshot;
