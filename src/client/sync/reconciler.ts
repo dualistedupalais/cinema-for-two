@@ -119,13 +119,13 @@ function applyHuman(
     effects.push({ kind: 'command', cmd: { type: 'cmd.seek', pos } }); // on release (§7.2)
     effects.push({ kind: 'seek', sec: pos }); // §6.5: move now; the server echo must not seek twice
     s = withPlayer(addLedger(s, { kind: 'seek', at: ev.at }), 'SEEKING', ev.at);
-    return { s, paused: false, seeked: true };
+    return { s: { ...s, samples: [] }, paused: false, seeked: true };
   }
   // pause: optimistic local + server + ledger (§7.2).
   effects.push({ kind: 'command', cmd: { type: 'cmd.pause' } });
   effects.push({ kind: 'pause' });
   s = addLedger(s, { kind: 'pause', at: ev.at });
-  return { s, paused: true, seeked: false };
+  return { s: { ...s, samples: [] }, paused: true, seeked: false };
 }
 
 function applyPlayer(
@@ -189,7 +189,7 @@ function applyMedia(
   const startPos = Math.max(0, expectedPos(input.playback, input.serverNow)); // §5.1
   effects.push({ kind: 'load', media: input.media, startPos });
   s = addLedger(s, { kind: 'load', at: input.now });
-  s = { ...s, mediaId: input.media.id, coldStart: true }; // §7.5 cold start
+  s = { ...s, mediaId: input.media.id, coldStart: true, samples: [] }; // §7.5 cold start
   return { s, changed: true };
 }
 
@@ -210,7 +210,8 @@ function applyServerSeek(
   const target = expectedPos(input.playback, input.serverNow);
   if (Math.abs(input.localPos - target) <= PAUSE_SEEK_EPS_S) return s;
   effects.push({ kind: 'seek', sec: target });
-  return withPlayer(addLedger(s, { kind: 'seek', at: input.now }), 'SEEKING', input.now);
+  s = withPlayer(addLedger(s, { kind: 'seek', at: input.now }), 'SEEKING', input.now);
+  return { ...s, samples: [] };
 }
 
 // ---- 3. server intent change ----
@@ -307,7 +308,7 @@ function applyCorrection(
       // §7.2: a local hard seek is silent. Reporting its transient SEEKING as
       // `loading` makes the DO freeze the barrier and reschedule; skip one
       // report cycle so the next report carries the restored PLAYING state.
-      return { ...withPlayer(s, 'SEEKING', now), lastReportAt: now, lastReportState: 'loading' };
+      return { ...withPlayer(s, 'SEEKING', now), lastReportAt: now, lastReportState: 'loading', samples: [] };
     case 'resync':
       effects.push({ kind: 'command', cmd: { type: 'cmd.resync' } }); // §0.4(в)/§7.2 auto-resync
       return addLedger(s, { kind: 'resync', at: now });

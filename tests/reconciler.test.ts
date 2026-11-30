@@ -359,7 +359,7 @@ describe('startAt', () => {
 // ---- 5. drift (§7/§7.1/§7.2/§8.2) ----
 
 function playingState(over: Partial<ReconcileState> = {}): ReconcileState {
-  return state({ player: 'PLAYING', lastIntent: 'play', warmupUntil: 0, ...over });
+  return state({ player: 'PLAYING', lastIntent: 'play', warmupUntil: 0, mediaId: 'm1', lastEpoch: 1, lastUserSeq: 0, ...over });
 }
 
 /** drift such that median3 sample = `d`. */
@@ -606,6 +606,36 @@ describe('SEEKING recovery', () => {
   });
 });
 
+describe('drift samples reset', () => {
+  it('human seek clears samples', () => {
+    const s = playingState({ samples: [1, 2, 3], lastIntent: 'play' });
+    const r = reconcile(s, input({ events: [{ kind: 'human', action: 'seek', pos: 20, at: 1000 }] }));
+    expect(r.state.samples).toEqual([]);
+  });
+
+  it('server seek clears samples', () => {
+    const s = playingState({ mediaId: 'm1', samples: [1, 2, 3], lastEpoch: 1, lastUserSeq: 0, lastIntent: 'play' });
+    const r = reconcile(s, input({ playback: playback({ intent: 'play', pos: 40, anchorAt: 1000, startAt: 1000, epoch: 2, userSeq: 1 }), localPos: 10, serverNow: 1000 }));
+    expect(effectsOf('seek', r).length).toBe(1);
+    expect(r.state.samples).toEqual([]);
+  });
+
+  it('media change clears samples', () => {
+    const s = playingState({ mediaId: 'old', samples: [1, 2, 3], lastIntent: 'play' });
+    const r = reconcile(s, input({ media, playback: playback({ intent: 'pause', pos: 0 }) }));
+    expect(r.state.samples).toEqual([]);
+  });
+
+  it('old samples do not cause correction after seek', () => {
+    const s = playingState({ samples: [5, 5, 5], lastIntent: 'play', warmupUntil: 0, driftState: { ...INITIAL_DRIFT_STATE, correcting: true } });
+    const seeked = reconcile(s, input({ events: [{ kind: 'human', action: 'seek', pos: 10, at: 1000 }], localPos: 10, serverNow: 1000, playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000 }) }));
+    expect(seeked.state.samples).toEqual([]);
+    const after = reconcile(seeked.state, input({ now: 3000, localPos: 10.1, serverNow: 3000, playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000, epoch: 1, userSeq: 0 }) }));
+    const corrections = after.effects.filter((e) => e.kind === 'seek' || e.kind === 'setRate' || (e.kind === 'command' && e.cmd.type === 'cmd.resync'));
+    expect(corrections).toHaveLength(0);
+  });
+});
+
 describe('ad drift guard', () => {
   it('adSuspect: no correction on huge drift and samples cleared', () => {
     const s = playingState({ samples: [50, 50, 50], warmupUntil: 0 });
@@ -628,12 +658,13 @@ describe('ad drift guard', () => {
   });
 
   it('duration 0 does not trigger duration guard', () => {
-    const s = playingState({ samples: [2, 2, 2], warmupUntil: 0, driftState: { ...INITIAL_DRIFT_STATE, correcting: true } });
+    const s = playingState({ samples: [0.5, 0.5, 0.5], warmupUntil: 0, driftState: { ...INITIAL_DRIFT_STATE, correcting: true } });
     const r = reconcile(s, input({
       playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000 }),
-      localPos: 12.5, serverNow: 1000, duration: 0,
+      localPos: 10.5, serverNow: 1000, duration: 0,
     }));
-    expect(r.state.samples.length).toBeGreaterThan(0);
+    const corrections = r.effects.filter((e) => e.kind === 'seek' || e.kind === 'setRate' || (e.kind === 'command' && e.cmd.type === 'cmd.resync'));
+    expect(corrections.length).toBeGreaterThan(0);
   });
 
   it('normal drift still corrected without ad/duration outlier', () => {
