@@ -1,6 +1,5 @@
 import type { ClientMessage, Media, MediaKind } from '../../shared/protocol';
 import { mediaKey } from '../../shared/mediaKey';
-import { vkPageUrl } from '../../shared/vkVideoPage';
 import { clockFresh, median, rtt, serverNow } from '../net/clock';
 import { Html5Adapter } from '../player/html5';
 import { VkAdapter, VkUnavailableError } from '../player/vk';
@@ -16,7 +15,7 @@ import { runEffects } from './effectRunner';
 import { reportEnded } from './reportEnded';
 import { readCache, offsetKey } from './localCache';
 import { strings } from '../ui/strings';
-import { addEvent, blocked, bufferedAhead, clock, duration, idlePrompt, localPos, manual, playerState, room, seat, statusText, vkErrorUrl, vkGate, vkNotice } from './store';
+import { addEvent, blocked, bufferedAhead, clock, duration, idlePrompt, localPos, manual, playerState, room, seat, statusText, vkGate, vkNotice } from './store';
 
 export interface BridgeConfig {
   video: HTMLVideoElement;
@@ -90,7 +89,6 @@ function ensureAdapter(media: Media | null): void {
     shield.reset();
     ytAd = false;
     vkNotice.value = null;
-    vkErrorUrl.value = null;
     adapter = new YouTubeAdapter(browserYouTubeHost(), stage ?? config.video, location.origin, {
       onError: (text) => { vkNotice.value = text; addEvent(text); },
       onRecovered: () => { if (vkNotice.value === YT_API_ERROR) vkNotice.value = null; },
@@ -98,7 +96,7 @@ function ensureAdapter(media: Media | null): void {
       onAdEnd: () => { ytAd = false; vkNotice.value = null; },
     });
   } else if (kind === 'vk') {
-    shield.arm(shieldContext());
+    shield.arm();
     adapter = new VkAdapter(browserVkHost(stage ?? config.video), {
       onSnapshot: (snap) => shield.onSnapshot(snap, shieldContext()),
       onAutoNext: () => {
@@ -111,7 +109,6 @@ function ensureAdapter(media: Media | null): void {
     shield.reset();
     ytAd = false;
     vkNotice.value = null;
-    vkErrorUrl.value = null;
     adapter = new Html5Adapter(config.video);
   }
   vkGate.value = shield.gate;
@@ -141,7 +138,6 @@ function tick(): void {
     cancelPlay(); // §6.5: a new epoch or a cancelled startAt invalidates the pending timer
     startKey = playbackKey;
   }
-  shield.tick(local);
   vkGate.value = shield.gate;
   if (vkNotice.value === AUTO_NEXT_TEXT && local >= noticeUntil) vkNotice.value = null;
   const media = room.value.media;
@@ -192,19 +188,17 @@ function tick(): void {
     onLoadError: (err) => {
       if (/abort/i.test(err.message)) return;
       if (adapterKind === 'youtube') {
-        vkNotice.value = 'YouTube не загрузился. Попробуйте открыть видео отдельно.';
+        vkNotice.value = 'YouTube не загрузился.';
         addEvent('YouTube: таймаут инициализации IFrame API (§10.3)');
         return;
       }
       if (adapterKind !== 'vk') return;
-      const source = room.value?.media?.source;
-      vkErrorUrl.value = source?.kind === 'vk' ? vkPageUrl(source.oid, source.videoId) : null;
       const unavailable = err instanceof VkUnavailableError;
       const text = unavailable ? strings.vkUnavailableError : 'VK не отвечает. Включён ручной режим — синхронизируйтесь вручную.';
       shield.error({ ...shieldContext(), errorText: text });
       vkGate.value = shield.gate;
       if (!unavailable) manual.value = true;
-      addEvent(unavailable ? 'VK: видео недоступно — открыть в VK (§9.5)' : 'VK: нет inited за 4 с — ручной режим (§9.5)');
+      addEvent(unavailable ? 'VK: видео недоступно (§9.5)' : 'VK: нет inited за 4 с — ручной режим (§9.5)');
     },
     cancelPlayAt: cancelPlay,
     schedulePlayAt: (at, call) => {
@@ -263,15 +257,11 @@ export function unblockPlayer(): void {
   tick();
 }
 
-/** §9.2(7)/§9.3: the four shield gates; human taps never send commands here. */
-export function vkShieldAction(kind: 'sound' | 'settings' | 'ad' | 'notAd' | 'dismiss'): void {
+/** §9.3: ad answers only; no player event becomes a command. */
+export function vkShieldAction(kind: 'ad' | 'notAd'): void {
   const ctx = shieldContext();
-  if (kind === 'sound') adapter?.setMuted(false); // [ASSUMPTION] the iframe tap still owns the sound grant (§4.7)
-  if (kind === 'sound') shield.sound(ctx);
-  if (kind === 'settings') shield.settings(ctx);
   if (kind === 'ad') shield.ad(ctx);
   if (kind === 'notAd') shield.notAd(ctx);
-  if (kind === 'dismiss') shield.settings(ctx);
   vkGate.value = shield.gate;
 }
 
@@ -294,7 +284,6 @@ export function stopBridge(): void {
   ytAd = false;
   vkGate.value = null;
   vkNotice.value = null;
-  vkErrorUrl.value = null;
   config?.video.parentElement?.classList.remove('vk-mode', 'youtube-mode');
   config = null;
   adapter = null;

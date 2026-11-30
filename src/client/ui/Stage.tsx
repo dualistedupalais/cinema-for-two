@@ -8,7 +8,6 @@ export interface StageProps {
   statusText?: string | null;
   blocked?: boolean;
   onUnblock?: () => void;
-  onOpenYouTube?: () => void;
   loading?: boolean;
   shielded?: boolean;
   onFullscreen?: () => void;
@@ -52,11 +51,6 @@ export function Stage(props: StageProps): JSX.Element {
               onClick={props.onUnblock}
             >
               {strings.unblock}
-            </button>
-          )}
-          {props.onOpenYouTube && (
-            <button class="primary stage-external" type="button" onClick={props.onOpenYouTube}>
-              {strings.videoOpenYoutube}
             </button>
           )}
         </div>

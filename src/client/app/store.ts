@@ -33,12 +33,10 @@ export const duration = signal(0);
 export const bufferedAhead = signal<number | null>(null);
 export const statusText = signal<string | null>(null);
 export const blocked = signal(false);
-/** §9.2(7)/§9.3: VK only — the active shield gate, mirrored for the UI. */
+/** §9.3: VK only — the active ad gate, mirrored for the UI. */
 export const vkGate = signal<VkGate>(null);
 /** §9.3: ad/AUTO_NEXT banner above the iframe; cleared by reconciled status otherwise. */
 export const vkNotice = signal<string | null>(null);
-/** §9.5: "Открыть в VK" uses the media's documented embed URL; null when unknown. */
-export const vkErrorUrl = signal<string | null>(null);
 /** §20 №4/№8: ephemeral reaction/pulse; auto-cleared by the UI after the animation. */
 export const reaction = signal<{ emoji: string; pos: number; by: SeatId; kind: 'moment' | 'pulse'; at: number } | null>(null);
 /** §20 №12: «Ещё раз» rewinds to the last reaction, not to an arbitrary timestamp. */
