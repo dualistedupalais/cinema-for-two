@@ -1,18 +1,13 @@
 import type { VkFrame, VkHost } from './vk';
 
-/**
- * §9.1: real DOM transport; no sandbox, allow-list copied from the user's export.
- * [ASSUMPTION] no-referrer reproduces the direct-tab request, where VK accepted the same URL.
- */
+/** §9.1: real DOM transport; no sandbox, allow-list exactly as documented. */
 export function browserVkHost(parent: HTMLElement): VkHost {
   let current: HTMLIFrameElement | null = null;
   return {
     create(): VkFrame {
       const frame = document.createElement('iframe');
       current = frame;
-      frame.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock');
-      frame.setAttribute('allowfullscreen', '');
-      frame.setAttribute('referrerpolicy', 'no-referrer');
+      frame.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
       parent.appendChild(frame);
       return {
         get contentWindow() {
