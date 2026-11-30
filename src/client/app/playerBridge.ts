@@ -181,6 +181,15 @@ function tick(): void {
     events: queue,
   });
   queue = [];
+  for (const e of result.effects) {
+    if (e.kind === 'seek' || e.kind === 'command' || e.kind === 'load' || e.kind === 'playAt') {
+      const line = `[sync] ${JSON.stringify(e)} pos=${adapter.getTime()} dur=${adapter.getDuration()} ` +
+        `reconciler=${state.player} adapter=${adapter.getPlayerState?.()} ad=${shield.suspected || ytAd} ` +
+        `server=${room.value.playback.pos}@${room.value.playback.intent}/e${room.value.playback.epoch}`;
+      console.debug(line);
+      addEvent(line);
+    }
+  }
   state = result.state;
   runEffects(result.effects, {
     adapter,
