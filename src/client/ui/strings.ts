@@ -250,7 +250,7 @@ export const strings = {
   roomTopSeats: 'Участники',
   roomTopSeatsIcon: '◍',
   roomTopSettingsIcon: '⚙',
-  roomTopDebugIcon: '…',
+  roomTopDebugIcon: 'ⓘ',
   roomTopSeparator: '•',
   roomTopSynced: 'Синх',
   roomTopSyncing: 'догоняем…',

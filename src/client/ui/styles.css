@@ -2213,6 +2213,23 @@ button:disabled {
   text-transform: uppercase;
 }
 
+.room-topbar-debug {
+  flex: 0 0 auto;
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.room-topbar-debug-label {
+  font-weight: 600;
+}
+
 .room-topbar-icon:active {
   background: rgba(224, 90, 112, 0.28);
 }
