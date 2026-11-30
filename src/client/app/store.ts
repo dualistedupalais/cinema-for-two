@@ -67,5 +67,5 @@ export function addReportSample(sample: ReportSample): void {
 
 export function addEvent(text: string): void {
   const stamp = new Date().toLocaleTimeString('ru-RU');
-  events.value = [`${stamp} ${text}`, ...events.value].slice(0, 30);
+  events.value = [`${stamp} ${text}`, ...events.value].slice(0, 200);
 }
