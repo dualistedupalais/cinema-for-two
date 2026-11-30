@@ -18,15 +18,9 @@ import { Queue } from '../ui/Queue';
 import { LightsOut } from '../ui/LightsOut';
 import { Recap } from '../ui/Recap';
 import { Hint } from '../ui/Hint';
-import { Capsule } from '../ui/Capsule';
 import { Finale } from '../ui/Finale';
-import { CapsuleWatcher } from './capsules';
 import { HintWatcher } from './hintWatcher';
 import { useExplain } from './useExplain';
-import { useReactions } from './useReactions';
-import { Reactions } from '../ui/Reactions';
-import { Countdown } from '../ui/Countdown';
-import { Together } from '../ui/Together';
 import { initBridge, stopBridge, unblockPlayer, vkShieldAction, youtubeAd } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
 import { blessAfterJoin } from '../player/bless';
@@ -37,7 +31,7 @@ import { startAtCancelled } from './eveningReport';
 import {
   addLinkToQueue, answerProposal, answerResume, clearHint,
   clearRecap, copyLink, joinRoom, leaveRoom, loadLink, loadLocalFile, moveQueueItem,
-  rotateLink, roomUrl, seekTo, sendChat, sendProposal, sendRating, sendSeen,
+  rotateLink, roomUrl, seekTo, sendChat, sendProposal, sendRating,
   sendToServer, sendTyping, setManual, syncNow, systemEventAt, toggleLightsOut,
   togglePlay, updateProfile, watchAgain,
 } from './actions';
@@ -59,10 +53,6 @@ export function App() {
   const lastFinger = useRef('');
   const watcher = useRef<HintWatcher | null>(null);
   if (!watcher.current) watcher.current = new HintWatcher();
-  const capsules = useRef<CapsuleWatcher | null>(null);
-  if (!capsules.current) capsules.current = new CapsuleWatcher();
-  type CapsuleView = { emoji: string; pos: number; by: SeatId; name: string; color: string } | null;
-  const [capsule, setCapsule] = useState<CapsuleView>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const settingsOpen = useSignal(false);
@@ -128,27 +118,9 @@ export function App() {
     B: room.value?.seats.B?.color ?? '#8d8d99',
   };
   const explainView = useExplain(partner, clock.value.samples, now);
-  const reactions = useReactions(inRoom && !!room.value, localPos.value, playback);
-  const moments = room.value?.moments;
   const youtubeVideoId = room.value?.media?.source.kind === 'youtube'
     ? room.value.media.source.videoId
     : null;
-
-  // §20 №17: capsules are client-side; the server only records `seen`.
-  useEffect(() => {
-    if (!inRoom || !seat.value) return;
-    const found = capsules.current?.observe(moments ?? [], seat.value, localPos.value, Date.now());
-    if (!found) return;
-    const from = room.value?.seats[found.by];
-    setCapsule({ ...found, name: from?.name || found.by, color: from?.color ?? '#8d8d99' });
-    sendSeen(found.id);
-  }, [inRoom, localPos.value, moments]);
-
-  useEffect(() => {
-    if (!capsule) return;
-    const timer = window.setTimeout(() => setCapsule(null), 4_000);
-    return () => clearTimeout(timer);
-  }, [capsule]);
 
   useEffect(() => {
     if (!inRoom) return;
@@ -294,15 +266,6 @@ export function App() {
                 format={fmtTime}
               />
             )}
-            <Countdown value={reactions.countdown} />
-            <Together value={reactions.together} format={reactions.format} />
-            <Reactions
-              reaction={reactions.reaction}
-              hold={reactions.hold}
-              onReact={reactions.react}
-              onHold={reactions.holdTap}
-              onResume={reactions.hold ? reactions.resume : undefined}
-            />
             <div class="notice-stack">
               <Prompts
                 proposal={proposal.value}
@@ -346,7 +309,6 @@ export function App() {
                 onBringPartner={sendProposal}
                 format={fmtTime}
               />
-              <Capsule value={capsule} format={fmtTime} />
             </div>
             <LightsOut on={lightsOut.value} onToggle={toggleLightsOut} />
           </div>
