@@ -555,6 +555,57 @@ describe('playerReportState', () => {
   });
 });
 
+describe('SEEKING recovery', () => {
+  it('after seek and PLAYING state after warmup, drift corrections resume', () => {
+    const base = clean({
+      player: 'PLAYING',
+      lastIntent: 'play',
+      warmupUntil: 0,
+      samples: [],
+      driftState: { ...INITIAL_DRIFT_STATE, correcting: true },
+    });
+    const seeked = reconcile(base, input({
+      now: 1000,
+      serverNow: 1000,
+      playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000, epoch: 2, userSeq: 1 }),
+      localPos: 10,
+      events: [{ kind: 'human', action: 'seek', pos: 10, at: 1000 }],
+    }));
+    expect(seeked.state.player).toBe('SEEKING');
+
+    const warmed = reconcile(seeked.state, input({
+      now: 3000,
+      serverNow: 3000,
+      playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000, epoch: 2, userSeq: 1 }),
+      localPos: 12,
+      events: [{ kind: 'playerState', state: 'PLAYING', at: 3000 }],
+    }));
+    expect(warmed.state.player).toBe('PLAYING');
+
+    const drifted = reconcile(warmed.state, input({
+      now: 3500,
+      serverNow: 3500,
+      playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000, epoch: 2, userSeq: 1 }),
+      localPos: 14.5,
+    }));
+    const drifted2 = reconcile(drifted.state, input({
+      now: 4000,
+      serverNow: 4000,
+      playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000, epoch: 2, userSeq: 1 }),
+      localPos: 15,
+    }));
+    const drifted3 = reconcile(drifted2.state, input({
+      now: 4500,
+      serverNow: 4500,
+      playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000, epoch: 2, userSeq: 1 }),
+      localPos: 15.5,
+    }));
+    const corrections = [...drifted.effects, ...drifted2.effects, ...drifted3.effects]
+      .filter((e) => e.kind === 'seek' || e.kind === 'setRate' || (e.kind === 'command' && e.cmd.type === 'cmd.resync'));
+    expect(corrections.length).toBeGreaterThan(0);
+  });
+});
+
 // ---- purity ----
 
 describe('purity', () => {

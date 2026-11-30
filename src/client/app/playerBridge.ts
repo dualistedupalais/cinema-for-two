@@ -15,6 +15,7 @@ import { INITIAL_RECONCILE_STATE, type ReconcileEvent, type ReconcileState } fro
 import { runEffects } from './effectRunner';
 import { reportEnded } from './reportEnded';
 import { readCache, offsetKey } from './localCache';
+import { playerStateToEmit } from './playerStateSignal';
 import { strings } from '../ui/strings';
 import { addEvent, blocked, bufferedAhead, clock, duration, idlePrompt, localPos, manual, playerState, room, seat, statusText, vkGate, vkNotice } from './store';
 
@@ -129,10 +130,11 @@ function tick(): void {
   const local = performance.timeOrigin + mono;
   // §8.2: without this event the reconciler stays IDLE, reports `loading`,
   // and the DO never clears the barrier — so `startAt` / `play()` never happen.
-  const nextObserved = adapter.getPlayerState?.() ?? 'IDLE';
-  if (nextObserved !== observed) {
-    observed = nextObserved;
-    queue.push({ kind: 'playerState', state: nextObserved, at: local });
+  const adapterNow = adapter.getPlayerState?.() ?? 'IDLE';
+  const emitState = playerStateToEmit(observed, adapterNow, state.player, state.warmupUntil, local);
+  if (emitState !== null) {
+    observed = adapterNow;
+    queue.push({ kind: 'playerState', state: emitState, at: local });
   }
   const playback = room.value.playback;
   const playbackKey = `${playback.epoch}:${playback.startAt ?? '-'}`;
@@ -227,7 +229,11 @@ function tick(): void {
     followerReassertAt = local;
     void adapter.play();
   }
-  playerState.value = state.player;
+  const adapterNowState = adapter.getPlayerState?.() ?? 'IDLE';
+  const uiStuckSeeking = state.player === 'SEEKING'
+    && adapterNowState === 'PLAYING'
+    && local >= (state.warmupUntil ?? 0);
+  playerState.value = uiStuckSeeking ? adapterNowState : state.player;
   localPos.value = adapter.getTime() ?? 0;
   duration.value = adapter.getDuration() ?? 0;
   if (bufferedAhead.value !== ahead) bufferedAhead.value = ahead;

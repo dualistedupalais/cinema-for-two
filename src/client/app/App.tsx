@@ -180,7 +180,7 @@ export function App() {
                 videoRef={bindVideo}
                 statusText={statusText.value}
                 blocked={blocked.value}
-                loading={playerState.value === 'STARTING' || playerState.value === 'SEEKING'}
+                loading={playerState.value === 'LOADING' || playerState.value === 'STALLED' || playerState.value === 'STARTING'}
                 onUnblock={unblockPlayer}
                 shielded={room.value.media?.kind === 'youtube'}
                 onTap={() => { if (blocked.value) unblockPlayer(); else togglePlay(); }}
