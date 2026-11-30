@@ -172,7 +172,6 @@ export const strings = {
   vkAdYes: 'У меня реклама',
   vkAdNo: 'Это не реклама, я сам',
   vkUnavailableError: 'Видео недоступно.',
-  vkOpen: 'Открыть в VK',
   chat: 'Чат',
   chatOpen: 'Открыть чат',
   chatClose: 'Свернуть чат',

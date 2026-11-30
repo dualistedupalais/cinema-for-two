@@ -2,7 +2,6 @@ import { useSignal } from '@preact/signals';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { SEAT_IDS, type SeatId } from '../../shared/protocol';
 import { canControl, hostSeat } from '../../shared/host';
-import { vkPageUrl } from '../../shared/vkVideoPage';
 import { Debug } from '../ui/Debug';
 import { Gate } from '../ui/Gate';
 import { Controls } from '../ui/Controls';
@@ -25,7 +24,6 @@ import { useExplain } from './useExplain';
 import { initBridge, stopBridge, unblockPlayer, vkShieldAction } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
 import { blessAfterJoin } from '../player/bless';
-import { vkPlayerOrigin } from '../player/vkProtocol';
 import { installFullscreenRotation, toggleRoomFullscreen } from './roomFullscreen';
 import { fingerToast } from './seatStatus';
 import { partnerTime } from './partnerTime';
@@ -119,11 +117,6 @@ export function App() {
     B: room.value?.seats.B?.color ?? '#8d8d99',
   };
   const explainView = useExplain(partner, clock.value.samples, now);
-  const vkUnavailableSource = statusText.value === strings.vkUnavailableError
-    && room.value?.media?.kind === 'vk'
-    && room.value.media.source.kind === 'vk'
-    ? room.value.media.source
-    : null;
 
   useEffect(() => {
     if (!inRoom) return;
@@ -221,19 +214,6 @@ export function App() {
                       <span aria-hidden="true">{strings.stageFullscreenIcon}</span>
                     </button>
                     <LightsOut on={lightsOut.value} onToggle={toggleLightsOut} />
-                    {vkUnavailableSource && (
-                      <button
-                        class="ghost"
-                        type="button"
-                        onClick={() => {
-                          const origin = vkPlayerOrigin(vkUnavailableSource.embedUrl);
-                          const url = vkPageUrl(vkUnavailableSource.oid, vkUnavailableSource.videoId, origin);
-                          window.open(url, '_blank', 'noopener,noreferrer');
-                        }}
-                      >
-                        {strings.vkOpen}
-                      </button>
-                    )}
                   </div>
                 )}
               />
