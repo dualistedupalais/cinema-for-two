@@ -76,6 +76,14 @@ export function RoomTopBar(props: RoomTopBarProps): JSX.Element {
             <span aria-hidden="true">{strings.roomTopDebugIcon}</span>
             <span class="room-topbar-debug-label">{strings.debug}</span>
           </button>
+          <button
+            class="room-topbar-icon room-topbar-report"
+            type="button"
+            aria-label={strings.reportButton}
+            onClick={props.onDebug}
+          >
+            <span class="room-topbar-report-label">{strings.reportButton}</span>
+          </button>
         </div>
       </div>
       {toast ? <p class="room-topbar-toast" role="status" aria-live="polite">{toast}</p> : null}

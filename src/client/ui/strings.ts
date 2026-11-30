@@ -68,6 +68,7 @@ export const strings = {
   clipboardFailed: 'Не получилось скопировать — выдели ссылку вручную',
   reportCopyFailed: 'Не получилось скопировать — выдели отчёт вручную',
   reportTitle: 'Отчёт вечера',
+  reportButton: 'Отчёт',
   reportCopy: 'Скопировать отчёт',
   reportHealth: 'Здоровье вечера',
   healthGreen: 'Спокойно',

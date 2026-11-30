@@ -2213,7 +2213,8 @@ button:disabled {
   text-transform: uppercase;
 }
 
-.room-topbar-debug {
+.room-topbar-debug,
+.room-topbar-report {
   flex: 0 0 auto;
   width: auto;
   display: inline-flex;
@@ -2226,7 +2227,8 @@ button:disabled {
   white-space: nowrap;
 }
 
-.room-topbar-debug-label {
+.room-topbar-debug-label,
+.room-topbar-report-label {
   font-weight: 600;
 }
 
