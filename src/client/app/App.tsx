@@ -21,7 +21,7 @@ import { Hint } from '../ui/Hint';
 import { Finale } from '../ui/Finale';
 import { HintWatcher } from './hintWatcher';
 import { useExplain } from './useExplain';
-import { initBridge, stopBridge, unblockPlayer, vkShieldAction, youtubeAd } from './playerBridge';
+import { initBridge, stopBridge, unblockPlayer, vkShieldAction } from './playerBridge';
 import { enterPip, initPlatform } from './platformBridge';
 import { blessAfterJoin } from '../player/bless';
 import { installFullscreenRotation, toggleRoomFullscreen } from './roomFullscreen';
@@ -212,7 +212,6 @@ export function App() {
                 manual={manual.value}
                 onManualChange={setManual}
                 partnerMark={explainView.mark}
-                onAd={room.value.media?.kind === 'youtube' ? youtubeAd : undefined}
                 onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url')
                   && video.current
                   ? () => { if (video.current) void enterPip(video.current); }

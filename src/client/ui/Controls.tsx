@@ -18,7 +18,6 @@ export interface ControlsProps {
   onSyncNow: () => void;
   manual: boolean;
   onManualChange: (value: boolean) => void;
-  onAd?: () => void;
   onPip?: () => void;
   onWatchAgain?: () => void;
   /** §20 №18: метка партнёра на таймлайне; пусто — подписи нет. */
@@ -131,11 +130,6 @@ export function Controls(props: ControlsProps): JSX.Element {
             onClick={props.onWatchAgain}
           >
             {strings.watchAgain()}
-          </button>
-        )}
-        {props.onAd && (
-          <button class="ghost controls-ad" type="button" onClick={props.onAd}>
-            {strings.ytAd}
           </button>
         )}
         {props.onPip && (
