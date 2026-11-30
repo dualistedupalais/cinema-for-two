@@ -52,6 +52,7 @@ class FakePlayer implements YouTubePlayer {
   mute = vi.fn<YouTubePlayer['mute']>(() => {});
   unMute = vi.fn<YouTubePlayer['unMute']>(() => {});
   loadVideoById = vi.fn<YouTubePlayer['loadVideoById']>(() => {});
+  cueVideoById = vi.fn<YouTubePlayer['cueVideoById']>(() => {});
   destroy = vi.fn<YouTubePlayer['destroy']>(() => {});
 }
 
@@ -157,7 +158,7 @@ describe('YouTubeAdapter (§8, §10)', () => {
     await expect(promise).resolves.toBeUndefined();
   });
 
-  it('reuses the same iframe on a second load: loadVideoById, no new create or mount', async () => {
+  it('reuses the same iframe on a second load: cueVideoById waits for cued, no autostart', async () => {
     const onAd = vi.fn<() => void>();
     const h = makeHarness({ onAd });
     await loadReady(h, 5);
@@ -168,6 +169,9 @@ describe('YouTubeAdapter (§8, §10)', () => {
 
     const nextId = 'bX3kQ9wL2mZ';
     const promise = h.adapter.load(ytMedia(nextId), 17.25, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.player.playVideo).not.toHaveBeenCalled(); // no autostart past barrier
+    h.handlers.onStateChange(5);
     await expect(promise).resolves.toBeUndefined();
 
     expect(h.createCalls).toHaveLength(1);
@@ -175,8 +179,9 @@ describe('YouTubeAdapter (§8, §10)', () => {
     expect(h.mount).toBe(firstMount);
     expect(h.parent.children).toEqual([firstMount as unknown as HTMLElement]);
     expect(firstMount.removed).toBe(false);
-    expect(h.player.loadVideoById).toHaveBeenCalledTimes(1);
-    expect(h.player.loadVideoById).toHaveBeenCalledWith(nextId, 17.25);
+    expect(h.player.cueVideoById).toHaveBeenCalledTimes(1);
+    expect(h.player.cueVideoById).toHaveBeenCalledWith(nextId, 17.25);
+    expect(h.player.loadVideoById).not.toHaveBeenCalled();
     expect(h.player.destroy).not.toHaveBeenCalled();
     expect(h.player.seekTo).toHaveBeenCalledTimes(1);
     expect(h.player.seekTo).toHaveBeenCalledWith(5, true);
@@ -431,5 +436,46 @@ describe('YouTubeAdapter (§8, §10)', () => {
     );
     await vi.advanceTimersByTimeAsync(5000);
     expect(settled).toBe(false);
+  });
+
+  it('cued load waits for state 5 before resolving', async () => {
+    const h = makeHarness();
+    await loadReady(h);
+    const p = h.adapter.load(ytMedia('nextVideoId'), 0, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(0);
+    let settled = false;
+    void p.then(() => { settled = true; }, () => { settled = true; });
+    expect(settled).toBe(false);
+    h.handlers.onStateChange(5);
+    await expect(p).resolves.toBeUndefined();
+  });
+
+  it('destroy during cued load rejects the promise', async () => {
+    const h = makeHarness();
+    await loadReady(h);
+    const p = h.adapter.load(ytMedia('nextVideoId'), 0, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(0);
+    const assertion = expect(p).rejects.toThrow(/destroyed/i);
+    h.adapter.destroy();
+    await assertion;
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+
+  it('repeat load after cued timeout does not return success automatically', async () => {
+    const h = makeHarness();
+    await loadReady(h);
+    const first = h.adapter.load(ytMedia('nextVideoId'), 0, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(0);
+    const firstReject = expect(first).rejects.toThrow(/no cued in 4s/i);
+    await vi.advanceTimersByTimeAsync(4000);
+    await firstReject;
+
+    const second = h.adapter.load(ytMedia('nextVideoId'), 0, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(0);
+    let settled = false;
+    void second.then(() => { settled = true; }, () => { settled = true; });
+    expect(settled).toBe(false);
+    h.handlers.onStateChange(5);
+    await expect(second).resolves.toBeUndefined();
   });
 });

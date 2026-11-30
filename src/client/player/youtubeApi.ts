@@ -11,6 +11,8 @@ export interface YouTubePlayer {
   mute(): void;
   unMute(): void;
   loadVideoById(videoId: string, startSeconds?: number): void;
+  /** Step 9: cue a new video in the SAME iframe without autostart; wait for cued (5). */
+  cueVideoById(videoId: string, startSeconds?: number): void;
   destroy(): void;
 }
 

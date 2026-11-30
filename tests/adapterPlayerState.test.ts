@@ -230,6 +230,7 @@ class FakePlayer implements YouTubePlayer {
   mute = vi.fn();
   unMute = vi.fn();
   loadVideoById = vi.fn();
+  cueVideoById = vi.fn();
   destroy = vi.fn();
 }
 

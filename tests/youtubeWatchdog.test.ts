@@ -32,6 +32,7 @@ class FakePlayer implements YouTubePlayer {
   mute = vi.fn<YouTubePlayer['mute']>(() => {});
   unMute = vi.fn<YouTubePlayer['unMute']>(() => {});
   loadVideoById = vi.fn<YouTubePlayer['loadVideoById']>(() => {});
+  cueVideoById = vi.fn<YouTubePlayer['cueVideoById']>(() => {});
   destroy = vi.fn<YouTubePlayer['destroy']>(() => {});
 }
 

@@ -46,6 +46,10 @@ export class YouTubeAdapter implements PlayerAdapter {
   private watchdog: ReturnType<typeof setTimeout> | null = null;
   private blockWatchdog: ReturnType<typeof setTimeout> | null = null;
   private resolveReady: (() => void) | null = null;
+  /** Step 9: wait for cued (5) after cueVideoById on an existing player. */
+  private cuedWatchdog: ReturnType<typeof setTimeout> | null = null;
+  private resolveCued: (() => void) | null = null;
+  private rejectCued: ((error: Error) => void) | null = null;
   /** §10.2: YT state codes: -1 unstarted, 5 cued, 1 playing, 2 paused, 3 buffering. */
   private ytState = -1;
   private ytError = false;
@@ -61,14 +65,31 @@ export class YouTubeAdapter implements PlayerAdapter {
   async load(media: Media, startPos: number, signal: AbortSignal): Promise<void> {
     if (media.source.kind !== 'youtube') throw new Error('YouTubeAdapter: unsupported media kind');
     this.clearBlockWatchdog();
-    // §10.2: a new video uses loadVideoById in the SAME iframe, not a new player.
+    // §10.2/Step 9: a new video uses cueVideoById in the SAME iframe, no autostart past barrier.
     if (this.player) {
       this.expectedId = media.source.videoId;
       this.ytState = -1;
       this.ytError = false;
       this.blocked = false;
       this.adSuspected = false;
-      this.player.loadVideoById(this.expectedId, startPos);
+      this.clearCuedWatchdog();
+      const cued = new Promise<void>((resolve, reject) => {
+        this.resolveCued = resolve;
+        this.rejectCued = reject;
+        this.cuedWatchdog = setTimeout(() => {
+          this.cuedWatchdog = null;
+          this.rejectCued?.(new Error('YouTubeAdapter: no cued in 4s'));
+          this.clearCuedPromise();
+        }, INIT_MS);
+        signal.addEventListener('abort', () => {
+          this.rejectCued?.(new Error('YouTubeAdapter: aborted'));
+          this.clearCuedWatchdog();
+          this.clearCuedPromise();
+        }, { once: true });
+      });
+      this.player.cueVideoById(this.expectedId, startPos);
+      await cued;
+      this.restartPolling();
       return;
     }
     this.expectedId = media.source.videoId;
@@ -93,7 +114,22 @@ export class YouTubeAdapter implements PlayerAdapter {
       signal.addEventListener('abort', () => reject(new Error('YouTubeAdapter: aborted')), { once: true });
     });
     if (startPos > 0) this.player.seekTo(startPos, true);
+    this.restartPolling();
+  }
+
+  private restartPolling(): void {
+    if (this.polling !== null) clearInterval(this.polling);
     this.polling = setInterval(() => this.poll(), POLL_MS);
+  }
+
+  private clearCuedWatchdog(): void {
+    if (this.cuedWatchdog !== null) clearTimeout(this.cuedWatchdog);
+    this.cuedWatchdog = null;
+  }
+
+  private clearCuedPromise(): void {
+    this.resolveCued = null;
+    this.rejectCued = null;
   }
 
   private ready(): void {
@@ -101,6 +137,10 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.watchdog = null;
     this.resolveReady?.();
     this.resolveReady = null;
+    // Step 9: onReady-equivalent can release a pending cued wait on an existing player.
+    this.resolveCued?.();
+    this.clearCuedWatchdog();
+    this.clearCuedPromise();
   }
 
   /** §12.3: cancel the autoplay watchdog on every real proof of playback. */
@@ -114,6 +154,12 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (state === 1) {
       this.clearBlockWatchdog();
       this.blocked = false;
+    }
+    if (state === 5) {
+      // Step 9: YT state 5 = cued.
+      this.resolveCued?.();
+      this.clearCuedWatchdog();
+      this.clearCuedPromise();
     }
     this.checkAd();
   }
@@ -246,9 +292,15 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (this.polling !== null) clearInterval(this.polling);
     if (this.watchdog !== null) clearTimeout(this.watchdog);
     this.clearBlockWatchdog();
+    this.clearCuedWatchdog();
     this.polling = null;
     this.watchdog = null;
     this.resolveReady = null;
+    // Step 9: destroy() rejects pending cued waits; no late success.
+    this.rejectCued?.(new Error('YouTubeAdapter: destroyed'));
+    this.clearCuedPromise();
+    this.rejectCued = null;
+    this.resolveCued = null;
     this.player?.destroy();
     this.player = null;
     this.mount?.remove();
