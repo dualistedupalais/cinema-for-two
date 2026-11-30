@@ -58,7 +58,6 @@ export function App() {
   const settingsOpen = useSignal(false);
   const videoOpen = useSignal(false);
   const queueOpen = useSignal(false);
-  const chatOpen = useSignal(false);
   const inRoom = route.value === 'room';
 
   useEffect(() => {
@@ -156,11 +155,7 @@ export function App() {
     <>
       <Gate />
       {inRoom && room.value && (
-        <div
-          ref={roomScreen}
-          id="room-screen"
-          class={`room-screen${chatOpen.value && !queueOpen.value ? ' room-screen-chat-open' : ''}`}
-        >
+        <div ref={roomScreen} id="room-screen" class="room-screen">
           <RoomTopBar
             title={room.value.media?.title ?? strings.videoSheetTitle}
             status={`${1 + (partner?.online ? 1 : 0)} в комнате`}
@@ -182,22 +177,19 @@ export function App() {
             onDebug={() => { debugOpen.value = true; }}
             onLogo={() => { debugOpen.value = true; }}
           />
-          <Stage
-            videoRef={bindVideo}
-            statusText={statusText.value}
-            blocked={blocked.value}
-            loading={playerState.value === 'STARTING' || playerState.value === 'SEEKING'}
-            onUnblock={unblockPlayer}
-            onOpenYouTube={vkNotice.value && youtubeVideoId
-              ? () => { window.open(`https://www.youtube.com/watch?v=${youtubeVideoId}`, '_blank', 'noopener,noreferrer'); }
-              : undefined}
-            onFullscreen={() => void toggleRoomFullscreen(roomScreen.current)}
-            onPip={(room.value.media?.kind === 'local' || room.value.media?.kind === 'url') && video.current
-              ? () => { if (video.current) void enterPip(video.current); }
-              : undefined}
-            shielded={room.value.media?.kind === 'youtube'}
-          >
-            {!queueOpen.value && (
+          <div class="room-main">
+            <div class="room-left">
+              <Stage
+                videoRef={bindVideo}
+                statusText={statusText.value}
+                blocked={blocked.value}
+                loading={playerState.value === 'STARTING' || playerState.value === 'SEEKING'}
+                onUnblock={unblockPlayer}
+                onOpenYouTube={vkNotice.value && youtubeVideoId
+                  ? () => { window.open(`https://www.youtube.com/watch?v=${youtubeVideoId}`, '_blank', 'noopener,noreferrer'); }
+                  : undefined}
+                shielded={room.value.media?.kind === 'youtube'}
+              />
               <Controls
                 playing={playerState.value === 'PLAYING' || playerState.value === 'STARTING'}
                 pos={localPos.value}
@@ -216,9 +208,97 @@ export function App() {
                   && video.current
                   ? () => { if (video.current) void enterPip(video.current); }
                   : undefined}
+                actionsExtra={(
+                  <div class="controls-extra">
+                    <button
+                      class="ghost"
+                      type="button"
+                      aria-label={strings.stageFullscreen}
+                      onClick={() => void toggleRoomFullscreen(roomScreen.current)}
+                    >
+                      <span aria-hidden="true">{strings.stageFullscreenIcon}</span>
+                    </button>
+                    <LightsOut on={lightsOut.value} onToggle={toggleLightsOut} />
+                  </div>
+                )}
               />
-            )}
-          </Stage>
+            </div>
+            <aside class="room-side">
+              <InfoStrip
+                title={room.value.media?.title ?? strings.videoSheetTitle}
+                roomId={(link.value?.roomId ?? '').slice(0, 8).toUpperCase()}
+                poster={room.value.media?.poster ?? null}
+                sourceLabel={room.value.media ? strings.videoSourceLabel(room.value.media.kind) : ''}
+                onQueue={() => (queueOpen.value = !queueOpen.value)}
+                onPickVideo={() => (videoOpen.value = true)}
+              />
+              <div class="notice-stack">
+                <Prompts
+                  proposal={proposal.value}
+                  resume={resume.value}
+                  colors={colors}
+                  onProposal={answerProposal}
+                  onResume={answerResume}
+                  format={fmtTime}
+                />
+                <Finale
+                  value={{
+                    ended: !!playback?.ended,
+                    finale: room.value.finale ?? null,
+                    self: seat.value ?? 'A',
+                    names: {
+                      A: room.value.seats.A?.name ?? 'A',
+                      B: room.value.seats.B?.name ?? 'B',
+                    },
+                    colors,
+                  }}
+                  onRate={sendRating}
+                  onSkip={() => sendRating()}
+                />
+                <Hint
+                  value={hint.value}
+                  partnerName={partnerName}
+                  color={partner?.color ?? '#8d8d99'}
+                  onDismiss={() => { watcher.current?.dismiss(Date.now()); clearHint(); }}
+                  onOpenSettings={hint.value?.kind === 'signal' && room.value.media?.kind === 'vk'
+                    ? () => vkShieldAction('settings')
+                    : undefined}
+                  onContinue={hint.value?.kind === 'ad'
+                    ? () => { setManual(true); togglePlay(); clearHint(); }
+                    : undefined}
+                />
+                <Recap
+                  value={recap.value}
+                  partnerName={partner?.name ?? (partnerId === 'A' ? 'A' : 'B')}
+                  color={partner?.color ?? '#8d8d99'}
+                  onToPartner={seekTo}
+                  onBringPartner={sendProposal}
+                  format={fmtTime}
+                />
+              </div>
+              <Chat
+                messages={room.value.chat}
+                self={seat.value ?? 'A'}
+                colors={colors}
+                open
+                onOpenChange={() => {}}
+                onSend={sendChat}
+                onTyping={sendTyping}
+                format={fmtTime}
+              />
+            </aside>
+          </div>
+          <Queue
+            items={room.value.queue}
+            ended={playback?.ended ?? false}
+            self={seat.value ?? 'A'}
+            colors={colors}
+            open={queueOpen.value}
+            onOpenChange={(next) => (queueOpen.value = next)}
+            onLoadLink={loadLink}
+            onAddLink={addLinkToQueue}
+            onMove={moveQueueItem}
+          />
           <VkShield
             gate={vkGate.value}
             errorText={vkNotice.value}
@@ -231,86 +311,6 @@ export function App() {
             onAd={() => vkShieldAction('ad')}
             onNotAd={() => vkShieldAction('notAd')}
           />
-          {!queueOpen.value && (
-            <InfoStrip
-              title={room.value.media?.title ?? strings.videoSheetTitle}
-              roomId={(link.value?.roomId ?? '').slice(0, 8).toUpperCase()}
-              poster={room.value.media?.poster ?? null}
-              sourceLabel={room.value.media ? strings.videoSourceLabel(room.value.media.kind) : ''}
-              onQueue={() => (queueOpen.value = !queueOpen.value)}
-              onPickVideo={() => (videoOpen.value = true)}
-            />
-          )}
-          <div class={`room-dock${queueOpen.value ? ' room-dock-queue-open' : ''}`}>
-            <Queue
-              items={room.value.queue}
-              ended={playback?.ended ?? false}
-              self={seat.value ?? 'A'}
-              colors={colors}
-              open={queueOpen.value}
-              onOpenChange={(next) => (queueOpen.value = next)}
-              onLoadLink={loadLink}
-              onAddLink={addLinkToQueue}
-              onMove={moveQueueItem}
-            />
-            {!queueOpen.value && (
-              <Chat
-                messages={room.value.chat}
-                self={seat.value ?? 'A'}
-                colors={colors}
-                open={chatOpen.value}
-                onOpenChange={(next) => (chatOpen.value = next)}
-                onSend={sendChat}
-                onTyping={sendTyping}
-                format={fmtTime}
-              />
-            )}
-            <div class="notice-stack">
-              <Prompts
-                proposal={proposal.value}
-                resume={resume.value}
-                colors={colors}
-                onProposal={answerProposal}
-                onResume={answerResume}
-                format={fmtTime}
-              />
-              <Finale
-                value={{
-                  ended: !!playback?.ended,
-                  finale: room.value.finale ?? null,
-                  self: seat.value ?? 'A',
-                  names: {
-                    A: room.value.seats.A?.name ?? 'A',
-                    B: room.value.seats.B?.name ?? 'B',
-                  },
-                  colors,
-                }}
-                onRate={sendRating}
-                onSkip={() => sendRating()}
-              />
-              <Hint
-                value={hint.value}
-                partnerName={partnerName}
-                color={partner?.color ?? '#8d8d99'}
-                onDismiss={() => { watcher.current?.dismiss(Date.now()); clearHint(); }}
-                onOpenSettings={hint.value?.kind === 'signal' && room.value.media?.kind === 'vk'
-                  ? () => vkShieldAction('settings')
-                  : undefined}
-                onContinue={hint.value?.kind === 'ad'
-                  ? () => { setManual(true); togglePlay(); clearHint(); }
-                  : undefined}
-              />
-              <Recap
-                value={recap.value}
-                partnerName={partner?.name ?? (partnerId === 'A' ? 'A' : 'B')}
-                color={partner?.color ?? '#8d8d99'}
-                onToPartner={seekTo}
-                onBringPartner={sendProposal}
-                format={fmtTime}
-              />
-            </div>
-            <LightsOut on={lightsOut.value} onToggle={toggleLightsOut} />
-          </div>
           <VideoSheet
             open={videoOpen.value}
             error={error.value}

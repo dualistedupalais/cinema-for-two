@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import type { TargetedPointerEvent } from 'preact';
+import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import { useEffect } from 'preact/hooks';
 import type { JSX } from 'preact/jsx-runtime';
 import { scrubLabel } from '../app/scrubLabel';
@@ -24,6 +24,8 @@ export interface ControlsProps {
   partnerMark?: string | null;
   /** Уже посчитанный адаптером буфер; null — адаптер не знает, полосы нет. */
   bufferedAhead?: number | null;
+  /** Слот дополнительных действий в нижнем ряду (например, «Свет погас»). */
+  actionsExtra?: ComponentChildren;
 }
 
 export function Controls(props: ControlsProps): JSX.Element {
@@ -145,6 +147,7 @@ export function Controls(props: ControlsProps): JSX.Element {
           />
           {strings.manualMode}
         </label>
+        {props.actionsExtra}
       </div>
     </section>
   );

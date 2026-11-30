@@ -3560,3 +3560,220 @@ button:disabled {
   }
 }
 
+/* ===== Раскладка комнаты v2 (30.11.2026) =====
+   Плеер — отдельный блок сверху, панель управления — отдельная полоса под ним,
+   чат — собственная область снизу. Ничего не плавает поверх плеера и кнопок.
+   В ландшафте и на десктопе чат — правая колонка. Старые fixed-правила выше
+   перекрываются здесь за счёт более высокой специфичности селекторов. */
+
+body:has(.room-screen) {
+  padding: 0;
+}
+
+.room-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  height: var(--vvh, 100vh);
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.room-screen > .room-topbar {
+  position: static;
+  z-index: auto;
+  flex: 0 0 auto;
+  padding: max(6px, env(safe-area-inset-top)) 8px 6px;
+}
+
+.room-screen > .room-topbar .room-topbar-main {
+  border-color: var(--line);
+  background: var(--panel);
+}
+
+.room-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.room-left {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.room-main .stage {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  height: auto;
+  flex: 0 1 auto;
+  aspect-ratio: 16 / 9;
+  max-height: 46vh;
+}
+
+.room-main .stage-overlay {
+  padding: 16px;
+}
+
+.room-main .stage > .controls,
+.room-main .controls {
+  position: static;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--panel);
+  padding: 10px max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
+}
+
+.room-side {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+}
+
+.room-side .info-strip {
+  position: static;
+  z-index: auto;
+  top: auto;
+  max-width: none;
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.room-side .notice-stack {
+  position: static;
+  z-index: auto;
+  flex: 0 1 auto;
+  max-height: 30%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scrollbar-width: none;
+}
+
+.room-side .notice-stack > * {
+  position: static;
+  inset: auto;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+}
+
+.room-side .chat {
+  position: static;
+  z-index: auto;
+  inset: auto;
+  bottom: auto;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  flex: 1 1 auto;
+  min-height: 96px;
+  display: flex;
+  pointer-events: auto;
+}
+
+.room-side .chat .chat-content {
+  display: flex;
+}
+
+.room-side .chat .chat-toggle {
+  display: none;
+}
+
+.room-screen > .queue:not(.queue-open) {
+  display: none;
+}
+
+.room-screen > .queue.queue-open {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  width: 100%;
+  height: var(--vvh, 100vh);
+  max-height: none;
+  margin: 0;
+  padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(7, 7, 10, 0.78);
+  pointer-events: auto;
+}
+
+.room-screen > .queue.queue-open .queue-toggle {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 1;
+  background: var(--panel);
+}
+
+.room-screen > .queue.queue-open .queue-panel {
+  width: min(560px, 100%);
+  max-height: calc(100% - 56px);
+}
+
+.room-main .controls-extra {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.room-main .controls-extra button {
+  min-height: 44px;
+}
+
+.controls .lights-toggle {
+  position: static;
+  width: auto;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+/* Ландшафт телефона и десктоп: чат — правая колонка, плеер слева на всю высоту. */
+@media (orientation: landscape) and (max-height: 500px),
+  (min-width: 900px) and (min-height: 500px) {
+  .room-main {
+    flex-direction: row;
+  }
+
+  .room-left {
+    flex: 1 1 auto;
+  }
+
+  .room-main .stage {
+    flex: 1 1 auto;
+    aspect-ratio: auto;
+    max-height: none;
+    min-height: 0;
+  }
+
+  .room-side {
+    flex: 0 0 min(360px, 40vw);
+    border-left: 1px solid var(--line);
+    background: rgba(10, 10, 14, 0.6);
+  }
+}
+
