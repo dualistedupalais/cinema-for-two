@@ -17,6 +17,7 @@ export type Correction =
   | { kind: 'none' }
   | { kind: 'fine'; rate: number }
   | { kind: 'hard'; target: number }
+  | { kind: 'reanchor'; target: number; lead: number }
   | { kind: 'resync'; reason: 'stable' | 'hard' }
   | { kind: 'stalled' };
 
@@ -72,6 +73,9 @@ export interface DriftState {
   lastFineDirection: -1 | 0 | 1;
   fineRedFlags: number;
   fineSettled: number;
+  seekArmed: boolean;
+  reanchorCount: number;
+  seekLead: number;
 }
 
 export const INITIAL_DRIFT_STATE: DriftState = Object.freeze({
@@ -83,6 +87,9 @@ export const INITIAL_DRIFT_STATE: DriftState = Object.freeze({
   lastFineDirection: 0,
   fineRedFlags: 0,
   fineSettled: 0,
+  seekArmed: false,
+  reanchorCount: 0,
+  seekLead: 0,
 });
 
 export interface DriftInput {
@@ -93,6 +100,7 @@ export interface DriftInput {
   target: number;
   now: number;
   baseRate: number;
+  bufferedAhead: number | null;
   clockFresh: boolean;
   manual: boolean;
   gated: boolean; // STARTING / SEEKING / BLOCKED
@@ -116,6 +124,12 @@ const FINE_STEP_LARGE = 0.25;
 const FINE_SETTLED_MAX = 2;
 const FINE_RED_FLAGS_HOT = 2;
 
+/** Post-seek re-anchor (VideoPlayerSync dump): at most two led seeks after a hard seek. */
+const REANCHOR_MIN_DRIFT = 0.1;
+const REANCHOR_MAX_ATTEMPTS = 2;
+const LEAD_MAX_S = 1;
+const LEAD_ALPHA = 0.5;
+
 export function decideCorrection(input: DriftInput): { decision: Correction; state: DriftState } {
   const { profile, state, samples, target, now, baseRate } = input;
 
@@ -131,6 +145,16 @@ export function decideCorrection(input: DriftInput): { decision: Correction; sta
   const absD = Math.abs(d);
   const direction: -1 | 0 | 1 = d > 0 ? -1 : d < 0 ? 1 : 0;
   const settled = absD < profile.exit ? Math.min(FINE_SETTLED_MAX, state.fineSettled + 1) : 0;
+  const bufferedOk = input.bufferedAhead !== null && (d > 0 || input.bufferedAhead >= absD + state.seekLead);
+
+  if (state.seekArmed && state.reanchorCount < REANCHOR_MAX_ATTEMPTS && bufferedOk && absD > REANCHOR_MIN_DRIFT && absD < profile.hard) {
+    const measuredLead = state.seekLead - d;
+    const lead = measuredLead >= 0 && measuredLead <= LEAD_MAX_S ? LEAD_ALPHA * (state.seekLead + measuredLead) : state.seekLead;
+    return {
+      decision: { kind: 'reanchor', target: target + lead, lead },
+      state: { ...copyState(state), reanchorCount: state.reanchorCount + 1, seekLead: lead, fineSettled: 0 },
+    };
+  }
 
   let correcting = state.correcting;
   let stableSince = state.stableSince;
@@ -138,7 +162,7 @@ export function decideCorrection(input: DriftInput): { decision: Correction; sta
   // §7.1 hysteresis.
   if (!correcting && absD > profile.enter) correcting = true;
   else if (correcting && absD < profile.exit) {
-    return { decision: NONE, state: { ...copyState(state), correcting: false, stableSince: null, fineSettled: settled } };
+    return { decision: NONE, state: { ...copyState(state), correcting: false, stableSince: null, fineSettled: settled, seekArmed: false, reanchorCount: 0 } };
   }
 
   const hardStamps = state.hardStamps.slice();
@@ -153,10 +177,10 @@ export function decideCorrection(input: DriftInput): { decision: Correction; sta
     if (!cooldownOk) return keep({}, NONE);
     const stamps = pruneWindow(hardStamps, now);
     stamps.push(now);
-    const base = { lastHardAt: now, hardStamps: stamps, fineSettled: 0 };
+    const base = { lastHardAt: now, hardStamps: stamps, fineSettled: 0, seekArmed: profile.fineRate, reanchorCount: 0 };
     // §7.2: 3 hard events in (now − 30000, now] → stalled instead of the normal decision.
     if (stamps.length >= STALLED_COUNT) return { decision: { kind: 'stalled' }, state: { ...copyState(state), correcting, ...base } };
-    if (profile.fineRate) return { decision: { kind: 'hard', target }, state: { ...copyState(state), correcting, ...base } };
+    if (profile.fineRate) return { decision: { kind: 'hard', target: target + state.seekLead }, state: { ...copyState(state), correcting, ...base } };
     return {
       decision: { kind: 'resync', reason: 'hard' },
       state: { ...copyState(state), correcting, lastResyncAt: now, ...base },
@@ -212,5 +236,8 @@ function copyState(state: DriftState): DriftState {
     lastFineDirection: state.lastFineDirection,
     fineRedFlags: state.fineRedFlags,
     fineSettled: state.fineSettled,
+    seekArmed: state.seekArmed,
+    reanchorCount: state.reanchorCount,
+    seekLead: state.seekLead,
   };
 }

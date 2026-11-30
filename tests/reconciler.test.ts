@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { reconcile, playerReportState } from '../src/client/sync/reconciler';
 import { INITIAL_RECONCILE_STATE, type ReconcileInput, type ReconcileState } from '../src/client/sync/reconcileState';
-import { HTML5_PROFILE, VK_PROFILE, type DriftProfile } from '../src/client/sync/drift';
+import { HTML5_PROFILE, INITIAL_DRIFT_STATE, VK_PROFILE, type DriftProfile } from '../src/client/sync/drift';
 import type { Media, Playback, PlayerCaps } from '../src/shared/protocol';
 import type { ReconcileEffect } from '../src/client/sync/reconcileState';
 
@@ -370,11 +370,41 @@ describe('drift', () => {
     expect(r.state.lastReportState).toBe('loading');
   });
 
+  it('reanchor -> local seek clamped by duration, same silent report suppression as hard (§7.2)', () => {
+    const armed = (lead: number): ReconcileState => playingState({
+      samples: [-0.5, -0.5, -0.5],
+      warmupUntil: 0,
+      mediaId: 'm1',
+      lastEpoch: 1,
+      lastUserSeq: 0,
+      lastStartAt: 1000,
+      driftState: { ...INITIAL_DRIFT_STATE, correcting: true, seekArmed: true, seekLead: lead },
+    });
+
+    const upperState = armed(0);
+    const upperInput = driftInput(-0.5, 0, { bufferedAhead: 10, duration: 0.2 }, upperState);
+    const upper = reconcile(upperState, upperInput.i);
+    expect(effectsOf('seek', upper)).toEqual([{ kind: 'seek', sec: 0.2 }]); // 0 + lead 0.25, clamped to duration
+    expect(upper.state.player).toBe('SEEKING');
+    expect(upper.state.ledger.some((e) => e.kind === 'seek')).toBe(true);
+    expect(upper.effects.filter((e) => e.kind === 'command').length).toBe(0);
+    expect(effectsOf('report', upper).length).toBe(0);
+    expect(upper.state.lastReportState).toBe('loading');
+    expect(upper.state.driftState.reanchorCount).toBe(1);
+    expect(upper.state.driftState.seekLead).toBeCloseTo(0.25, 5);
+
+    const lowerState = armed(0.3);
+    const lowerInput = driftInput(-1.5, -1, { bufferedAhead: 10, duration: 0.2 }, lowerState);
+    const lower = reconcile(lowerState, lowerInput.i);
+    expect(effectsOf('seek', lower)).toEqual([{ kind: 'seek', sec: 0 }]); // -1 + lead 0.55, clamped to zero
+    expect(lower.state.driftState.seekLead).toBeCloseTo(0.55, 5);
+  });
+
   it('no-fineRate profile -> sustained exceedance -> resync cmd', () => {
     // VK hard=2.0, stableMs=3000, no fineRate; d=1 in-band; stableSince already 4000 ms old; cooldown ok
     const s = playingState({
       samples: [1, 1, 1], warmupUntil: 0,
-      driftState: { correcting: true, lastHardAt: null, lastResyncAt: null, stableSince: 600, hardStamps: [], lastFineDirection: 0, fineRedFlags: 0, fineSettled: 0 },
+      driftState: { correcting: true, lastHardAt: null, lastResyncAt: null, stableSince: 600, hardStamps: [], lastFineDirection: 0, fineRedFlags: 0, fineSettled: 0, seekArmed: false, reanchorCount: 0, seekLead: 0 },
     });
     const { i } = driftInput(1, 0, { profile: VK_PROFILE as DriftProfile, clockFresh: true, now: 5000 }, s);
     const r = reconcile(s, i);
@@ -404,7 +434,7 @@ describe('drift', () => {
     const s = playingState({
       samples: [3, 3, 3],
       warmupUntil: 0,
-      driftState: { correcting: true, lastHardAt: null, lastResyncAt: null, stableSince: null, hardStamps: [900, 800, 700], lastFineDirection: 0, fineRedFlags: 0, fineSettled: 0 },
+      driftState: { correcting: true, lastHardAt: null, lastResyncAt: null, stableSince: null, hardStamps: [900, 800, 700], lastFineDirection: 0, fineRedFlags: 0, fineSettled: 0, seekArmed: false, reanchorCount: 0, seekLead: 0 },
     });
     const { i } = driftInput(3, 0, {}, s);
     const r = reconcile(s, i);
@@ -476,7 +506,7 @@ describe('purity', () => {
   });
 
   it('input and state not mutated; deep-frozen safe', () => {
-    const s = deepFreeze(state({ player: 'PLAYING', samples: [0.1, 0.2, 0.3], ledger: [{ kind: 'seek', at: 900 }], inferredStamps: [900], cancelStamps: [900], driftState: { correcting: false, lastHardAt: null, lastResyncAt: null, stableSince: null, hardStamps: [800], lastFineDirection: 0, fineRedFlags: 0, fineSettled: 0 }, lastIntent: 'play', warmupUntil: 0 }));
+    const s = deepFreeze(state({ player: 'PLAYING', samples: [0.1, 0.2, 0.3], ledger: [{ kind: 'seek', at: 900 }], inferredStamps: [900], cancelStamps: [900], driftState: { correcting: false, lastHardAt: null, lastResyncAt: null, stableSince: null, hardStamps: [800], lastFineDirection: 0, fineRedFlags: 0, fineSettled: 0, seekArmed: false, reanchorCount: 0, seekLead: 0 }, lastIntent: 'play', warmupUntil: 0 }));
     const i = deepFreeze(input({ localPos: 3, serverNow: 1000, playback: playback({ intent: 'play', pos: 1, anchorAt: 1000, startAt: 1000 }), events: [{ kind: 'playerState', state: 'PLAYING', at: 1000 }] }));
     expect(() => reconcile(s, i)).not.toThrow();
   });

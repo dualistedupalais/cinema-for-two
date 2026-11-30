@@ -274,13 +274,20 @@ function applyDrift(s: ReconcileState, input: ReconcileInput, effects: Reconcile
     target,
     now: input.now,
     baseRate: input.playback.rate,
+    bufferedAhead: input.bufferedAhead,
     clockFresh: input.clockFresh, // §4.5 blocks only corrections
     manual: s.manual, // §7.3
     gated,
     warmupUntil: s.warmupUntil, // §7.2 1.5 s
   });
+  let chosen = decision;
+  if (chosen.kind === 'hard' || chosen.kind === 'reanchor') {
+    const max = input.duration;
+    const bounded = max !== null && Number.isFinite(max) ? Math.min(Math.max(0, chosen.target), max) : Math.max(0, chosen.target);
+    chosen = { ...chosen, target: bounded };
+  }
   s = { ...s, driftState: state };
-  return applyCorrection(s, effects, decision, input.now);
+  return applyCorrection(s, effects, chosen, input.now);
 }
 
 function applyCorrection(
@@ -293,6 +300,7 @@ function applyCorrection(
     case 'fine':
       effects.push({ kind: 'setRate', rate: decision.rate });
       return addLedger(s, { kind: 'rate', at: now }); // programmatic rate (§7.4)
+    case 'reanchor':
     case 'hard':
       effects.push({ kind: 'seek', sec: decision.target });
       s = addLedger(s, { kind: 'seek', at: now });

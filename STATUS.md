@@ -4,26 +4,27 @@
 
 ## Current task
 
-Анти-осцилляция `fineRate` в ядре синхронизации по дампу `VideoPlayerSync` (Rave): направление коррекции запоминается, частые перевороты поднимают порог шага, VK/YouTube не затронуты.
+Post-seek re-anchor с измеренным lead по дампу `VideoPlayerSync`: после hard seek Html5/local делает до двух повторных seek с EMA-поправкой, VK/YouTube не затронуты.
 
 ## Changed files
 
-- `src/client/sync/drift.ts` — `DriftState.lastFineDirection`, `fineRedFlags`, `fineSettled`; порог шага `0.15 → 0.5`, шаг `0.05 / 0.25`, clamp `[0.5, 2]`.
-- `decisions/sync.md` — §7.2: описание анти-осцилляции `fineRate`.
-- `tests/drift.test.ts`, `tests/reconciler.test.ts` (@qa) — новые поля, пересчитанные скорости, 4 targeted-теста анти-осцилляции.
+- `src/client/sync/drift.ts` — `Correction.reanchor`, поля `seekArmed`/`reanchorCount`/`seekLead`, EMA lead, лимит 2 попытки, сброс при стабилизации.
+- `src/client/sync/reconciler.ts` — передача `bufferedAhead`, кламп цели по `duration`, обработка `reanchor` как `seek` с подавлением одного report-цикла.
+- `decisions/sync.md` — §7.2: описание post-seek re-anchor и `[ASSUMPTION]` про `bufferedAhead == null`.
+- `tests/drift.test.ts`, `tests/reconciler.test.ts` (@qa) — 127 targeted-тестов, включая достижимый EMA-кейс `seekLead=0.3`, `d=0.2`.
 - `docs/PROGRESS.md`, `STATUS.md` — учёт задачи.
 
 ## Verification
 
 - `npm run typecheck` — EXIT=0.
-- `npx vitest run tests/drift.test.ts tests/reconciler.test.ts` — 2 файла / 120 тестов.
-- `npm test` — 88 файлов / 1515 тестов.
-- `git diff --check` — без замечаний (только warning про CRLF).
+- `npx vitest run tests/drift.test.ts tests/reconciler.test.ts` — 2 файла / 127 тестов.
+- `npm test` — 88 файлов / 1532 теста.
+- `git diff --check` — EXIT=0.
 
 ## Blockers
 
-- Ручная приёмка на двух устройствах не выполнена. `[UNKNOWN]` живое поведение Html5/local-профиля не проверялось.
+- Ручная приёмка на двух устройствах не выполнена. `[UNKNOWN]` живое поведение повторных seek и lead не проверялось.
 
 ## Next step
 
-Проверить на двух устройствах Html5/local: дрейф 0.15–0.5 с не должен вызывать дрожание `playbackRate`; при крупном дрейфе шаг 0.25 должен быстро выводить из зоны. `[ASSUMPTION]` тест `|d| = 0.3` использует кастомный профиль с `enter: 0.25`, `exit: 0.1` — в дефолтном профиле это гистерезисная зона.
+Проверить Html5/local на двух устройствах: после большого расхождения hard seek должен добирать остаток 0.1–1.5 с одним-двумя повторными seek без дрожания скорости. `[ASSUMPTION]` при `bufferedAhead == null` повторный seek не делается; `[TESTED]` не выставляется.

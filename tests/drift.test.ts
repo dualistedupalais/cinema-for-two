@@ -19,6 +19,7 @@ function baseInput(overrides: Partial<DriftInput> = {}): DriftInput {
     target: 100,
     now: 10_000,
     baseRate: 1,
+    bufferedAhead: null,
     clockFresh: true,
     manual: false,
     gated: false,
@@ -51,7 +52,7 @@ describe('profiles (§7.1)', () => {
     expect(YT_PROFILE).toEqual({ enter: 1.0, exit: 0.5, hard: 2.5, hardCooldownMs: 3000, fineRate: false, stableMs: 3000, resyncCooldownMs: 60000 });
   });
   it('INITIAL_DRIFT_STATE', () => {
-    expect(INITIAL_DRIFT_STATE).toEqual({ correcting: false, lastHardAt: null, lastResyncAt: null, stableSince: null, hardStamps: [], lastFineDirection: 0, fineRedFlags: 0, fineSettled: 0 });
+    expect(INITIAL_DRIFT_STATE).toEqual({ correcting: false, lastHardAt: null, lastResyncAt: null, stableSince: null, hardStamps: [], lastFineDirection: 0, fineRedFlags: 0, fineSettled: 0, seekArmed: false, reanchorCount: 0, seekLead: 0 });
   });
 });
 
@@ -237,6 +238,93 @@ describe('hard (§7.1): |d| >= hard + hardCooldownMs since lastHardAt', () => {
   });
 });
 
+describe('post-seek re-anchor (§7.2): до двух повторных seek после hard', () => {
+  it('(а) HTML5 hard взводит seekArmed без сдвига цели; VK/YT дают resync и не взводят', () => {
+    const hard = decide({ samples: samples(2), target: 77, bufferedAhead: 10 });
+    expect(hard.decision).toEqual({ kind: 'hard', target: 77 });
+    expect(hard.state.seekArmed).toBe(true);
+    expect(hard.state.reanchorCount).toBe(0);
+    expect(hard.state.seekLead).toBe(0);
+
+    for (const profile of [VK_PROFILE, YT_PROFILE]) {
+      const r = decide({ profile, samples: samples(3), target: 77, bufferedAhead: 10 });
+      expect(r.decision).toEqual({ kind: 'resync', reason: 'hard' });
+      expect(r.state.seekArmed).toBe(false);
+      expect(r.state.reanchorCount).toBe(0);
+    }
+  });
+
+  it('(б) reanchor при 0.1 < |d| < hard и покрытом буфером; границы не проходят', () => {
+    const armed = correcting({ seekArmed: true });
+    const narrow: DriftProfile = { ...HTML5_PROFILE, enter: 0.09, exit: 0.05 };
+    const low = decide({ profile: narrow, state: armed, samples: samples(-0.1), bufferedAhead: 10 });
+    expect(low.decision).toEqual({ kind: 'fine', rate: 1.05 });
+    expect(low.state.reanchorCount).toBe(0);
+    expect(low.state.seekArmed).toBe(true);
+
+    const covered = decide({ state: armed, samples: samples(-0.5), target: 77, bufferedAhead: 0.5 });
+    expect(covered.decision).toEqual({ kind: 'reanchor', target: 77.25, lead: 0.25 });
+    expect(covered.state.reanchorCount).toBe(1);
+    expect(covered.state.seekLead).toBe(0.25);
+
+    const short = decide({ state: armed, samples: samples(-0.5), bufferedAhead: 0.499 });
+    expect(short.decision).toEqual({ kind: 'fine', rate: 1.25 });
+    expect(short.state.reanchorCount).toBe(0);
+
+    const atHard = decide({ state: armed, samples: samples(1.5), bufferedAhead: 10 });
+    expect(atHard.decision).toEqual({ kind: 'hard', target: 100 });
+  });
+
+  it('(в) bufferedAhead === null блокирует reanchor', () => {
+    const r = decide({ state: correcting({ seekArmed: true }), samples: samples(-0.5), bufferedAhead: null });
+    expect(r.decision).toEqual({ kind: 'fine', rate: 1.25 });
+    expect(r.state.reanchorCount).toBe(0);
+    expect(r.state.seekArmed).toBe(true);
+  });
+
+  it('(г) EMA lead из измеренной ошибки; перелёт lead не меняет', () => {
+    const behind = decide({ state: correcting({ seekArmed: true }), samples: samples(-0.2), target: 100, bufferedAhead: 10 });
+    expect(behind.decision).toEqual({ kind: 'reanchor', target: 100.1, lead: 0.1 });
+    expect(behind.state.seekLead).toBe(0.1);
+
+    const ahead = decide({ state: correcting({ seekArmed: true, seekLead: 0.1 }), samples: samples(0.2), target: 100, bufferedAhead: 10 });
+    expect(ahead.decision).toEqual({ kind: 'reanchor', target: 100.1, lead: 0.1 });
+    expect(ahead.state.seekLead).toBe(0.1);
+
+    const partial = decide({ state: correcting({ seekArmed: true, reanchorCount: 0, seekLead: 0.3 }), samples: samples(0.2), target: 100, bufferedAhead: 10 });
+    expect(partial.decision).toMatchObject({ kind: 'reanchor', target: 100.2 });
+    expect((partial.decision as Extract<Correction, { kind: 'reanchor' }>).lead).toBeCloseTo(0.2, 10);
+    expect(partial.state.seekLead).toBeCloseTo(0.2, 10);
+    expect(partial.state.reanchorCount).toBe(1);
+
+    const outOfRange = decide({ state: correcting({ seekArmed: true, seekLead: 0.8 }), samples: samples(-0.3), target: 100, bufferedAhead: 10 });
+    expect(outOfRange.decision).toEqual({ kind: 'reanchor', target: 100.8, lead: 0.8 });
+  });
+
+  it('(д) не более двух reanchor; третий тик падает в обычную fine-коррекцию', () => {
+    const first = decide({ state: correcting({ seekArmed: true }), samples: samples(-0.5), bufferedAhead: 10 });
+    expect(first.decision).toEqual({ kind: 'reanchor', target: 100.25, lead: 0.25 });
+
+    const second = decide({ state: first.state, samples: samples(-0.5), bufferedAhead: 10 });
+    expect(second.decision).toEqual({ kind: 'reanchor', target: 100.5, lead: 0.5 });
+    expect(second.state.reanchorCount).toBe(2);
+
+    const third = decide({ state: second.state, samples: samples(-0.5), bufferedAhead: 10 });
+    expect(third.decision).toEqual({ kind: 'fine', rate: 1.25 });
+    expect(third.state.reanchorCount).toBe(2);
+    expect(third.state.seekLead).toBe(0.5);
+  });
+
+  it('(е) стабилизация сбрасывает seekArmed и счётчик, но сохраняет lead', () => {
+    const r = decide({ state: correcting({ seekArmed: true, reanchorCount: 1, seekLead: 0.3 }), samples: samples(0.05), bufferedAhead: 10 });
+    expect(r.decision).toEqual({ kind: 'none' });
+    expect(r.state.seekArmed).toBe(false);
+    expect(r.state.reanchorCount).toBe(0);
+    expect(r.state.seekLead).toBe(0.3);
+    expect(r.state.correcting).toBe(false);
+  });
+});
+
 describe('fineRate (§7.1/§7.2): enter < |d| < hard → rate × (1 ± 0.05/0.25), clamp [0.5, 2]', () => {
   it('positive drift → slow down: rate = baseRate × 0.75', () => {
     const r = decide({ samples: samples(0.5), baseRate: 1 });
@@ -369,6 +457,9 @@ describe('anti-oscillation fineRate (§7.2): step threshold 0.15 → 0.5', () =>
     const skipped = decide({ state, samples: samples(0.6), gated: true });
     expect(skipped.state).toEqual(state);
     expect(skipped.state).not.toBe(state);
+    expect(skipped.state.seekArmed).toBe(state.seekArmed);
+    expect(skipped.state.reanchorCount).toBe(state.reanchorCount);
+    expect(skipped.state.seekLead).toBe(state.seekLead);
     expect(skipped.decision).toEqual({ kind: 'none' });
   });
 
@@ -575,6 +666,9 @@ describe('purity (§0.2): input not mutated, output fresh, deterministic', () =>
     lastFineDirection: 1,
     fineRedFlags: 1,
     fineSettled: 1,
+    seekArmed: true,
+    reanchorCount: 1,
+    seekLead: 0.3,
   };
 
   it('never mutates input state or samples', () => {
@@ -586,6 +680,12 @@ describe('purity (§0.2): input not mutated, output fresh, deterministic', () =>
     expect([...samplesArr]).toEqual([1, 1.1, 0.9]);
     expect(r.state).not.toBe(state);
     expect(r.state.hardStamps).not.toBe(state.hardStamps);
+    expect(r.state.seekArmed).toBe(true);
+    expect(r.state.reanchorCount).toBe(1);
+    expect(r.state.seekLead).toBe(0.3);
+    expect(state.seekArmed).toBe(true);
+    expect(state.reanchorCount).toBe(1);
+    expect(state.seekLead).toBe(0.3);
   });
 
   it('returned state is a new object; hardStamps a new array', () => {
