@@ -247,6 +247,43 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+.debug-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.debug-facts dt {
+  color: var(--muted);
+}
+
+.debug-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.debug-samples {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(30vh, 180px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.debug-sample {
+  display: grid;
+  grid-template-columns: auto auto auto auto;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 .report-text {
   flex: 1 1 auto;
   width: 100%;

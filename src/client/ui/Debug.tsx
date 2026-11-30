@@ -1,26 +1,11 @@
-import { health } from '../app/eveningReport';
 import { debugOpen, error, events, reportCancels, reportSamples, room, sessionAt } from '../app/store';
 import { strings } from './strings';
-
-const healthLabel = {
-  green: strings.healthGreen,
-  yellow: strings.healthYellow,
-  red: strings.healthRed,
-} as const;
 
 export function Debug() {
   if (!debugOpen.value) return null;
 
-  const input = {
-    at: Date.now(),
-    startedAt: sessionAt.value,
-    adapter: room.value?.media?.kind ?? '',
-    samples: reportSamples.value,
-    cancels: reportCancels.value,
-    events: events.value,
-  };
-  const h = health(input);
-  const latestEvents = events.value.slice(0, 12);
+  const eventsList = events.value;
+  const samples = reportSamples.value;
 
   return (
     <div class="debug-panel" role="dialog" aria-modal="true" aria-label={strings.debug}>
@@ -30,17 +15,34 @@ export function Debug() {
           ×
         </button>
       </header>
-      <div class="debug-health" data-health={h} role="status">
-        <span class="debug-health-dot" aria-hidden="true" />
-        <span class="debug-health-label">
-          {strings.reportHealth}: {healthLabel[h]}
-        </span>
-      </div>
       {error.value ? <p class="error debug-error">{error.value}</p> : null}
+      <dl class="debug-facts">
+        <dt>{strings.debugAdapter}</dt>
+        <dd>{room.value?.media?.kind || strings.debugNone}</dd>
+        <dt>{strings.debugSession}</dt>
+        <dd>{sessionAt.value === null ? strings.debugNone : new Date(sessionAt.value).toLocaleTimeString()}</dd>
+        <dt>{strings.debugCancels}</dt>
+        <dd>{reportCancels.value}</dd>
+      </dl>
+      <p class="debug-events-label">{strings.debugSamples}</p>
+      {samples.length ? (
+        <ul class="debug-samples">
+          {samples.map((sample, index) => (
+            <li key={index} class="debug-sample">
+              <span>{new Date(sample.at).toLocaleTimeString()}</span>
+              <span>rtt {sample.rtt}</span>
+              <span>drift {sample.drift}</span>
+              <span>{sample.stalled ? strings.debugStalled : strings.debugRunning}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="debug-events-empty">{strings.noEvents}</p>
+      )}
       <p class="debug-events-label">{strings.debugEvents}</p>
-      {latestEvents.length ? (
+      {eventsList.length ? (
         <ul class="debug-events">
-          {latestEvents.map((item, index) => (
+          {eventsList.map((item, index) => (
             <li key={index} class="debug-event">{item}</li>
           ))}
         </ul>
