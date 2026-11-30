@@ -606,6 +606,47 @@ describe('SEEKING recovery', () => {
   });
 });
 
+describe('ad drift guard', () => {
+  it('adSuspect: no correction on huge drift and samples cleared', () => {
+    const s = playingState({ samples: [50, 50, 50], warmupUntil: 0 });
+    const r = reconcile(s, input({
+      playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000 }),
+      localPos: 60, serverNow: 1000, adSuspect: true, duration: 100,
+    }));
+    expect(r.effects.filter((e) => e.kind === 'seek' || e.kind === 'setRate' || (e.kind === 'command' && e.cmd.type === 'cmd.resync'))).toHaveLength(0);
+    expect(r.state.samples).toEqual([]);
+  });
+
+  it('target beyond duration + 2: no correction and samples cleared', () => {
+    const s = playingState({ samples: [50, 50, 50], warmupUntil: 0 });
+    const r = reconcile(s, input({
+      playback: playback({ intent: 'play', pos: 130, anchorAt: 1000, startAt: 1000 }),
+      localPos: 10, serverNow: 1000, duration: 120,
+    }));
+    expect(r.effects.filter((e) => e.kind === 'seek' || e.kind === 'setRate' || (e.kind === 'command' && e.cmd.type === 'cmd.resync'))).toHaveLength(0);
+    expect(r.state.samples).toEqual([]);
+  });
+
+  it('duration 0 does not trigger duration guard', () => {
+    const s = playingState({ samples: [2, 2, 2], warmupUntil: 0, driftState: { ...INITIAL_DRIFT_STATE, correcting: true } });
+    const r = reconcile(s, input({
+      playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000 }),
+      localPos: 12.5, serverNow: 1000, duration: 0,
+    }));
+    expect(r.state.samples.length).toBeGreaterThan(0);
+  });
+
+  it('normal drift still corrected without ad/duration outlier', () => {
+    const s = playingState({ samples: [2, 2, 2], warmupUntil: 0, driftState: { ...INITIAL_DRIFT_STATE, correcting: true } });
+    const r = reconcile(s, input({
+      playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000 }),
+      localPos: 12.5, serverNow: 1000, duration: 100,
+    }));
+    const corrections = r.effects.filter((e) => e.kind === 'seek' || e.kind === 'setRate' || (e.kind === 'command' && e.cmd.type === 'cmd.resync'));
+    expect(corrections.length).toBeGreaterThan(0);
+  });
+});
+
 // ---- purity ----
 
 describe('purity', () => {

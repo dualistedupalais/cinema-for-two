@@ -261,6 +261,10 @@ function applyDrift(s: ReconcileState, input: ReconcileInput, effects: Reconcile
   if (s.player === 'STARTING' || s.player === 'SEEKING' || s.player === 'BLOCKED') return s;
   if (s.player !== 'PLAYING' || input.localPos === null) return s;
   const target = expectedPos(input.playback, input.serverNow); // §7
+  // реклама: позиция/длительность ролика несравнимы с фильмом
+  if (input.adSuspect) return { ...s, samples: [] };
+  const dur = input.duration;
+  if (dur !== null && Number.isFinite(dur) && dur > 0 && target > dur + 2) return { ...s, samples: [] };
   const sample = drift(input.localPos, s.localOffset, target);
   s = pushSample(s, sample);
   const { decision, state } = decideCorrection({

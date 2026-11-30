@@ -230,7 +230,10 @@ function tick(): void {
   if (bufferedAhead.value !== ahead) bufferedAhead.value = ahead;
   // §20 №2: save watched position every 5 s; the server keys it by mediaKey.
   const progressAt = performance.timeOrigin + performance.now();
-  if (room.value.media && progressAt - lastProgressAt > 5_000) {
+  const adOrOutlier = shield.suspected || ytAd
+    || (state.player !== 'PLAYING' && state.player !== 'READY')
+    || (duration.value > 0 && localPos.value > duration.value + 1);
+  if (room.value.media && progressAt - lastProgressAt > 5_000 && !adOrOutlier) {
     lastProgressAt = progressAt;
     config.send({ type: 'progress', pos: localPos.value, duration: duration.value });
   }
