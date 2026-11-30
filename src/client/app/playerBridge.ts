@@ -1,4 +1,5 @@
 import type { ClientMessage, Media, MediaKind } from '../../shared/protocol';
+import { canControl } from '../../shared/host';
 import { mediaKey } from '../../shared/mediaKey';
 import { clockFresh, median, rtt, serverNow } from '../net/clock';
 import { Html5Adapter } from '../player/html5';
@@ -36,6 +37,7 @@ let playTimer: number | null = null;
 let startKey = '';
 let unsubscribe: (() => void) | null = null;
 let queue: ReconcileEvent[] = [];
+let followerReassertAt = 0;
 const shield = createVkShieldBridge();
 const AUTO_NEXT_TEXT = 'VK включил следующее видео — вернули ваше';
 let noticeUntil = 0;
@@ -152,6 +154,7 @@ function tick(): void {
   }
   const selected = clock.value.selected;
   const ahead = adapter.getBufferedAhead();
+  const isHost = canControl(room.value.seats, seat.value ?? 'A');
   const result = reconcile(state, {
     now: local,
     serverNow: serverNow(clock.value, performance.timeOrigin, mono),
@@ -209,6 +212,12 @@ function tick(): void {
       }, Math.max(0, at - (performance.timeOrigin + performance.now())));
     },
   });
+  const localPlayerState = adapter.getPlayerState?.() ?? 'IDLE';
+  const hasScheduledPlay = result.effects.some((effect) => effect.kind === 'playAt');
+  if (!isHost && room.value.playback.intent === 'play' && localPlayerState === 'READY' && !hasScheduledPlay && local - followerReassertAt >= 1000) {
+    followerReassertAt = local;
+    void adapter.play();
+  }
   playerState.value = state.player;
   localPos.value = adapter.getTime() ?? 0;
   duration.value = adapter.getDuration() ?? 0;
@@ -277,6 +286,7 @@ export function stopBridge(): void {
   if (timer !== null) window.clearInterval(timer);
   cancelPlay();
   startKey = '';
+  followerReassertAt = 0;
   unsubscribe?.();
   controller?.abort();
   adapter?.destroy();

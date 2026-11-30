@@ -139,6 +139,7 @@ function applyPlayer(
   input: ReconcileInput,
   effects: ReconcileEffect[],
 ): ReconcileState {
+  if (s.player === 'STARTING' || s.player === 'SEEKING' || s.player === 'BLOCKED') return s;
   const ledger = pruneExpectations(s.ledger, input.now, LEDGER_TTL_MS); // §7.4 reprune at call-time now
   const serverPos = expectedPos(input.playback, input.serverNow);
   const decision = classifyIntent({
@@ -262,11 +263,11 @@ function applyStartAt(s: ReconcileState, input: ReconcileInput, effects: Reconci
 // ---- 5. drift (§7) ----
 
 function applyDrift(s: ReconcileState, input: ReconcileInput, effects: ReconcileEffect[]): ReconcileState {
+  if (s.player === 'STARTING' || s.player === 'SEEKING' || s.player === 'BLOCKED') return s;
   if (s.player !== 'PLAYING' || input.localPos === null) return s;
   const target = expectedPos(input.playback, input.serverNow); // §7
   const sample = drift(input.localPos, s.localOffset, target);
   s = pushSample(s, sample);
-  const gated = s.player === 'STARTING' || s.player === 'SEEKING' || s.player === 'BLOCKED'; // §8.2
   const { decision, state } = decideCorrection({
     profile: input.profile,
     state: s.driftState,
@@ -277,7 +278,7 @@ function applyDrift(s: ReconcileState, input: ReconcileInput, effects: Reconcile
     bufferedAhead: input.bufferedAhead,
     clockFresh: input.clockFresh, // §4.5 blocks only corrections
     manual: s.manual, // §7.3
-    gated,
+    gated: false,
     warmupUntil: s.warmupUntil, // §7.2 1.5 s
   });
   let chosen = decision;

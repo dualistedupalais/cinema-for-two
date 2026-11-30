@@ -209,4 +209,31 @@ describe('playerBridge → reconciler playerState (§8.2)', () => {
     expect(playerEvents().filter((e) => e.state === 'READY')).toHaveLength(2);
     expect(reportStates().filter((s) => s === 'ready')).toHaveLength(2);
   });
+
+  const playRoom = (): RoomState => ({ ...makeRoom(null), playback: { ...playback(null), intent: 'play' } });
+
+  it('follower reasserts play() at most once per second while READY with play intent', async () => {
+    const { store } = await start();
+    store.seat.value = 'B';
+    store.room.value = playRoom();
+    adapterState = 'READY';
+    mono = 1000;
+    tick?.();
+    expect(made[0].play).toHaveBeenCalledTimes(1);
+    tick?.();
+    expect(made[0].play).toHaveBeenCalledTimes(1);
+    mono = 2000;
+    tick?.();
+    expect(made[0].play).toHaveBeenCalledTimes(2);
+  });
+
+  it('host does not reassert play() while READY with play intent', async () => {
+    const { store } = await start();
+    store.seat.value = 'A';
+    store.room.value = playRoom();
+    adapterState = 'READY';
+    mono = 1000;
+    tick?.();
+    expect(made[0].play).not.toHaveBeenCalled();
+  });
 });

@@ -176,6 +176,36 @@ describe('player events', () => {
     const r = reconcile(state({ player: 'PLAYING' }), input({ events: [{ kind: 'player', event: { type: 'seek', at: 1000 } }] }));
     expect(effectsOf('command', r).length).toBe(0);
   });
+
+  const inferredPauseState = (player: ReconcileState['player']): ReconcileState => state({
+    player, mediaId: 'm1', lastIntent: 'play', lastStartAt: 1000, lastEpoch: 1, lastUserSeq: 0,
+  });
+
+  const inferredPauseInput = (): ReconcileInput => input({
+    iframeFallback: true,
+    playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000 }),
+    localPos: 20,
+    serverNow: 1000,
+    events: [{ kind: 'player', event: { type: 'pause', at: 1000 } }],
+  });
+
+  it('native player event in STARTING -> no command, no inferred intent', () => {
+    const r = reconcile(inferredPauseState('STARTING'), inferredPauseInput());
+    expect(effectsOf('command', r)).toEqual([]);
+    expect(r.state.inferredStamps).toEqual([]);
+  });
+
+  it('native player event in SEEKING -> no command, no inferred intent', () => {
+    const r = reconcile(inferredPauseState('SEEKING'), inferredPauseInput());
+    expect(effectsOf('command', r)).toEqual([]);
+    expect(r.state.inferredStamps).toEqual([]);
+  });
+
+  it('native player event in BLOCKED -> no command, no inferred intent', () => {
+    const r = reconcile(inferredPauseState('BLOCKED'), inferredPauseInput());
+    expect(effectsOf('command', r)).toEqual([]);
+    expect(r.state.inferredStamps).toEqual([]);
+  });
 });
 
 // ---- playerState (§8.2/§7.5) ----
@@ -428,6 +458,37 @@ describe('drift', () => {
     const s = playingState({ samples: [3, 3, 3], warmupUntil: 0 });
     const { i } = driftInput(3, 0, { manual: true }, s);
     expect(effectsOf('seek', reconcile(s, i)).length).toBe(0);
+  });
+
+  const gatedDriftState = (player: ReconcileState['player']): ReconcileState => playingState({
+    player, samples: [3, 3, 3], warmupUntil: 0, mediaId: 'm1', lastStartAt: 1000, lastEpoch: 1, lastUserSeq: 0,
+  });
+
+  const expectNoDriftCorrection = (player: ReconcileState['player']): void => {
+    const s = gatedDriftState(player);
+    const { i } = driftInput(3, 0, {}, s);
+    const r = reconcile(s, i);
+    expect(effectsOf('setRate', r).length + effectsOf('seek', r).length + effectsOf('command', r).length).toBe(0);
+    expect(r.state.samples).toEqual([3, 3, 3]);
+    expect(r.state.driftState).toEqual(s.driftState);
+  };
+
+  it('PLAYING control -> the same fixture produces a hard seek', () => {
+    const s = gatedDriftState('PLAYING');
+    const { i } = driftInput(3, 0, {}, s);
+    expect(effectsOf('seek', reconcile(s, i)).length).toBe(1);
+  });
+
+  it('STARTING -> drift not assessed, no correction effects', () => {
+    expectNoDriftCorrection('STARTING');
+  });
+
+  it('SEEKING -> drift not assessed, no correction effects', () => {
+    expectNoDriftCorrection('SEEKING');
+  });
+
+  it('BLOCKED -> drift not assessed, no correction effects', () => {
+    expectNoDriftCorrection('BLOCKED');
   });
 
   it('stalled -> hint', () => {

@@ -651,6 +651,7 @@ export function syncNow(): void {
 }
 
 export function setManual(value: boolean): void {
+  if (value && !hostOnly()) return;
   manual.value = value;
 }
 

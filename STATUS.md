@@ -4,27 +4,30 @@
 
 ## Current task
 
-Post-seek re-anchor с измеренным lead по дампу `VideoPlayerSync`: после hard seek Html5/local делает до двух повторных seek с EMA-поправкой, VK/YouTube не затронуты.
+Host/follower sync: follower follows server; no self-pause; no corrections while STARTING/SEEKING/BLOCKED; no constant re-anchor.
 
 ## Changed files
 
-- `src/client/sync/drift.ts` — `Correction.reanchor`, поля `seekArmed`/`reanchorCount`/`seekLead`, EMA lead, лимит 2 попытки, сброс при стабилизации.
-- `src/client/sync/reconciler.ts` — передача `bufferedAhead`, кламп цели по `duration`, обработка `reanchor` как `seek` с подавлением одного report-цикла.
-- `decisions/sync.md` — §7.2: описание post-seek re-anchor и `[ASSUMPTION]` про `bufferedAhead == null`.
-- `tests/drift.test.ts`, `tests/reconciler.test.ts` (@qa) — 127 targeted-тестов, включая достижимый EMA-кейс `seekLead=0.3`, `d=0.2`.
+- `src/client/sync/reconciler.ts` — gate native player events and drift in `STARTING` / `SEEKING` / `BLOCKED`.
+- `src/client/app/playerBridge.ts` — follower reassert `play()` when server intent=`play`, local `READY`, not repeated more than once per second; reset on stop.
+- `src/client/app/actions.ts` — `setManual(true)` host-only.
+- `src/client/ui/Controls.tsx` — manual checkbox disabled for follower.
+- `tests/reconciler.test.ts`, `tests/playerBridgeState.test.ts` — regression tests.
 - `docs/PROGRESS.md`, `STATUS.md` — учёт задачи.
 
 ## Verification
 
 - `npm run typecheck` — EXIT=0.
-- `npx vitest run tests/drift.test.ts tests/reconciler.test.ts` — 2 файла / 127 тестов.
-- `npm test` — 88 файлов / 1532 теста.
+- `npm test` — 88 файлов / 1541 тест.
+- `npx vite build` — EXIT=0, `index-BArnf1wl.js`.
 - `git diff --check` — EXIT=0.
 
 ## Blockers
 
-- Ручная приёмка на двух устройствах не выполнена. `[UNKNOWN]` живое поведение повторных seek и lead не проверялось.
+- `[UNKNOWN]` live-приёмка на двух устройствах; `[UNKNOWN]` исходная причина «Подготавливаем видео»/постоянной прокрутки без Debug-логов.
+- `[UNKNOWN]` VK `Access denied` на `video.getEmbed` после HTTPS не перепроверен live.
+- Ручной тест `setManual` host-only вне scope QA `[UNKNOWN]`, но typecheck/full tests зелёные.
 
 ## Next step
 
-Проверить Html5/local на двух устройствах: после большого расхождения hard seek должен добирать остаток 0.1–1.5 с одним-двумя повторными seek без дрожания скорости. `[ASSUMPTION]` при `bufferedAhead == null` повторный seek не делается; `[TESTED]` не выставляется.
+A=host, B=follower на VK: B нажимает pause/seek внутри/вне плеера; B не может включить manual; B возвращается к server `play`; нет повторных `SEEKING`, спиннера при идущем видео, серверного `cmd.pause` от B; серверный intent меняет только A.

@@ -143,6 +143,7 @@ export function Controls(props: ControlsProps): JSX.Element {
           <input
             type="checkbox"
             checked={props.manual}
+            disabled={props.disabled}
             onChange={(event) => props.onManualChange(event.currentTarget.checked)}
           />
           {strings.manualMode}
