@@ -18,7 +18,14 @@ export function expectVideo(videoId: string, now: number): VkExpectedVideo {
 }
 
 export function isAutoNext(expected: VkExpectedVideo, incoming: string | null, now: number): boolean {
-  if (!incoming || !expected.videoId || incoming === expected.videoId) return false;
+  if (!incoming || !expected.videoId || sameVkVideoId(expected.videoId, incoming)) return false;
   if (expected.loadAt === null) return true;
   return now - expected.loadAt >= AUTO_NEXT_GRACE_MS;
+}
+
+function sameVkVideoId(expected: string, incoming: string): boolean {
+  const a = expected.split('_');
+  const b = incoming.split('_');
+  if (a.length === 1 || b.length === 1) return a[0] === b[0] || a[a.length - 1] === b[b.length - 1];
+  return (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
 }

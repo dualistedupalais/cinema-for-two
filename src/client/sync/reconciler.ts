@@ -125,11 +125,6 @@ function applyHuman(
   effects.push({ kind: 'command', cmd: { type: 'cmd.pause' } });
   effects.push({ kind: 'pause' });
   s = addLedger(s, { kind: 'pause', at: ev.at });
-  const serverPos = expectedPos(input.playback, input.serverNow);
-  if (input.localPos !== null && Math.abs(input.localPos - serverPos) > PAUSE_SEEK_EPS_S) {
-    effects.push({ kind: 'seek', sec: serverPos }); // silent local seek, no server cmd (§7.2)
-    s = addLedger(s, { kind: 'seek', at: ev.at });
-  }
   return { s, paused: true, seeked: false };
 }
 

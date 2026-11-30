@@ -54,14 +54,12 @@ describe('human events', () => {
     expect(r.state.ledger).toContainEqual({ kind: 'pause', at: 1000 });
   });
 
-  it('human pause + |localPos-server|>0.3 -> silent seek to server pos, no server seek cmd', () => {
+  it('human pause does not seek local playback to server pos', () => {
     const r = reconcile(
       state(),
       input({ playback: playback({ intent: 'play', pos: 10, anchorAt: 1000, startAt: 1000 }), localPos: 10.5, serverNow: 1000, events: [{ kind: 'human', action: 'pause', at: 1000 }] }),
     );
-    const seeks = effectsOf('seek', r);
-    expect(seeks.length).toBe(1);
-    expect((seeks[0] as { sec: number }).sec).toBeCloseTo(10, 5);
+    expect(effectsOf('seek', r).length).toBe(0);
     expect(r.effects.filter((e) => e.kind === 'command' && (e as { cmd: { type: string } }).cmd.type === 'cmd.seek').length).toBe(0);
   });
 

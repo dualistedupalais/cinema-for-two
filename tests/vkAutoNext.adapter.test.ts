@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VkAdapter, type VkFrame, type VkHost } from '../src/client/player/vk';
 import { VK_ORIGIN, type VkSnapshot } from '../src/client/player/vkProtocol';
+import { expectVideo, isAutoNext } from '../src/client/player/vkAutoNext';
 import type { Media } from '../src/shared/protocol';
 
 type MsgHandler = (event: { origin: string; source: unknown; data: unknown }) => void;
@@ -212,5 +213,27 @@ describe('VkAdapter AUTO_NEXT (§9.2(6), vk-protocol §4.5)', () => {
     expect(onAutoNext).not.toHaveBeenCalled();
     expect(frame.contentWindow.postMessage).not.toHaveBeenCalled();
     expect(frame.srcWrites).toEqual([CANONICAL_SRC]);
+  });
+});
+
+describe('vkAutoNext.isAutoNext (§9.2(6): VK id order and bare id)', () => {
+  const EXPECTED_VK_ID = '-202376773_456241421';
+  const SWAPPED_VK_ID = '456241421_-202376773';
+  const BARE_ID = '456241421';
+  const AFTER_GRACE_MS = 500;
+
+  it('does not flag AUTO_NEXT when incoming is oid/id with swapped owner and video', () => {
+    expect(isAutoNext(expectVideo(EXPECTED_VK_ID, 0), SWAPPED_VK_ID, AFTER_GRACE_MS)).toBe(false);
+  });
+
+  it('does not flag AUTO_NEXT when incoming is the bare video id', () => {
+    expect(isAutoNext(expectVideo(EXPECTED_VK_ID, 0), BARE_ID, AFTER_GRACE_MS)).toBe(false);
+  });
+
+  it('still flags AUTO_NEXT for a genuinely different videoId', () => {
+    const expected = expectVideo(EXPECTED_VK_ID, 0);
+
+    expect(isAutoNext(expected, '-202376774_456241421', AFTER_GRACE_MS)).toBe(true);
+    expect(isAutoNext(expected, '-202376773_456241422', AFTER_GRACE_MS)).toBe(true);
   });
 });

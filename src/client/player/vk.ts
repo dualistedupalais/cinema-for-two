@@ -122,8 +122,10 @@ export class VkAdapter implements PlayerAdapter {
     this.events.onAutoNext?.(videoId);
     if (this.frame && this.source) {
       const { oid, videoId: id, hash } = this.source;
+      const startPos = Math.max(0, this.getTime() ?? this.startPos);
+      this.startPos = startPos;
       this.frameLoaded = false;
-      this.frame.src = vkEmbedUrl(oid, id, hash, this.startPos, this.origin);
+      this.frame.src = vkEmbedUrl(oid, id, hash, startPos, this.origin);
     }
     this.loadAt = now;
     this.armInitWatchdog();
