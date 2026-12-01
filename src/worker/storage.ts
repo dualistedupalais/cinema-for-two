@@ -1,4 +1,4 @@
-import type { RoomState, SeatId } from '../shared/protocol';
+import type { Playback, RoomState, SeatId } from '../shared/protocol';
 
 export type AwayPolicy = 'wait' | 'ignore';
 
@@ -104,16 +104,58 @@ export function saveSeat(storage: DurableObjectStorage, seat: SeatRow): void {
   );
 }
 
+/** P1-10: версия схемы снапшота; старые снапшоты без поля считаются версией 1. */
+export const SNAPSHOT_VERSION = 1;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function num(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function int(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value);
+}
+
+function isPlayback(value: unknown): value is Playback {
+  if (!isRecord(value)) return false;
+  return (value.intent === 'play' || value.intent === 'pause') &&
+    num(value.pos) && num(value.anchorAt) && num(value.rate) &&
+    int(value.epoch) && int(value.seq) && int(value.userSeq) &&
+    (value.by === null || value.by === 'A' || value.by === 'B') &&
+    (value.startAt === null || num(value.startAt)) &&
+    typeof value.ended === 'boolean';
+}
+
+/** P1-10: минимальная структурная проверка `RoomState`, чтобы не падать на битом снапшоте. */
+function isRoomState(value: Record<string, unknown>): value is RoomState & Record<string, unknown> {
+  if (value.media !== null && !isRecord(value.media)) return false;
+  if (!isPlayback(value.playback)) return false;
+  if (!isRecord(value.seats)) return false;
+  if (!Array.isArray(value.chat) || !Array.isArray(value.queue)) return false;
+  if (!Array.isArray(value.history) || !Array.isArray(value.moments)) return false;
+  if (value.progress !== null && value.progress !== undefined && !isRecord(value.progress)) return false;
+  return true;
+}
+
 export function loadState(storage: DurableObjectStorage): RoomState | null {
   const row = storage.sql
     .exec<{ snapshot: string }>('SELECT snapshot FROM state WHERE id = 1')
     .toArray()[0];
   if (!row) return null;
+  let parsed: unknown;
   try {
-    return JSON.parse(row.snapshot) as RoomState;
+    parsed = JSON.parse(row.snapshot);
   } catch {
-    return null;
+    return null; // повреждённый JSON → пустое состояние, а не падение DO
   }
+  if (!isRecord(parsed)) return null;
+  const version = parsed.schemaVersion;
+  if (version !== undefined && version !== SNAPSHOT_VERSION) return null; // несовместимая версия → сброс
+  if (!isRoomState(parsed)) return null;
+  return parsed;
 }
 
 export function saveState(
@@ -123,7 +165,7 @@ export function saveState(
 ): void {
   storage.sql.exec(
     `INSERT OR REPLACE INTO state (id, snapshot, updated_at) VALUES (1, ?, ?)`,
-    JSON.stringify(state),
+    JSON.stringify({ ...state, schemaVersion: SNAPSHOT_VERSION }),
     now,
   );
 }
