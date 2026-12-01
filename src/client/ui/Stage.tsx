@@ -1,6 +1,9 @@
-import type { ComponentChildren, Ref, TargetedMouseEvent } from 'preact';
+import type { ComponentChildren, Ref, TargetedMouseEvent, TargetedPointerEvent } from 'preact';
 import type { JSX } from 'preact/jsx-runtime';
 import { strings } from './strings';
+
+/** Press origin per stage element: a drag over the native player is not a tap. */
+const pressAt = new WeakMap<HTMLElement, { x: number; y: number }>();
 
 export interface StageProps {
   videoRef: Ref<HTMLVideoElement>;
@@ -22,10 +25,18 @@ export interface StageProps {
 }
 
 export function Stage(props: StageProps): JSX.Element {
+  function handlePointerDown(event: TargetedPointerEvent<HTMLElement>): void {
+    pressAt.set(event.currentTarget, { x: event.clientX, y: event.clientY });
+  }
+
   function handleClick(event: TargetedMouseEvent<HTMLElement>): void {
     if (!props.onTap) return;
+    const start = pressAt.get(event.currentTarget);
+    pressAt.delete(event.currentTarget);
     const target = event.target as HTMLElement | null;
     if (target?.closest?.('button, input, a, label')) return;
+    // A drag over the native player (its seek bar) must not become a pause tap.
+    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12) return;
     props.onTap();
   }
 
@@ -35,6 +46,7 @@ export function Stage(props: StageProps): JSX.Element {
       class="stage"
       aria-label={strings.stage}
       onClick={props.onTap ? handleClick : undefined}
+      onPointerDown={props.onTap ? handlePointerDown : undefined}
     >
       <video
         ref={props.videoRef}

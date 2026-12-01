@@ -48,12 +48,12 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('VK iframe autoplay watchdog (§12.3)', () => {
-  it('stays unblocked at 1499 ms and blocks at 1500 ms', async () => {
+  it('stays unblocked at 3999 ms and blocks at 4000 ms', async () => {
     const h = makeHarness();
     await ready(h);
 
     await expect(h.adapter.play()).resolves.toBe('playing');
-    await vi.advanceTimersByTimeAsync(1499);
+    await vi.advanceTimersByTimeAsync(3999);
     expect(h.adapter.getPlayerState()).not.toBe('BLOCKED');
 
     await vi.advanceTimersByTimeAsync(1);
@@ -95,7 +95,7 @@ describe('VK iframe autoplay watchdog (§12.3)', () => {
 
     await h.adapter.play();
     await cancel(h.adapter);
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(4000);
 
     expect(h.adapter.getPlayerState()).not.toBe('BLOCKED');
   });
@@ -117,13 +117,13 @@ describe('VK iframe autoplay watchdog (§12.3)', () => {
     await ready(h);
 
     await h.adapter.play();
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(4000);
     expect(h.adapter.getPlayerState()).toBe('BLOCKED');
 
     await expect(h.adapter.unblock?.()).resolves.toBe('playing');
     expect(h.adapter.getPlayerState()).toBe('READY');
     expect(playCalls(h)).toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(4000);
     expect(h.adapter.getPlayerState()).toBe('BLOCKED');
   });
 });

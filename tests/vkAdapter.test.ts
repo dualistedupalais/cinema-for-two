@@ -203,7 +203,7 @@ describe('VkAdapter', () => {
     await p;
 
     await adapter.play();
-    vi.advanceTimersByTime(1_600);
+    vi.advanceTimersByTime(4_100);
     expect(adapter.getPlayerState()).toBe('BLOCKED');
 
     emit({ event: 'timeupdate', time: 0.2, duration: 10, state: 'playing', videoId: '-1_2' });
@@ -277,6 +277,56 @@ describe('VkAdapter', () => {
     emit({ event: 'timeupdate', time: 0.4, duration: 10, state: 'paused', videoId: '-1_2' });
     await vi.advanceTimersByTimeAsync(1_600);
     expect(adapter.getPlayerState()).not.toBe('BLOCKED');
+  });
+
+  it('a deliberate pause clears a false BLOCKED overlay', async () => {
+    vi.useFakeTimers();
+    const { host, emit } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    emit({ event: 'inited', time: 0, duration: 10, state: 'unstarted', videoId: '-1_2' });
+    await p;
+
+    await adapter.play();
+    await vi.advanceTimersByTimeAsync(4_100);
+    expect(adapter.getPlayerState()).toBe('BLOCKED');
+
+    await adapter.pause();
+    expect(adapter.getPlayerState()).not.toBe('BLOCKED');
+  });
+
+  it('re-asserts play when VK pauses after a seek while the intent is play', async () => {
+    vi.useFakeTimers();
+    const { host, frame, emit } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    emit({ event: 'inited', time: 0, duration: 10, state: 'unstarted', videoId: '-1_2' });
+    await p;
+
+    await adapter.play();
+    await adapter.seek(33);
+    emit({ event: 'paused', time: 33, duration: 10, state: 'paused', videoId: '-1_2' });
+
+    const plays = frame.contentWindow.postMessage.mock.calls
+      .filter(([msg]) => (msg as { method?: string }).method === 'play');
+    expect(plays).toHaveLength(2);
+  });
+
+  it('re-asserts pause when VK keeps playing after a pause', async () => {
+    vi.useFakeTimers();
+    const { host, frame, emit } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    emit({ event: 'inited', time: 0, duration: 10, state: 'unstarted', videoId: '-1_2' });
+    await p;
+
+    await adapter.play();
+    await adapter.pause();
+    emit({ event: 'timeupdate', time: 1, duration: 10, state: 'playing', videoId: '-1_2' });
+
+    const pauses = frame.contentWindow.postMessage.mock.calls
+      .filter(([msg]) => (msg as { method?: string }).method === 'pause');
+    expect(pauses).toHaveLength(2);
   });
 
   it('destroy removes listener/watchdog/frame; late messages ignored', async () => {

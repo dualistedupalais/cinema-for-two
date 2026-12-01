@@ -30,8 +30,11 @@ export interface VkHost {
 }
 
 const INIT_TIMEOUT_MS = 4_000; // §9.5: no `inited` → manual fallback
-/** §12.3: no `playing` proof within 1.5 s of `play` → autoplay BLOCKED. */
-const BLOCK_MS = 1_500;
+/** §12.3: no `playing` proof within 4 s of `play` → autoplay BLOCKED (buffering is not a block). */
+const BLOCK_MS = 4_000;
+/** Re-assert a lost play/pause at most once per second; 3 tries per command. */
+const REASSERT_MS = 1_000;
+const REASSERT_TRIES = 3;
 
 /** §9.5: the iframe loaded but no `inited` — VK showed an unavailable-video page. */
 export class VkUnavailableError extends Error {
@@ -61,6 +64,10 @@ export class VkAdapter implements PlayerAdapter {
   private frameLoaded = false;
   private ready = false;
   private unload: (() => void) | null = null;
+  /** Last commanded intent; snapshots re-assert it when VK drops the message. */
+  private wantPlay: boolean | null = null;
+  private reassertsLeft = 0;
+  private lastReassertAt = -Infinity;
 
   constructor(private readonly host: VkHost, private readonly events: VkAdapterEvents = {}) {}
 
@@ -112,7 +119,26 @@ export class VkAdapter implements PlayerAdapter {
       // §12.3: a slow watchdog is a false positive once real playback is visible.
       if (this.state.blocked) this.state = { ...this.state, blocked: false };
     }
+    this.reassert(snap);
     this.events.onSnapshot?.(snap);
+  }
+
+  /** VK occasionally drops a play/pause; the next snapshot brings it back in line. */
+  private reassert(snap: VkSnapshot): void {
+    if (!this.ready || this.state.blocked || this.wantPlay === null) return;
+    const playing = snap.state === 'playing';
+    const paused = snap.state === 'paused' || snap.event === 'paused';
+    if (!playing && !paused) return;
+    if (playing === this.wantPlay) {
+      this.reassertsLeft = REASSERT_TRIES;
+      return;
+    }
+    if (this.reassertsLeft <= 0) return;
+    const now = this.host.now();
+    if (now - this.lastReassertAt < REASSERT_MS) return;
+    this.lastReassertAt = now;
+    this.reassertsLeft -= 1;
+    this.post(vkCommand(this.wantPlay ? 'play' : 'pause'));
   }
 
   /** §9.2(6): pause before the foreign video starts, then reload our own URL with `t`. */
@@ -167,6 +193,8 @@ export class VkAdapter implements PlayerAdapter {
 
   async play(): Promise<'playing' | 'blocked' | 'timeout'> {
     if (this.state.blocked) return 'blocked';
+    this.wantPlay = true;
+    this.reassertsLeft = REASSERT_TRIES;
     if (!this.ready) {
       return 'playing';
     }
@@ -190,12 +218,19 @@ export class VkAdapter implements PlayerAdapter {
   }
 
   async pause(): Promise<void> {
+    this.wantPlay = false;
+    this.reassertsLeft = REASSERT_TRIES;
     this.clearBlockWatchdog();
+    // A deliberate pause is not a blocked autoplay: drop the overlay.
+    this.state = { ...this.state, blocked: false };
     this.post(vkCommand('pause'));
   }
 
   async seek(sec: number): Promise<void> {
     this.clearBlockWatchdog();
+    // VK may pause on seek; re-assert the current intent on the next snapshot.
+    this.reassertsLeft = REASSERT_TRIES;
+    this.lastReassertAt = -Infinity;
     if (!this.ready) {
       this.startPos = sec;
       return;
@@ -255,5 +290,8 @@ export class VkAdapter implements PlayerAdapter {
     this.source = null;
     this.origin = VK_ORIGIN;
     this.loadFailed = false;
+    this.wantPlay = null;
+    this.reassertsLeft = 0;
+    this.lastReassertAt = -Infinity;
   }
 }
