@@ -129,7 +129,11 @@ function tick(): void {
   // §8.2: without this event the reconciler stays IDLE, reports `loading`,
   // and the DO never clears the barrier — so `startAt` / `play()` never happen.
   const adapterNow = adapter.getPlayerState?.() ?? 'IDLE';
-  const emitState = playerStateToEmit(observed, adapterNow, state.player, state.warmupUntil, local);
+  const hasMedia = !!room.value.media;
+  // §8.2: no media to prepare → nothing is loading/buffering; don't block the barrier.
+  const emitState = hasMedia
+    ? playerStateToEmit(observed, adapterNow, state.player, state.warmupUntil, local)
+    : null;
   if (emitState !== null) {
     observed = adapterNow;
     queue.push({ kind: 'playerState', state: emitState, at: local });
@@ -238,8 +242,8 @@ function tick(): void {
     lastProgressAt = progressAt;
     config.send({ type: 'progress', pos: localPos.value, duration: duration.value });
   }
-  statusText.value = vkNotice.value ?? status(state.player);
-  blocked.value = state.player === 'BLOCKED';
+  statusText.value = !hasMedia ? null : (vkNotice.value ?? status(state.player));
+  blocked.value = hasMedia && state.player === 'BLOCKED';
 }
 
 export function initBridge(next: BridgeConfig): void {

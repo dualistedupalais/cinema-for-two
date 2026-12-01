@@ -180,11 +180,9 @@ export function App() {
                 videoRef={bindVideo}
                 statusText={statusText.value}
                 blocked={blocked.value}
-                loading={playerState.value === 'LOADING' || playerState.value === 'STALLED' || playerState.value === 'STARTING'}
+                loading={!!room.value.media && (playerState.value === 'LOADING' || playerState.value === 'STALLED' || playerState.value === 'STARTING')}
                 onUnblock={unblockPlayer}
                 shielded={room.value.media?.kind === 'youtube'}
-                nativeShield={room.value.media?.kind === 'vk'}
-                nativeShieldPassThrough={blocked.value || manual.value || vkGate.value !== null || playerState.value === 'ERROR'}
                 onTap={() => { if (blocked.value) unblockPlayer(); else togglePlay(); }}
               />
               <Controls

@@ -1,5 +1,5 @@
 import type { Media } from '../../shared/protocol';
-import type { PlayerAdapter, PlayerState } from './PlayerAdapter';
+import type { NativePlayerEvent, PlayerAdapter, PlayerState } from './PlayerAdapter';
 import {
   isVkMessage, parseVkMessage, vkCommand, vkEmbedUrl, VK_ORIGIN, vkPlayerOrigin, VK_PROFILE,
 } from './vkProtocol';
@@ -68,6 +68,11 @@ export class VkAdapter implements PlayerAdapter {
   private wantPlay: boolean | null = null;
   private reassertsLeft = 0;
   private lastReassertAt = -Infinity;
+  /** §7.4: native events sink; classifyIntent decides what (if anything) to send. */
+  private eventHandler: ((event: NativePlayerEvent) => void) | null = null;
+  /** Suppress echoing our own just-posted play/pause/seek back as native intent. */
+  private ownEchoUntil = -Infinity;
+  private ownEchoKind: 'play' | 'pause' | 'seek' | null = null;
 
   constructor(private readonly host: VkHost, private readonly events: VkAdapterEvents = {}) {}
 
@@ -119,8 +124,29 @@ export class VkAdapter implements PlayerAdapter {
       // §12.3: a slow watchdog is a false positive once real playback is visible.
       if (this.state.blocked) this.state = { ...this.state, blocked: false };
     }
+    // Native event first: a synced cmd.pause sets wantPlay=false before reassert runs.
+    this.emitNative(snap);
     this.reassert(snap);
     this.events.onSnapshot?.(snap);
+  }
+
+  /** §7.4 variant B: forward native pause/play/seek; never a server command here. */
+  private emitNative(snap: VkSnapshot): void {
+    if (!this.eventHandler) return;
+    const at = this.host.now();
+    let type: NativePlayerEvent['type'] | null = null;
+    if (snap.event === 'paused') type = 'pause';
+    else if (snap.event === 'resumed' || snap.event === 'started') type = 'play';
+    else if (snap.event === 'seeked') type = 'seek';
+    if (type === null) return;
+    // Own programmatic echo: the app already knows; classifyIntent + ledger are a backstop.
+    if (type === this.ownEchoKind && at < this.ownEchoUntil) return;
+    this.eventHandler({ type, at });
+  }
+
+  /** §7.4: one native-event sink; the reconciler's classifier decides what it means. */
+  onEvent(handler: (event: NativePlayerEvent) => void): void {
+    this.eventHandler = handler;
   }
 
   /** VK occasionally drops a play/pause; the next snapshot brings it back in line. */
@@ -160,6 +186,11 @@ export class VkAdapter implements PlayerAdapter {
 
   private post(command: object): void {
     if (!this.ready) return;
+    const method = (command as { method?: string }).method;
+    if (method === 'play' || method === 'pause' || method === 'seek') {
+      this.ownEchoKind = method;
+      this.ownEchoUntil = this.host.now() + REASSERT_MS;
+    }
     this.frame?.contentWindow?.postMessage(command, this.origin);
   }
 
@@ -293,5 +324,8 @@ export class VkAdapter implements PlayerAdapter {
     this.wantPlay = null;
     this.reassertsLeft = 0;
     this.lastReassertAt = -Infinity;
+    this.eventHandler = null;
+    this.ownEchoKind = null;
+    this.ownEchoUntil = -Infinity;
   }
 }

@@ -344,3 +344,48 @@ describe('VkAdapter', () => {
   });
 });
 
+
+describe('VkAdapter onEvent (§7.4 variant B)', () => {
+  async function ready() {
+    vi.useFakeTimers();
+    const { host, emit } = makeHost(0);
+    const adapter = new VkAdapter(host);
+    const p = adapter.load(vkMedia(), 0, new AbortController().signal);
+    emit({ event: 'inited', time: 0, duration: 541, state: 'unstarted', videoId: '-1_2' });
+    await p;
+    return { adapter, emit };
+  }
+
+  it('forwards native paused -> pause', async () => {
+    const { adapter, emit } = await ready();
+    const events: Array<{ type: string }> = [];
+    adapter.onEvent((e) => events.push(e));
+    emit({ event: 'paused', time: 3, duration: 541, state: 'paused', videoId: '-1_2' });
+    expect(events.map((e) => e.type)).toContain('pause');
+  });
+
+  it('forwards native resumed -> play (classifier keeps §7.4, play never inferred)', async () => {
+    const { adapter, emit } = await ready();
+    const events: Array<{ type: string }> = [];
+    adapter.onEvent((e) => events.push(e));
+    emit({ event: 'resumed', time: 3, duration: 541, state: 'playing', videoId: '-1_2' });
+    expect(events.map((e) => e.type)).toContain('play');
+  });
+
+  it('forwards native seeked -> seek', async () => {
+    const { adapter, emit } = await ready();
+    const events: Array<{ type: string }> = [];
+    adapter.onEvent((e) => events.push(e));
+    emit({ event: 'seeked', time: 42, duration: 541, state: 'playing', videoId: '-1_2' });
+    expect(events.map((e) => e.type)).toContain('seek');
+  });
+
+  it('does not echo our own pause back as native intent', async () => {
+    const { adapter, emit } = await ready();
+    const events: Array<{ type: string }> = [];
+    adapter.onEvent((e) => events.push(e));
+    await adapter.pause(); // own programmatic pause posts `pause`
+    emit({ event: 'paused', time: 3, duration: 541, state: 'paused', videoId: '-1_2' });
+    expect(events.filter((e) => e.type === 'pause')).toHaveLength(0);
+  });
+});
