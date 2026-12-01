@@ -336,7 +336,8 @@ export class Room implements DurableObject {
     } else if (msg.type === 'queue.add' || msg.type === 'queue.move') {
       this.handleQueue(seat, msg, now);
     } else this.handleCommand(seat, msg as ClientCommand, now);
-    this.runEvaluate(now);
+    // P2-3: `report` уже вызвал runEvaluate внутри handleReport — не дублируем.
+    if (msg.type !== 'report') this.runEvaluate(now);
     this.refreshIdle(now);
   }
 
