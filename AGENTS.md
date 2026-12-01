@@ -24,6 +24,7 @@
 
 ## Playwright / ручная проверка
 
+- **Тестовые видео + порядок проверки**: `TEST_FIXTURES.md`. VK `https://vkvideo.ru/video-216093368_456247925`, YouTube `https://www.youtube.com/watch?v=YyZq_lEJZ2U`. Кнопки проверять сам через Playwright.
 - **Тестировать через Playwright только боевой сервер**: `https://cinema-for-two.alisakisazahodi.workers.dev` (прод собран и развёрнут; локальный `wrangler dev` не нужен).
 - НЕ поднимать локальный `wrangler dev` для проверок; локальный бэкенд отдаёт `500 {"error":"ROOM_KEY is not configured"}` на `POST /api/room`, потому что `ROOM_KEY` (секрет подписи комнат, `src/worker/index.ts`, `src/shared/roomId.ts`) не задан локально, а `.dev.vars`/`wrangler.toml` нельзя читать/менять. Это не баг приложения.
 - Кнопки и флоу проверять сам через Playwright (`browser_run_code_unsafe` / `browser_*`), не просить пользователя.
