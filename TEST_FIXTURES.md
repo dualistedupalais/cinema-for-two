@@ -15,7 +15,7 @@ VK — обычная ссылка на страницу, парсить чер�
 ## Где тестировать
 
 - Боевой адрес: https://cinema-for-two.alisakisazahodi.workers.dev — основной для VK (на HTTP-адресе VK отвечает `Access denied`, см. README).
-- **Тестировать через Playwright только на боевом адресе.** Локальный `npx wrangler dev` не использовать: отдаёт `500 ROOM_KEY is not configured`. Мои локальные правки видны на проде только после `wrangler deploy` (по запросу).
+- **Тестировать через Playwright только на ссылке, которую дал пользователь.** Не на локалхосте. Боевой адрес выше — если пользователь тестирует на нём. Мои локальные правки видны на проде только после `wrangler deploy` (по запросу).
 - Браузер: Playwright MCP, подключённый в глобальном конфиге OpenCode. Chrome ставится командой `npx playwright install chrome`; если MCP не видит браузер — перезапустить OpenCode.
 - Два окна = два разных зрителя: второе открывать через `browser_tabs({ action: 'new', url, isolatedContext: 'guest' })`, иначе общий localStorage подменит проверку.
 

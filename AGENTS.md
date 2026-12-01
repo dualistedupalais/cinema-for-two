@@ -25,8 +25,7 @@
 ## Playwright / ручная проверка
 
 - **Тестовые видео + порядок проверки**: `TEST_FIXTURES.md`. VK `https://vkvideo.ru/video-216093368_456247925`, YouTube `https://www.youtube.com/watch?v=YyZq_lEJZ2U`. Кнопки проверять сам через Playwright.
-- **Тестировать через Playwright только боевой сервер**: `https://cinema-for-two.alisakisazahodi.workers.dev` (прод собран и развёрнут; локальный `wrangler dev` не нужен).
-- НЕ поднимать локальный `wrangler dev` для проверок. Если всё же нужно локально: без `ROOM_KEY` бэкенд отдаёт `500 {"error":"ROOM_KEY is not configured"}` на `POST /api/room` (секрет подписи комнат, `src/worker/index.ts`, `src/shared/roomId.ts`; нет `.dev.vars`, а `.dev.vars`/`wrangler.toml` нельзя читать/менять); можно `npx wrangler dev --port 8787 --var ROOM_KEY:localtest` (не трогая `.dev.vars`/`wrangler.toml`). Это не баг приложения.
+- **Тестировать через Playwright только НА ССЫЛКЕ ПОЛЬЗОВАТЕЛЯ** (пользователь явно указывает, какую; тестовые видео — `TEST_FIXTURES.md`). **НЕ тестировать на локалхосте.**
 - Кнопки и флоу проверять сам через Playwright (`browser_run_code_unsafe` / `browser_*`), не просить пользователя.
 - Мои локальные правки на проде видны только после `wrangler deploy`; деплой/`git push` — только по явному запросу.
 
