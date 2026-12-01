@@ -35,7 +35,7 @@ import {
   sendToServer, sendTyping, setManual, syncNow, systemEventAt, toggleLightsOut,
   togglePlay, updateProfile, watchAgain,
 } from './actions';
-import { addReportSample, blocked, bufferedAhead, clock, color, debugOpen, duration, error, hint, lightsOut, link, localPos, manual, name, playerState, proposal, recap, reportCancels, resume, room, route, seat, sessionAt, status, statusText, vkGate, vkNotice } from './store';
+import { addReportSample, blocked, clock, color, debugOpen, duration, error, hint, lightsOut, link, localPos, manual, name, playerState, proposal, recap, reportCancels, resume, room, route, seat, sessionAt, status, statusText, vkGate, vkNotice } from './store';
 
 function fmtTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -191,11 +191,9 @@ export function App() {
                 playing={room.value.playback.intent === 'play'}
                 pos={localPos.value}
                 duration={duration.value}
-                bufferedAhead={bufferedAhead.value}
                 disabled={!isHost}
                 follow={follow}
                 onTogglePlay={togglePlay}
-                onSeek={seekTo}
                 onSyncNow={syncNow}
                 onWatchAgain={watchAgain}
                 manual={manual.value}
