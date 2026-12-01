@@ -96,6 +96,19 @@ function defaultColor(seatId: SeatId): string {
   return seatId === 'A' ? '#e85d75' : '#5da9e8';
 }
 
+const SEAT_COLOR_RE = /^#[0-9a-f]{6}$/i;
+const MAX_NAME_LEN = 24;
+
+function sanitizeColor(value: unknown, fallback: string): string {
+  return typeof value === 'string' && SEAT_COLOR_RE.test(value) ? value : fallback;
+}
+
+function sanitizeName(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim().slice(0, MAX_NAME_LEN);
+  return trimmed.length > 0 ? trimmed : fallback;
+}
+
 /** §20 №10: emoji → saved history rating. */
 const FINALE_RATINGS: Readonly<Record<FinaleEmoji, NonNullable<HistoryEntry['rating']>>> = {
   '😍': 'love',
@@ -154,7 +167,8 @@ export function chooseSeat(
   devices: Readonly<Record<SeatId, string>>,
 ): { seatId: SeatId } | { error: 'taken' | 'full' } {
   if (msg.seatHint) {
-    if (!occupied[msg.seatHint] || devices[msg.seatHint] === msg.deviceId || msg.takeSeat) {
+    // Только строго `true` разрешает takeover; truthiness (например "false") не считается.
+    if (!occupied[msg.seatHint] || devices[msg.seatHint] === msg.deviceId || msg.takeSeat === true) {
       return { seatId: msg.seatHint };
     }
     return { error: 'taken' };
@@ -415,8 +429,8 @@ export class Room implements DurableObject {
     const connId = (this.connSeq += 1);
     const seat: Seat = {
       seatId,
-      name: msg.name ?? existing?.name ?? 'Гость',
-      color: msg.color ?? existing?.color ?? defaultColor(seatId),
+      name: sanitizeName(msg.name, existing?.name ?? 'Гость'),
+      color: sanitizeColor(msg.color, existing?.color ?? defaultColor(seatId)),
       online: true,
       visible: true,
       pip: false,
@@ -522,11 +536,8 @@ export class Room implements DurableObject {
 
   /** `[ASSUMPTION]` §5 extension: live profile edit without a new hello. */
   private handleSeatProfile(seat: Seat, msg: SeatProfileMessage, deviceId: string, now: number): void {
-    if (typeof msg.color === 'string' && /^#[0-9a-f]{6}$/i.test(msg.color)) seat.color = msg.color;
-    if (typeof msg.name === 'string') {
-      const next = msg.name.trim().slice(0, 24);
-      if (next) seat.name = next;
-    }
+    if (msg.color !== undefined) seat.color = sanitizeColor(msg.color, seat.color);
+    if (msg.name !== undefined) seat.name = sanitizeName(msg.name, seat.name);
     seat.lastSeen = now;
     this.saveSeat(seat, deviceId);
     this.persist(now);
