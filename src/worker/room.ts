@@ -99,6 +99,18 @@ function defaultColor(seatId: SeatId): string {
 const SEAT_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const MAX_NAME_LEN = 24;
 
+// Серверные границы воспроизведения (defense-in-depth поверх валидации, P0-3/P1-7).
+const MIN_RATE = 0.25;
+const MAX_RATE = 4;
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, n));
+}
+
+function maxPos(media: Media | null): number {
+  return media && media.duration > 0 ? media.duration : Number.POSITIVE_INFINITY;
+}
+
 function sanitizeColor(value: unknown, fallback: string): string {
   return typeof value === 'string' && SEAT_COLOR_RE.test(value) ? value : fallback;
 }
@@ -732,11 +744,11 @@ export class Room implements DurableObject {
         if (seat) seat.ended = false;
       }
       this.playback.epoch += 1;
-      this.playback.pos = cmd.pos;
+      this.playback.pos = clamp(cmd.pos, 0, maxPos(this.media));
       this.playback.anchorAt = now;
       this.playback.startAt = null;
     } else if (cmd.type === 'cmd.rate') {
-      this.playback.rate = cmd.rate;
+      this.playback.rate = clamp(cmd.rate, MIN_RATE, MAX_RATE);
     } else if (cmd.type === 'cmd.resync') {
       this.playback.epoch += 1;
       this.playback.pos = expectedPos(this.playback, now);
