@@ -676,12 +676,16 @@ export class Room implements DurableObject {
     if (!this.media) return;
     const key = mediaKey(this.media);
     const prev = this.progress?.mediaKey === key ? this.progress : null;
-    const seatPos = { ...(prev?.seatPos ?? {}), [seat.seatId]: msg.pos };
+    // `pos` не отрицательный; верхнюю границу не режем — `progress.pos` может превышать `duration` (resume).
+    const pos = Math.max(0, msg.pos);
+    const seatPos = { ...(prev?.seatPos ?? {}), [seat.seatId]: pos };
     // [ASSUMPTION] "вместе были" = the smaller of the known live positions.
     const known = SEAT_IDS.map((id) => seatPos[id]).filter((p): p is number => p !== undefined);
     const commonPos = known.length ? Math.min(...known) : null;
-    this.progress = { mediaKey: key, pos: msg.pos, duration: msg.duration, commonPos, seatPos, at: now };
+    this.progress = { mediaKey: key, pos, duration: msg.duration, commonPos, seatPos, at: now };
     this.broadcast({ progress: this.progress });
+    // P0-6: персистим прогресс, иначе при eviction/restart DO теряется последняя позиция.
+    this.persist(now);
   }
 
   /** §20 №3: add and ↑↓ reorder; the author is stored for the colour badge. */
