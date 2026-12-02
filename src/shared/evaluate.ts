@@ -7,7 +7,7 @@
 
 import type { Playback, Seat } from './protocol';
 import { expectedPos } from './playbackMath';
-import { isAway, type AwayPolicy } from '../worker/presence';
+import { isAway, type AwayPolicy } from './presence'; // Phase 7: presence.ts -> shared/
 
 /** Минимальный срез места для оценки барьера (§3.2 + §5.1). */
 export type EvalSeat = Pick<Seat, 'seatId' | 'online' | 'visible' | 'pip' | 'lastSeen' | 'rep' | 'ended'>;

@@ -2,7 +2,7 @@
 import type { ClientCommand, Media, Playback, PlayerCaps, Seat, SeatId } from '../shared/protocol';
 import { expectedPos } from '../shared/playbackMath';
 import { blockerReason, type BlockReason } from '../worker/blockTtl';
-import { isAway, type AwayPolicy } from '../worker/presence';
+import { isAway, type AwayPolicy } from '../shared/presence'; // Phase 7
 
 /** §6.2 base playback for a fresh `cmd.load`. */
 export function emptyPlayback(): Playback {

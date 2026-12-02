@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Сценарии §16.1 №13–24. Детерминированный harness: виртуальное время SimWorld,
  * FakeAdapter с seeded-RNG, никаких реальных таймеров/сети/DOM.
  */
@@ -23,7 +23,7 @@ import {
   nextIdleDeadline,
   shouldCloseIdle,
   shouldPromptIdle,
-} from '../src/worker/presence';
+} from '../src/shared/presence';
 import { BLOCK_TTL_MS, blockerReason } from '../src/worker/blockTtl';
 import { addSample, clockFresh, detectSleep, emptyClockState } from '../src/client/net/clock';
 import { QUOTA_HUMAN, humanError } from '../src/client/app/errors';

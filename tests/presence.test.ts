@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import {
   AWAY_MS,
   IDLE_AFTER_MS,
@@ -20,7 +20,7 @@ import {
   shouldPromptIdle,
   type IdlePlayback,
   type PresenceSeat,
-} from '../src/worker/presence';
+} from '../src/shared/presence';
 
 const NOW = 1_700_000_000_000;
 

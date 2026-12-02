@@ -1,7 +1,7 @@
 import type { ClientMessage, RecapMessage, RoomState, SeatId, ServerMessage, StatePatch } from '../../shared/protocol';
 import { canControl } from '../../shared/host';
 import { parseRoomLink, type RoomLink } from '../../shared/roomId';
-import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../worker/presence';
+import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../../shared/presence'; // Phase 7
 import { probeCaps } from '../player/capabilities';
 import { noteJoinGesture } from '../player/bless';
 import { createDeviceId } from './deviceId';

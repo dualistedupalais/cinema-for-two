@@ -42,7 +42,7 @@ import {
   offlineAfter,
   shouldCloseIdle,
   type IdlePlayback,
-} from './presence';
+} from '../shared/presence'; // Phase 7
 import { BLOCK_TTL_MS, blockerReason, updateBlockTtl, type BlockTtlMap } from './blockTtl';
 import {
   initStorage,

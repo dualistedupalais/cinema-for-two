@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+﻿import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RoomState } from '../src/shared/protocol';
 import { markIdleActivity } from '../src/client/app/actions';
 import { idlePrompt, room } from '../src/client/app/store';
-import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../src/worker/presence';
+import { IDLE_AFTER_MS, IDLE_PROMPT_AFTER_MS } from '../src/shared/presence';
 
 const pausedRoom: RoomState = {
   media: null,
