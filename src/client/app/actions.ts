@@ -150,7 +150,7 @@ function onMessage(msg: ServerMessage): void {
     addEvent(`welcome: место ${msg.seat}`);
   } else if (msg.type === 'state') {
     if (room.value) room.value = applyPatch(room.value, msg.patch);
-    if (msg.patch.playback) markIdleActivity();
+    if (msg.patch.playback) { pendingIntent = null; markIdleActivity(); } // F5: server echo clears our pending intent
   } else if (msg.type === 'error') {
     error.value = humanError(msg.code, msg.human);
     if (msg.code === 'taken') takeover.value = { seat: seatHint, reason: 'taken' };
@@ -631,6 +631,8 @@ function hostOnly(): boolean {
 let lastToggleAt = 0;
 /** Быстрый двойной/тройной тап по play/pause не должен ставить стейловый интент. */
 const TOGGLE_DEBOUNCE_MS = 200;
+/** F5: our unacknowledged intent until the server echoes `playback`; avoids double-send on slow echo. */
+let pendingIntent: 'play' | 'pause' | null = null;
 
 export function togglePlay(): void {
   const playback = room.value?.playback;
@@ -638,7 +640,8 @@ export function togglePlay(): void {
   const now = Date.now();
   if (now - lastToggleAt < TOGGLE_DEBOUNCE_MS) return;
   lastToggleAt = now;
-  const action = playback.intent === 'play' ? 'pause' : 'play';
+  const action = (pendingIntent ?? playback.intent) === 'play' ? 'pause' : 'play';
+  pendingIntent = action;
   pushHuman({ kind: 'human', action, at: now });
   markIdleActivity();
 }
