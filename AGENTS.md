@@ -25,7 +25,7 @@
 ## Playwright / ручная проверка
 
 - **Тестовые видео + порядок проверки**: `TEST_FIXTURES.md`. VK `https://vkvideo.ru/video-216093368_456247925`, YouTube `https://www.youtube.com/watch?v=YyZq_lEJZ2U`. Кнопки проверять сам через Playwright.
-- **Тестировать через Playwright только НА ССЫЛКЕ ПОЛЬЗОВАТЕЛЯ** (пользователь явно указывает, какую; тестовые видео — `TEST_FIXTURES.md`). **НЕ тестировать на локалхосте.**
+- **По умолчанию тестировать локально**: `npm run build`, затем `npx wrangler dev --var ROOM_KEY:local-test-key` → `http://localhost:8787`. Боевой адрес — только если пользователь явно просит проверить прод.
 - Кнопки и флоу проверять сам через Playwright (`browser_run_code_unsafe` / `browser_*`), не просить пользователя.
 - Мои локальные правки на проде видны только после `wrangler deploy`; деплой/`git push` — только по явному запросу.
 
