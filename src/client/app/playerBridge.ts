@@ -13,7 +13,7 @@ import { reconcile } from '../sync/reconciler';
 import { INITIAL_RECONCILE_STATE, type ReconcileEvent, type ReconcileState } from '../sync/reconcileState';
 import { runEffects } from './effectRunner';
 import { reportEnded } from './reportEnded';
-import { readCache, offsetKey } from './localCache';
+import { readCacheNumber, offsetKey } from './localCache';
 import { playerStateToEmit } from './playerStateSignal';
 import { strings } from '../ui/strings';
 import { addEvent, adapterState, blocked, bufferedAhead, clock, duration, idlePrompt, localPos, manual, playerState, room, seat, statusText, vkGate, vkNotice } from './store';
@@ -157,7 +157,7 @@ function tick(): void {
   const nextKey = media ? mediaKey(media) : '';
   if (nextKey !== key) {
     key = nextKey;
-    state = { ...state, localOffset: readCache<number>(offsetKey(seat.value ?? 'A', key)) ?? 0 };
+    state = { ...state, localOffset: readCacheNumber(offsetKey(seat.value ?? 'A', key)) ?? 0 };
   }
   if (media && media.id !== state.mediaId) {
     controller?.abort();

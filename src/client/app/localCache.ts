@@ -10,6 +10,12 @@ export function readCache<T>(key: string): T | null {
   }
 }
 
+/** P3 readCache: type-check a cached number; corrupted cache -> null, never NaN. */
+export function readCacheNumber(key: string): number | null {
+  const value = readCache<unknown>(key);
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
 export function writeCache<T>(key: string, value: T): void {
   try {
     localStorage.setItem(PREFIX + key, JSON.stringify(value));
