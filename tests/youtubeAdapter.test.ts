@@ -425,17 +425,12 @@ describe('YouTubeAdapter (§8, §10)', () => {
     const promise = h.adapter.load(ytMedia(), 0, new AbortController().signal);
     await vi.advanceTimersByTimeAsync(0);
 
+    const assertion = expect(promise).rejects.toThrow(/destroyed/i); // F/YT P3: rejectReady, no hanging load
     h.adapter.destroy();
     expect(h.player.destroy).toHaveBeenCalledTimes(1);
     expect(h.mount.removed).toBe(true);
-
-    let settled = false;
-    void promise.then(
-      () => { settled = true; },
-      () => { settled = true; },
-    );
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(settled).toBe(false);
+    await assertion;
+    await vi.advanceTimersByTimeAsync(5000); // no late watchdog reject
   });
 
   it('cued load waits for state 5 before resolving', async () => {

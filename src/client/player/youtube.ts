@@ -46,6 +46,8 @@ export class YouTubeAdapter implements PlayerAdapter {
   private watchdog: ReturnType<typeof setTimeout> | null = null;
   private blockWatchdog: ReturnType<typeof setTimeout> | null = null;
   private resolveReady: (() => void) | null = null;
+  /** F/YT P3: store reject so destroy() can reject a pending first load (no hanging load()). */
+  private rejectReady: ((error: Error) => void) | null = null;
   /** Step 9: wait for cued (5) after cueVideoById on an existing player. */
   private cuedWatchdog: ReturnType<typeof setTimeout> | null = null;
   private resolveCued: (() => void) | null = null;
@@ -110,8 +112,17 @@ export class YouTubeAdapter implements PlayerAdapter {
     }
     await new Promise<void>((resolve, reject) => {
       this.resolveReady = resolve;
-      this.watchdog = setTimeout(() => reject(new Error('YouTubeAdapter: no ready in 4s')), INIT_MS);
-      signal.addEventListener('abort', () => reject(new Error('YouTubeAdapter: aborted')), { once: true });
+      this.rejectReady = reject;
+      this.watchdog = setTimeout(() => {
+        this.rejectReady?.(new Error('YouTubeAdapter: no ready in 4s'));
+        this.resolveReady = null;
+        this.rejectReady = null;
+      }, INIT_MS);
+      signal.addEventListener('abort', () => {
+        this.rejectReady?.(new Error('YouTubeAdapter: aborted'));
+        this.resolveReady = null;
+        this.rejectReady = null;
+      }, { once: true });
     });
     if (startPos > 0) this.player.seekTo(startPos, true);
     this.restartPolling();
@@ -137,6 +148,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.watchdog = null;
     this.resolveReady?.();
     this.resolveReady = null;
+    this.rejectReady = null;
     // Step 9: onReady-equivalent can release a pending cued wait on an existing player.
     this.resolveCued?.();
     this.clearCuedWatchdog();
@@ -296,6 +308,9 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.polling = null;
     this.watchdog = null;
     this.resolveReady = null;
+    // F/YT P3: destroy() rejects a pending first-load; no hanging load().
+    this.rejectReady?.(new Error('YouTubeAdapter: destroyed'));
+    this.rejectReady = null;
     // Step 9: destroy() rejects pending cued waits; no late success.
     this.rejectCued?.(new Error('YouTubeAdapter: destroyed'));
     this.clearCuedPromise();
