@@ -1,4 +1,5 @@
 import type { JSX } from 'preact/jsx-runtime';
+import { memo } from 'preact/compat';
 import { strings } from './strings';
 
 export interface InfoStripProps {
@@ -11,7 +12,7 @@ export interface InfoStripProps {
 }
 
 /** Компактная полоса фильма под шапкой: выбрать другое видео или открыть очередь. */
-export function InfoStrip(props: InfoStripProps): JSX.Element {
+export const InfoStrip = memo(function InfoStrip(props: InfoStripProps): JSX.Element {
   return (
     <aside class="info-strip" aria-label={strings.videoSheetTitle}>
       <button
@@ -45,4 +46,4 @@ export function InfoStrip(props: InfoStripProps): JSX.Element {
       </button>
     </aside>
   );
-}
+});

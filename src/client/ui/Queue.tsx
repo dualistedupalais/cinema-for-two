@@ -1,4 +1,5 @@
 import { useSignal } from '@preact/signals';
+import { memo } from 'preact/compat';
 import type { JSX } from 'preact/jsx-runtime';
 import type { QueueItem, SeatId } from '../../shared/protocol';
 import { strings } from './strings';
@@ -17,7 +18,7 @@ export interface QueueProps {
 
 const VISIBLE = 8;
 
-export function Queue(props: QueueProps): JSX.Element {
+export const Queue = memo(function Queue(props: QueueProps): JSX.Element {
   const localOpen = useSignal(false);
   const open = props.open ?? localOpen.value;
   const draft = useSignal('');
@@ -124,4 +125,4 @@ export function Queue(props: QueueProps): JSX.Element {
       )}
     </section>
   );
-}
+});

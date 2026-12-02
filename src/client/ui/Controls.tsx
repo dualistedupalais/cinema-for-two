@@ -2,11 +2,11 @@ import type { ComponentChildren } from 'preact';
 import type { JSX } from 'preact/jsx-runtime';
 import { scrubLabel } from '../app/scrubLabel';
 import { strings } from './strings';
+// F9: subscribe to hot signals here, not in App root (only Controls re-renders on tick)
+import { duration as durationSignal, localPos } from '../app/store';
 
 export interface ControlsProps {
   playing: boolean;
-  pos: number;
-  duration: number;
   /** true only for the follower: playback controls belong to the host. */
   disabled?: boolean;
   /** Host name shown to the follower; null for the host. */
@@ -24,8 +24,10 @@ export interface ControlsProps {
 }
 
 export function Controls(props: ControlsProps): JSX.Element {
-  const max = Math.max(1, Number.isFinite(props.duration) ? props.duration : 0);
-  const value = Math.min(Math.max(props.pos, 0), max);
+  const pos = localPos.value; // F9
+  const duration = durationSignal.value; // F9
+  const max = Math.max(1, Number.isFinite(duration) ? duration : 0);
+  const value = Math.min(Math.max(pos, 0), max);
   const mark = props.partnerMark?.trim();
 
   return (
@@ -42,7 +44,7 @@ export function Controls(props: ControlsProps): JSX.Element {
         </button>
         <div class="controls-meta">
           <span class="controls-time">
-            {scrubLabel(value, props.duration)} / {scrubLabel(props.duration, props.duration)}
+            {scrubLabel(value, duration)} / {scrubLabel(duration, duration)}
           </span>
           {mark ? <span class="controls-mark">{mark}</span> : null}
         </div>

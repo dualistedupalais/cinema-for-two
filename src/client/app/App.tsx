@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SEAT_IDS, type SeatId } from '../../shared/protocol';
 import { canControl, hostSeat } from '../../shared/host';
 import { Debug } from '../ui/Debug';
@@ -37,6 +37,8 @@ import {
 } from './actions';
 import { addReportSample, blocked, clock, color, debugOpen, duration, error, hint, lightsOut, link, localPos, manual, name, playerState, proposal, recap, reportCancels, resume, room, route, seat, sessionAt, status, statusText, vkGate, vkNotice } from './store';
 
+const noop = (): void => {}; // F9: stable callback for memoized children
+
 function fmtTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
@@ -59,6 +61,13 @@ export function App() {
   const videoOpen = useSignal(false);
   const queueOpen = useSignal(false);
   const inRoom = route.value === 'room';
+  // F9: stable callbacks for memoized children
+  const setQueueOpen = useCallback((next: boolean) => { queueOpen.value = next; }, []);
+  const toggleQueue = useCallback(() => { queueOpen.value = !queueOpen.value; }, []);
+  const openVideo = useCallback(() => { videoOpen.value = true; }, []);
+  const onBack = useCallback(() => { leaveRoom(); route.value = 'home'; }, []);
+  const onSettings = useCallback(() => { settingsOpen.value = true; }, []);
+  const onDebug = useCallback(() => { debugOpen.value = true; }, []);
 
   useEffect(() => {
     if (!inRoom || !videoElement) return;
@@ -112,10 +121,11 @@ export function App() {
   const isHost = !room.value || !seat.value || canControl(room.value.seats, seat.value);
   const hostName = room.value?.seats[host]?.name || host;
   const follow = isHost ? null : hostName;
-  const colors: Record<SeatId, string> = {
+  // F9: stable colors for memoized children
+  const colors: Record<SeatId, string> = useMemo(() => ({
     A: room.value?.seats.A?.color ?? '#8d8d99',
     B: room.value?.seats.B?.color ?? '#8d8d99',
-  };
+  }), [room.value?.seats.A?.color, room.value?.seats.B?.color]);
   const explainView = useExplain(partner, clock.value.samples, now);
 
   useEffect(() => {
@@ -148,6 +158,12 @@ export function App() {
     prevStartAt.current = next;
   }, [playback?.startAt]);
 
+  // F9: stable seats array for memoized RoomTopBar
+  const topSeats = useMemo(() => SEAT_IDS.map((id) => {
+    const seatState = room.value?.seats[id];
+    return { id, name: seatState?.name ?? id, color: seatState?.color ?? '#8d8d99', online: seatState?.online ?? false };
+  }), [room.value?.seats]);
+
   return (
     <>
       <Gate />
@@ -157,22 +173,14 @@ export function App() {
             title={room.value.media?.title ?? strings.videoSheetTitle}
             status={`${1 + (partner?.online ? 1 : 0)} в комнате`}
             synced={status.value === 'open' && !manual.value && playerState.value !== 'BLOCKED'}
-            seats={SEAT_IDS.map((id) => {
-              const seatState = room.value?.seats[id];
-              return {
-                id,
-                name: seatState?.name ?? id,
-                color: seatState?.color ?? '#8d8d99',
-                online: seatState?.online ?? false,
-              };
-            })}
+            seats={topSeats}
             toast={toast}
             detail={explainView.detail}
             time={partnerTime(partner?.tz, now)}
-            onBack={() => { leaveRoom(); route.value = 'home'; }}
-            onSettings={() => (settingsOpen.value = true)}
-            onDebug={() => { debugOpen.value = true; }}
-            onLogo={() => { debugOpen.value = true; }}
+            onBack={onBack}
+            onSettings={onSettings}
+            onDebug={onDebug}
+            onLogo={onDebug}
           />
           <div class="room-main">
             <div class="room-left">
@@ -189,8 +197,6 @@ export function App() {
               />
               <Controls
                 playing={room.value.playback.intent === 'play'}
-                pos={localPos.value}
-                duration={duration.value}
                 disabled={!isHost}
                 follow={follow}
                 onTogglePlay={togglePlay}
@@ -224,8 +230,8 @@ export function App() {
                 roomId={(link.value?.roomId ?? '').slice(0, 8).toUpperCase()}
                 poster={room.value.media?.poster ?? null}
                 sourceLabel={room.value.media ? strings.videoSourceLabel(room.value.media.kind) : ''}
-                onQueue={() => (queueOpen.value = !queueOpen.value)}
-                onPickVideo={() => (videoOpen.value = true)}
+                onQueue={toggleQueue}
+                onPickVideo={openVideo}
               />
               <div class="notice-stack">
                 <Prompts
@@ -273,7 +279,7 @@ export function App() {
                 self={seat.value ?? 'A'}
                 colors={colors}
                 open
-                onOpenChange={() => {}}
+                onOpenChange={noop}
                 onSend={sendChat}
                 onTyping={sendTyping}
                 format={fmtTime}
@@ -286,7 +292,7 @@ export function App() {
             self={seat.value ?? 'A'}
             colors={colors}
             open={queueOpen.value}
-            onOpenChange={(next) => (queueOpen.value = next)}
+            onOpenChange={setQueueOpen}
             onLoadLink={loadLink}
             onAddLink={addLinkToQueue}
             onMove={moveQueueItem}

@@ -72,7 +72,7 @@ test('F2: guest +3000ms clock never >1.5s from host (100ms x5s samples)', async 
   await hostCtx.close();
 });
 
-test.fail('F9: zero DOM mutations in Chat/Queue/InfoStrip/RoomTopBar during 5s playback', async ({ twoPeers }) => {
+test('F9: zero DOM mutations in Chat/Queue/InfoStrip/RoomTopBar during 5s playback', async ({ twoPeers }) => {
   const { host, guest } = twoPeers;
   await serveVideo(host);
   await serveVideo(guest);

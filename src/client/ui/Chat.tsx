@@ -1,4 +1,5 @@
 import { useSignal } from '@preact/signals';
+import { memo } from 'preact/compat';
 import { useEffect, useRef } from 'preact/hooks';
 import type { JSX } from 'preact/jsx-runtime';
 import type { ChatMessage, SeatId } from '../../shared/protocol';
@@ -21,7 +22,7 @@ export interface ChatProps {
 
 const VISIBLE = 20;
 
-export function Chat(props: ChatProps): JSX.Element {
+export const Chat = memo(function Chat(props: ChatProps): JSX.Element {
   const draft = useSignal('');
   const away = useSignal(false);
   const list = useRef<HTMLDivElement>(null);
@@ -144,4 +145,4 @@ export function Chat(props: ChatProps): JSX.Element {
       </div>
     </section>
   );
-}
+});
