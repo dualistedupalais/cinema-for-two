@@ -121,11 +121,14 @@ function timeZone(): string {
   }
 }
 
-function applyPatch(current: RoomState, patch: StatePatch): RoomState {
+export function applyPatch(current: RoomState, patch: StatePatch): RoomState {
   return {
     ...current,
     ...patch,
-    playback: patch.playback ? { ...current.playback, ...patch.playback } : current.playback,
+    playback: patch.playback
+      // P3 stale hold: server drops `hold:undefined` (JSON); a patch without `hold` clears it
+      ? { ...current.playback, ...patch.playback, ...('hold' in patch.playback ? {} : { hold: undefined }) }
+      : current.playback,
     seats: patch.seats ? { ...current.seats, ...patch.seats } : current.seats,
   };
 }
