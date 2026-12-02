@@ -8,10 +8,10 @@ function json(data: unknown, status = 200): Response {
   return Response.json(data, { status });
 }
 
-/** Phase 6: per-IP token bucket for POST /api/room (burst 5, refill 1/60s). */
+/** Phase 6: per-IP token bucket for POST /api/room (burst 50, refill 1/sec). */
 const roomCreateBuckets = new Map<string, { tokens: number; ts: number }>();
-const ROOM_CREATE_BURST = 5;
-const ROOM_CREATE_REFILL_MS = 60_000;
+const ROOM_CREATE_BURST = 50;
+const ROOM_CREATE_REFILL_MS = 1_000;
 
 function allowRoomCreate(request: Request): boolean {
   const ip = request.headers.get('CF-Connecting-IP') ?? request.headers.get('X-Forwarded-For') ?? 'unknown';
