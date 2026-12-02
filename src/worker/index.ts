@@ -8,6 +8,21 @@ function json(data: unknown, status = 200): Response {
   return Response.json(data, { status });
 }
 
+/** Phase 6: per-IP token bucket for POST /api/room (burst 5, refill 1/60s). */
+const roomCreateBuckets = new Map<string, { tokens: number; ts: number }>();
+const ROOM_CREATE_BURST = 5;
+const ROOM_CREATE_REFILL_MS = 60_000;
+
+function allowRoomCreate(request: Request): boolean {
+  const ip = request.headers.get('CF-Connecting-IP') ?? request.headers.get('X-Forwarded-For') ?? 'unknown';
+  const now = Date.now();
+  const b = roomCreateBuckets.get(ip) ?? { tokens: ROOM_CREATE_BURST, ts: now };
+  const tokens = Math.min(ROOM_CREATE_BURST, b.tokens + (now - b.ts) / ROOM_CREATE_REFILL_MS);
+  if (tokens < 1) { roomCreateBuckets.set(ip, { tokens, ts: now }); return false; }
+  roomCreateBuckets.set(ip, { tokens: tokens - 1, ts: now });
+  return true;
+}
+
 /** §14: reported, not enforced, for the first 7 days. */
 export function secure(request: Request, response: Response): Response {
   const host = new URL(request.url).host;
@@ -153,6 +168,10 @@ export default {
     if (url.pathname === '/api/room' && request.method === 'POST') {
       if (!env.ROOM_KEY) {
         return secure(request, withCors(request, json({ error: 'ROOM_KEY is not configured' }, 500), env));
+      }
+      // Phase 6: simple per-IP token bucket limit on room creation
+      if (!allowRoomCreate(request)) {
+        return secure(request, withCors(request, json({ error: 'rate' }, 429), env));
       }
       const { roomId, secret } = await createRoomId(env.ROOM_KEY);
       return secure(request, withCors(request, json({ roomId, secret, path: `/r/${roomId}.${secret}` }), env));
