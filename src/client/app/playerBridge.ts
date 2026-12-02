@@ -230,7 +230,8 @@ function tick(): void {
     && local >= (state.warmupUntil ?? 0);
   playerState.value = uiStuckSeeking ? adapterNowState : state.player;
   adapterState.value = adapterNowState;
-  localPos.value = adapter.getTime() ?? 0;
+  const readPos = adapter.getTime();
+  localPos.value = readPos !== null && Number.isFinite(readPos) ? readPos : 0;
   duration.value = adapter.getDuration() ?? 0;
   if (bufferedAhead.value !== ahead) bufferedAhead.value = ahead;
   // §20 №2: save watched position every 5 s; the server keys it by mediaKey.

@@ -627,11 +627,18 @@ function hostOnly(): boolean {
   return !!room.value && !!seat.value && canControl(room.value.seats, seat.value);
 }
 
+let lastToggleAt = 0;
+/** Быстрый двойной/тройной тап по play/pause не должен ставить стейловый интент. */
+const TOGGLE_DEBOUNCE_MS = 200;
+
 export function togglePlay(): void {
   const playback = room.value?.playback;
   if (!playback || !hostOnly()) return;
+  const now = Date.now();
+  if (now - lastToggleAt < TOGGLE_DEBOUNCE_MS) return;
+  lastToggleAt = now;
   const action = playback.intent === 'play' ? 'pause' : 'play';
-  pushHuman({ kind: 'human', action, at: Date.now() });
+  pushHuman({ kind: 'human', action, at: now });
   markIdleActivity();
 }
 

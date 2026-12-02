@@ -236,3 +236,13 @@ describe('playerBridge → reconciler playerState (§8.2)', () => {
     expect(made[0].play).not.toHaveBeenCalled();
   });
 });
+
+describe('localPos sanitising', () => {
+  it('non-finite adapter time never leaks NaN into localPos', async () => {
+    const { store } = await start();
+    made[0].getTime.mockReturnValue(Number.NaN);
+    tick?.();
+    expect(Number.isNaN(store.localPos.value)).toBe(false);
+    expect(store.localPos.value).toBe(0);
+  });
+});

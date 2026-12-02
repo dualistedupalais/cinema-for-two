@@ -174,3 +174,21 @@ describe('secret rotation reconnect (§2.1)', () => {
     expect(connect).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('rapid play/pause toggles', () => {
+  const roomWithSeats = (): RoomState => ({
+    seats: { A: { online: true } as Seat, B: { online: true } as Seat },
+    playback: { intent: 'pause', pos: 0, epoch: 0, userSeq: 0 },
+  } as unknown as RoomState);
+
+  it('ignores a second toggle inside the debounce window', async () => {
+    const { actions, store, pushHuman } = await loadActions(vi.fn());
+    store.room.value = roomWithSeats();
+    store.seat.value = 'A';
+
+    actions.togglePlay();
+    actions.togglePlay();
+    actions.togglePlay();
+    expect(pushHuman).toHaveBeenCalledTimes(1);
+  });
+});
