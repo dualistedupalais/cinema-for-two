@@ -13,9 +13,9 @@ test('F4: hidden guest sends presence visible:false after welcome', async ({ bro
   const guestCtx = await browser.newContext();
   const guest = await guestCtx.newPage();
   const sentPresence: Array<{ visible?: boolean }> = [];
-  const sockets: import('@playwright/test').WebSocket[] = [];
+  // guest is hidden from the start
+  await guest.addInitScript(() => Object.defineProperty(document, 'hidden', { value: true, configurable: true }));
   guest.on('websocket', (ws) => {
-    sockets.push(ws);
     ws.on('framesent', (frame) => {
       try {
         const msg = JSON.parse(String(frame.payload)) as { type?: string; visible?: boolean };
@@ -26,11 +26,7 @@ test('F4: hidden guest sends presence visible:false after welcome', async ({ bro
   await guest.goto(roomUrl);
   await guest.getByRole('button', { name: 'Войти' }).click();
   await guest.locator('video.stage-video').waitFor();
-  // guest hidden
-  await guest.evaluate(() => Object.defineProperty(document, 'hidden', { value: true, configurable: true }));
-  // drop current socket to force reconnect + new welcome
-  for (const ws of sockets.splice(0)) ws.close();
-  // after reconnect + welcome, expect a presence with visible:false
+  // after `welcome`, expect a presence with visible:false (F4)
   await expect.poll(() => sentPresence.some((p) => p.visible === false), { timeout: 8000 }).toBe(true);
   await guestCtx.close();
   await hostCtx.close();

@@ -141,6 +141,8 @@ function onMessage(msg: ServerMessage): void {
     // F2: reset calibration on (re)connect; seed one sample from serverNow, then pongs refine
     const cn = performance.timeOrigin + performance.now();
     clock.value = addSample(emptyClockState(), { t0: cn, t1: cn, ts: msg.serverNow }, performance.now());
+    // F4: server sets visible:true on hello; re-assert real visibility after welcome
+    sendPresence();
     pushJoin(); // §6.7: snap to the server position even if this media is already loaded
     rotationRetries = 0;
     writeRejoin(link.value, msg.seat);
