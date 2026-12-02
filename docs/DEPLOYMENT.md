@@ -6,6 +6,8 @@
 
 Сборка для Pages: `npm run build -- --base=/cinema-for-two/`. Результат `dist/` публикуется в `main` репозитория `dualistedupalais/cinema-for-two`.
 
+**Бэкенд:** сайт на Pages — только статика. Приложение ходит на `POST /api/room`, `POST /api/room/rotate`, `/ws/<roomId>.<secret>` **по тому же origin** (`location.origin`, `fetch('/api/room')`); Cloudflare Worker (Durable Object `Room`, `ROOM_KEY`) должен отвечать на эти пути. На чистом GitHub Pages `POST https://dualistedupalais.github.io/cinema-for-two/api/room` → `405 Not Allowed`, создание комнаты не работает. Отдельного `VITE_API_BASE`/backend-origin в коде нет.
+
 ## Секреты
 
 Нужен `ROOM_KEY` — подписывает ссылки на комнаты.
