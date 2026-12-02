@@ -42,7 +42,7 @@ function isColor(value: unknown): value is string {
 }
 
 /** Безопасный URL: валидный абсолютный URL без управляющих символов и безопасной схемы. */
-function safeUrl(value: unknown, max = MAX_SOURCE_STR): value is string {
+export function safeUrl(value: unknown, max = MAX_SOURCE_STR): value is string {
   if (typeof value !== 'string' || value.length === 0 || value.length > max) return false;
   // eslint-disable-next-line no-control-regex -- намеренно отвергаем управляющие символы в URL.
   if (/[\u0000-\u0020]/.test(value)) return false;
@@ -89,7 +89,8 @@ function media(value: unknown): value is Media {
   if (!num(value.duration) || value.duration < 0) return false;
   if (!mediaSource(kind, value.source)) return false;
   // `poster` опционален; если задан — должен быть строкой разумной длины.
-  if (value.poster !== undefined && !(typeof value.poster === 'string' && value.poster.length <= MAX_SOURCE_STR)) return false;
+  // F8: `poster`, if present, must be a safe URL (http/https/blob).
+  if (value.poster !== undefined && !safeUrl(value.poster)) return false;
   return true;
 }
 

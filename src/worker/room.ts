@@ -100,6 +100,11 @@ const SEAT_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const MAX_NAME_LEN = 24;
 /** F7: per-seat minimum gap between cmd.resync (ms). */
 const RESYNC_MIN_GAP_MS = 10_000;
+/** F8: max queue length. */
+const MAX_QUEUE = 30;
+/** F8: token bucket per seat for queue.* (burst 5, refill 1/sec); chat/react left unlimited (existing flood tests + roadmap conflict noted). */
+const RATE_BURST = 5;
+const RATE_REFILL_MS = 1_000;
 
 // Серверные границы воспроизведения (defense-in-depth поверх валидации, P0-3/P1-7).
 const MIN_RATE = 0.25;
@@ -206,6 +211,8 @@ export class Room implements DurableObject {
   private cmdIds = new Set<string>();
   /** F7: last cmd.resync time per seat. */
   private lastResyncAt: Partial<Record<SeatId, number>> = {};
+  /** F8: token bucket per seat+kind. */
+  private rateBuckets = new Map<string, { tokens: number; ts: number }>();
   private cmdOrder: string[] = [];
   private seq = 0;
   private connSeq = 0;
@@ -606,6 +613,15 @@ export class Room implements DurableObject {
     this.broadcast({ history: this.history });
   }
 
+  /** F8: token bucket per seat+kind; conservative (burst 5, refill 1/s). */
+  private allowRate(key: string, now: number): boolean {
+    const b = this.rateBuckets.get(key) ?? { tokens: RATE_BURST, ts: now };
+    const tokens = Math.min(RATE_BURST, b.tokens + (now - b.ts) / RATE_REFILL_MS);
+    if (tokens < 1) { this.rateBuckets.set(key, { tokens, ts: now }); return false; }
+    this.rateBuckets.set(key, { tokens: tokens - 1, ts: now });
+    return true;
+  }
+
   private handleSocial(
     seat: Seat,
     msg: Extract<ClientMessage, { type: 'chat' | 'react' | 'hold' }>,
@@ -704,7 +720,9 @@ export class Room implements DurableObject {
     msg: Extract<ClientMessage, { type: 'queue.add' | 'queue.move' }>,
     now: number,
   ): void {
+    if (!this.allowRate(`${seat.seatId}:queue`, now)) return; // F8
     if (msg.type === 'queue.add') {
+      if (this.queue.length >= MAX_QUEUE) return; // F8: cap queue
       this.queue = [
         ...this.queue,
         { id: `${now.toString(36)}-${seat.seatId}-${this.queue.length}`, media: msg.media, by: seat.seatId },
