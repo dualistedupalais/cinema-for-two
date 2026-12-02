@@ -12,7 +12,7 @@
 | `npx tsc --noEmit` | без ошибок |
 | `npx vitest run` | **88 файлов / 1544 теста**, все зелёные |
 | `npx vite build` | не запускался в этом проходе |
-| `npx wrangler deploy --dry-run` | не запускался в этом проходе |
+| проверка GitHub Pages через `gh api /repos/dualistedupalais/cinema-for-two/pages` | не запускалась в этом проходе |
 
 Тесты покрывают чистые модули `shared/`, `client/sync/`, адаптеры, DO-логику и 24 сценария `sim.*`. E2E в реальном браузере, на iPhone Safari/Android Chrome и с живыми VK/YouTube нет.
 
@@ -539,7 +539,7 @@ if (!isHost && playback.intent === 'play' && localPlayerState === 'READY'
 npx tsc --noEmit
 npx vitest run
 npx vite build
-npx wrangler deploy --dry-run
+gh api /repos/dualistedupalais/cinema-for-two/pages
 ```
 
 - Не читать `node_modules/`, `dist/`, `.wrangler/`, lock-файлы, `.env`, `.dev.vars`.

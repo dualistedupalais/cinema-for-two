@@ -1,8 +1,10 @@
 # Деплой и запуск
 
-## Команда боевого сервиса
+## Домен публикации
 
-`https://cinema-for-two.alisakisazahodi.workers.dev` — Cloudflare Workers, бесплатный тариф, Durable Objects с SQLite.
+Сайт публикуется только на `https://dualistedupalais.github.io/cinema-for-two/` — GitHub Pages, `main`, `/`.
+
+Сборка для Pages: `npm run build -- --base=/cinema-for-two/`. Результат `dist/` публикуется в `main` репозитория `dualistedupalais/cinema-for-two`.
 
 ## Секреты
 
@@ -22,6 +24,5 @@
 
 ## wrangler
 
-- wrangler не собирает фронтенд — берёт `dist/` как есть.
-- Деплой без `npm run build` выкатывает предыдущую сборку.
+- `wrangler` локально раздаёт `dist/`; публикация сайта идёт через GitHub Pages.
 - `compatibility_date: 2026-11-29`, `assets.directory: ./dist`, `run_worker_first: true`.

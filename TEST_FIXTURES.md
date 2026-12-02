@@ -16,7 +16,7 @@ VK — обычная ссылка на страницу, парсить чер�
 
 - **По умолчанию — локально**: `npm run build`, затем `npx wrangler dev --var ROOM_KEY:local-test-key`, открыть `http://localhost:8787`. На `localhost` работают PWA/медиа API и VK.
 - YouTube-embed требует внешней сети: если на машине не резолвится `youtube.com`, проверяй YouTube отдельно или на боевом адресе.
-- Боевой адрес: https://cinema-for-two.alisakisazahodi.workers.dev — только если пользователь явно просит проверить прод. Локальные правки видны там после `wrangler deploy` (по запросу).
+- Боевой адрес: https://dualistedupalais.github.io/cinema-for-two/ — только если пользователь явно просит проверить прод. Локальные правки видны там после сборки `npm run build -- --base=/cinema-for-two/` и публикации `dist/` в `main` (по запросу).
 - Браузер: Playwright MCP, подключённый в глобальном конфиге OpenCode. Chrome ставится командой `npx playwright install chrome`; если MCP не видит браузер — перезапустить OpenCode.
 - Два окна = два разных зрителя: второе открывать через `browser_tabs({ action: 'new', url, isolatedContext: 'guest' })`, иначе общий localStorage подменит проверку.
 

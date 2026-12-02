@@ -30,9 +30,9 @@ PWA для синхронного просмотра видео вдвоём п�
 | Прогнать тесты | `npm test` |
 | Собрать фронтенд | `npm run build` (результат в `dist/`) |
 | Запустить локально | `npm run build`, затем `npx wrangler dev --var ROOM_KEY:local-test-key` |
-| Задеплоить | `npm run build`, затем `npx wrangler deploy` |
+| Задеплоить | `npm run build -- --base=/cinema-for-two/`, затем опубликовать `dist/` в `main` `dualistedupalais/cinema-for-two` |
 
-wrangler не собирает фронтенд — берёт `dist/` как есть. Деплой без `npm run build` выкатывает предыдущую сборку.
+`dist/` собирает Vite; `wrangler` локально раздаёт сборку, публикация сайта идёт через GitHub Pages из `dist/`.
 
 ## Карта проекта
 

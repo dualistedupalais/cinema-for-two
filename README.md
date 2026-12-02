@@ -4,8 +4,8 @@ PWA для синхронного просмотра видео вдвоём п�
 
 Источники — VK Видео, YouTube, прямые ссылки на mp4 и локальные файлы. HLS играет только там, где браузер поддерживает его сам (hls.js не подключён). Локальные файлы пока работают на одном устройстве, см. «Незакрытое».
 
-- Боевой адрес: https://cinema-for-two.alisakisazahodi.workers.dev
-- Хостинг: Cloudflare Workers, бесплатный тариф, Durable Objects с SQLite.
+- Боевой адрес: https://dualistedupalais.github.io/cinema-for-two/
+- Хостинг сайта: GitHub Pages; бэкенд Cloudflare Workers с Durable Objects SQLite.
 - Стек: TypeScript (strict), Preact + `@preact/signals`, Vite, Vitest, wrangler. Других зависимостей нет.
 
 ## Команды
@@ -17,11 +17,11 @@ PWA для синхронного просмотра видео вдвоём п�
 | Прогнать тесты | `npm test` |
 | Собрать фронтенд | `npm run build` — результат в `dist/` |
 | Запустить локально | `npm run build`, затем `npx wrangler dev --var ROOM_KEY:local-test-key` |
-| Задеплоить | `npm run build`, затем `npx wrangler deploy` |
+| Задеплоить | `npm run build -- --base=/cinema-for-two/`, затем опубликовать `dist/` в `main` `dualistedupalais/cinema-for-two` |
 
 Что важно знать про запуск и деплой:
 
-- wrangler не собирает фронтенд, а берёт `dist/` как есть. Деплой без `npm run build` выкатывает предыдущую сборку.
+- `dist/` собирает Vite; `wrangler` локально раздаёт сборку, публикация сайта идёт через GitHub Pages из `dist/`.
 - Нужен секрет `ROOM_KEY` — им подписаны ссылки на комнаты.
   - Локально передаётся через `--var` (см. команду выше); `.dev.vars` тоже поддерживается, но в git не попадает.
   - В бою он задаётся командой `npx wrangler secret put ROOM_KEY`.

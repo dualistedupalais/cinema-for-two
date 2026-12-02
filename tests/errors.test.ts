@@ -3,7 +3,7 @@ import { humanError, QUOTA_HUMAN } from '../src/client/app/errors';
 import type { ErrorCode } from '../src/shared/protocol';
 
 /** §3.4: дословный текст из спецификации — эталон, а не константа из исходника. */
-const SPEC_QUOTA = 'Лимит Cloudflare на сегодня исчерпан, сброс в 00:00 UTC';
+const SPEC_QUOTA = 'Лимит на сегодня исчерпан, сброс в 00:00 UTC';
 
 type NonQuotaCode = Exclude<ErrorCode, 'quota'>;
 
