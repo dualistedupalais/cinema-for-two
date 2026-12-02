@@ -16,7 +16,7 @@ import { countdownDigit, COUNTDOWN_MS } from './countdown';
 import { strings } from '../ui/strings';
 import { addSample, emptyClockState, type ClockSample } from '../net/clock';
 import { RoomSocket } from '../net/socket';
-import { apiUrl, wsUrl } from './urls';
+import { apiUrl, appBase, appPath, roomPath, stripBase, wsUrl } from './urls';
 import {
   addEvent,
   clock,
@@ -208,7 +208,7 @@ function connect(target: RoomLink, take = false): void {
         if (rotationRetries < 1 && /^[A-Za-z0-9_-]{22}$/.test(next) && link.value) {
           rotationRetries += 1;
           link.value = { ...link.value, secret: next };
-          history.replaceState({}, '', `/r/${link.value.roomId}.${next}`);
+          history.replaceState({}, '', roomPath(link.value.roomId, next));
           addEvent('socket: ссылка обновлена');
           joinRoom();
         } else {
@@ -270,7 +270,7 @@ export function systemEventAt(): number | null {
 }
 
 export function parseRoute(): void {
-  const parsed = parseRoomLink(location.pathname);
+  const parsed = parseRoomLink(stripBase(location.pathname, appBase()));
   if (parsed) {
     link.value = parsed;
     route.value = 'room';
@@ -292,7 +292,7 @@ export async function createRoom(): Promise<void> {
     const data = (await response.json()) as { roomId: string; secret: string; path: string };
     link.value = { roomId: data.roomId, secret: data.secret };
     route.value = 'room';
-    history.pushState({}, '', data.path);
+    history.pushState({}, '', appPath(data.path));
     addEvent('room: создана');
     joinRoom(); // §2.2: the creation tap is the join tap; no second «Войти»
   } catch {
@@ -302,10 +302,10 @@ export async function createRoom(): Promise<void> {
 }
 
 export function useLink(raw: string): void {
-  let parsed = parseRoomLink(raw);
+  let parsed = parseRoomLink(stripBase(raw, appBase()));
   if (!parsed) {
     try {
-      parsed = parseRoomLink(new URL(raw, location.origin).pathname);
+      parsed = parseRoomLink(stripBase(new URL(raw, location.origin).pathname, appBase()));
     } catch {
       parsed = null;
     }
@@ -317,7 +317,7 @@ export function useLink(raw: string): void {
   link.value = parsed;
   route.value = 'room';
   status.value = 'connecting'; // Gate shows progress instead of a second «Войти»
-  history.pushState({}, '', `/r/${parsed.roomId}.${parsed.secret}`);
+  history.pushState({}, '', roomPath(parsed.roomId, parsed.secret));
   joinRoom();
 }
 
@@ -356,7 +356,7 @@ export function leaveRoom(): void {
 
 export async function copyLink(): Promise<void> {
   if (!link.value) return;
-  const url = `${location.origin}/r/${link.value.roomId}.${link.value.secret}`;
+  const url = `${location.origin}${roomPath(link.value.roomId, link.value.secret)}`;
   error.value = null;
   try {
     await navigator.clipboard.writeText(url);
@@ -411,7 +411,7 @@ export async function rotateLink(): Promise<void> {
   if (!link.value) return;
   error.value = null;
   try {
-    const response = await fetch('/api/room/rotate', {
+    const response = await fetch(apiUrl('/api/room/rotate'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ roomId: link.value.roomId, secret: link.value.secret }),
@@ -419,7 +419,7 @@ export async function rotateLink(): Promise<void> {
     if (!response.ok) throw new Error(String(response.status));
     const data = (await response.json()) as { roomId: string; secret: string; path: string };
     link.value = { roomId: data.roomId, secret: data.secret };
-    history.replaceState({}, '', data.path);
+    history.replaceState({}, '', appPath(data.path));
     addEvent('room: ссылка обновлена');
   } catch {
     error.value = 'Не получилось обновить ссылку';
@@ -428,7 +428,7 @@ export async function rotateLink(): Promise<void> {
 
 export function roomUrl(): string {
   if (!link.value) return '';
-  return `${location.origin}/r/${link.value.roomId}.${link.value.secret}`;
+  return `${location.origin}${roomPath(link.value.roomId, link.value.secret)}`;
 }
 
 /** §0.4: human actions become intents; the reconciler alone emits their commands. */
