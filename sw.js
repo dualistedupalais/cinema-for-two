@@ -1,7 +1,8 @@
 /* §12.4: cache the shell only. Never skipWaiting/claim — a new version is
  * applied at the next app launch, not in the middle of a film. */
-const CACHE = 'cft-shell-v2';
-const SHELL = ['/', '/index.html', '/manifest.webmanifest'];
+const CACHE = 'cft-shell-v3';
+const BASE = self.registration.scope ? new URL(self.registration.scope).pathname : '/';
+const SHELL = [`${BASE}`, `${BASE}index.html`, `${BASE}manifest.webmanifest`];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).catch(() => undefined));
