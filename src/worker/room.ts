@@ -98,6 +98,8 @@ function defaultColor(seatId: SeatId): string {
 
 const SEAT_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const MAX_NAME_LEN = 24;
+/** F7: per-seat minimum gap between cmd.resync (ms). */
+const RESYNC_MIN_GAP_MS = 10_000;
 
 // Серверные границы воспроизведения (defense-in-depth поверх валидации, P0-3/P1-7).
 const MIN_RATE = 0.25;
@@ -202,6 +204,8 @@ export class Room implements DurableObject {
   private seatConn: Record<SeatId, number> = { A: 0, B: 0 };
   private takeLog: Record<SeatId, number[]> = { A: [], B: [] };
   private cmdIds = new Set<string>();
+  /** F7: last cmd.resync time per seat. */
+  private lastResyncAt: Partial<Record<SeatId, number>> = {};
   private cmdOrder: string[] = [];
   private seq = 0;
   private connSeq = 0;
@@ -726,6 +730,11 @@ export class Room implements DurableObject {
     if (isStaleCommand(cmd, this.playback)) {
       this.sendError(seat.seatId, 'stale', 'Партнёр был быстрее');
       return;
+    }
+    // F7: per-seat resync cooldown (10s), before userSeq increments
+    if (cmd.type === 'cmd.resync') {
+      if (now - (this.lastResyncAt[seat.seatId] ?? -Infinity) < RESYNC_MIN_GAP_MS) return;
+      this.lastResyncAt[seat.seatId] = now;
     }
     rememberCommand(this.cmdIds, this.cmdOrder, cmd.cmdId);
     this.wakeIdle(now);
