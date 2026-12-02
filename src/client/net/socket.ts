@@ -35,7 +35,9 @@ export class RoomSocket {
   private lastSeq = 0;
   private pingId = 0;
   private initialPingsSent = 0;
-  private lastKa = 0;
+  /** F3 monotonic keepalive (performance.now()): last '__ka' sent / answered. */
+  private kaSentAt = -1;
+  private kaRepliedAt = -1;
   private pingTimer: ReturnType<typeof setTimeout> | null = null;
   private kaTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -75,7 +77,8 @@ export class RoomSocket {
     ws.onopen = () => {
       this.retry = 0;
       this.initialPingsSent = 0;
-      this.lastKa = Date.now();
+      this.kaSentAt = -1;
+      this.kaRepliedAt = -1;
       this.setStatus('open');
       this.sendHello();
       this.schedulePing();
@@ -109,7 +112,7 @@ export class RoomSocket {
 
   private handleMessage(data: unknown): void {
     if (data === '__ka') {
-      this.lastKa = Date.now();
+      this.kaRepliedAt = performance.now(); // F3: monotonic answer time
       return;
     }
     if (typeof data !== 'string') return;
@@ -144,10 +147,12 @@ export class RoomSocket {
   private scheduleKeepalive(): void {
     if (this.kaTimer) clearTimeout(this.kaTimer);
     this.kaTimer = setTimeout(() => {
-      if (Date.now() - this.lastKa > KEEPALIVE_TIMEOUT_MS) {
+      // F3: close only if the answer to the LAST __ka hasn't arrived; monotonic clock (timer throttling safe)
+      if (this.kaSentAt !== -1 && this.kaRepliedAt < this.kaSentAt) {
         this.ws?.close(4000, 'keepalive');
         return;
       }
+      this.kaSentAt = performance.now();
       this.send('__ka');
       this.scheduleKeepalive();
     }, KEEPALIVE_MS);
