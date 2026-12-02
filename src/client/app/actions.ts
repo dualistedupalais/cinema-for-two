@@ -16,6 +16,7 @@ import { countdownDigit, COUNTDOWN_MS } from './countdown';
 import { strings } from '../ui/strings';
 import { addSample, type ClockSample } from '../net/clock';
 import { RoomSocket } from '../net/socket';
+import { apiUrl, wsUrl } from './urls';
 import {
   addEvent,
   clock,
@@ -120,11 +121,6 @@ function timeZone(): string {
   }
 }
 
-function wsUrl(target: RoomLink): string {
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${location.host}/ws/${target.roomId}.${target.secret}`;
-}
-
 function applyPatch(current: RoomState, patch: StatePatch): RoomState {
   return {
     ...current,
@@ -185,7 +181,7 @@ function unbindLifecycle(): void {
 function connect(target: RoomLink, take = false): void {
   socket?.close();
   socket = new RoomSocket({
-    url: wsUrl(target),
+    url: wsUrl(`/ws/${target.roomId}.${target.secret}`),
     hello: {
       deviceId: deviceId(),
       name: name.value.trim() || 'Гость',
@@ -283,7 +279,7 @@ export async function createRoom(): Promise<void> {
   error.value = null;
   status.value = 'connecting'; // Gate shows the progress state until `welcome`
   try {
-    const response = await fetch('/api/room', { method: 'POST' });
+    const response = await fetch(apiUrl('/api/room'), { method: 'POST' });
     if (!response.ok) throw new Error(String(response.status));
     const data = (await response.json()) as { roomId: string; secret: string; path: string };
     link.value = { roomId: data.roomId, secret: data.secret };

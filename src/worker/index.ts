@@ -2,7 +2,7 @@ import { createRoomId, createSecret, parseRoomLink, verifyRoomId } from '../shar
 
 export { Room } from './room';
 
-type AppEnv = Env & { ROOM_KEY: string; ASSETS: Fetcher };
+type AppEnv = Env & { ROOM_KEY: string; ASSETS: Fetcher; ALLOWED_ORIGINS?: string };
 
 function json(data: unknown, status = 200): Response {
   return Response.json(data, { status });
@@ -38,19 +38,56 @@ export function secure(request: Request, response: Response): Response {
   });
 }
 
-/** §14: same host and scheme; localhost is only valid when the target itself is local. */
-export function isAllowedOrigin(origin: string, url: URL): boolean {
+/** §14: same host and scheme plus explicitly allowed origins; localhost is only valid when the target itself is local. */
+export function isAllowedOrigin(origin: string, url: URL, allowedOrigins = ''): boolean {
   try {
     const parsed = new URL(origin);
-    if (parsed.host !== url.host) return false;
-    if (parsed.protocol === url.protocol) return true;
+    if (!origin || origin === 'null') return false;
     // Dev: http://localhost ↔ https://localhost with the same port.
     const local = (host: string): boolean =>
       host === 'localhost' || host === '127.0.0.1';
-    return local(parsed.hostname) && local(url.hostname) && parsed.port === url.port;
+    const sameOrigin =
+      parsed.host === url.host &&
+      (parsed.protocol === url.protocol ||
+        (local(parsed.hostname) && local(url.hostname) && parsed.port === url.port));
+    if (sameOrigin) return true;
+    return allowedOrigins
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean)
+      .some((value) => {
+        try {
+          return new URL(value).origin === parsed.origin;
+        } catch {
+          return false;
+        }
+      });
   } catch {
     return false;
   }
+}
+
+function withCors(request: Request, response: Response, env: AppEnv): Response {
+  const headers = new Headers(response.headers);
+  headers.append('Vary', 'Origin');
+  const origin = request.headers.get('Origin');
+  if (origin) {
+    try {
+      if (isAllowedOrigin(origin, new URL(request.url), env.ALLOWED_ORIGINS ?? '')) {
+        headers.set('Access-Control-Allow-Origin', new URL(origin).origin);
+        headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+        const requestedHeaders = request.headers.get('Access-Control-Request-Headers');
+        if (requestedHeaders) headers.set('Access-Control-Allow-Headers', requestedHeaders);
+      }
+    } catch {
+      // Invalid Origin values simply receive no CORS allowance.
+    }
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 async function handleSocket(request: Request, env: AppEnv, url: URL): Promise<Response> {
@@ -63,7 +100,7 @@ async function handleSocket(request: Request, env: AppEnv, url: URL): Promise<Re
     return new Response('upgrade required', { status: 426 });
   }
   const origin = request.headers.get('Origin');
-  if (!origin || !isAllowedOrigin(origin, url)) {
+  if (!origin || !isAllowedOrigin(origin, url, env.ALLOWED_ORIGINS ?? '')) {
     return new Response('forbidden', { status: 403 });
   }
 
@@ -78,7 +115,7 @@ async function handleSocket(request: Request, env: AppEnv, url: URL): Promise<Re
 async function rotateSecret(request: Request, env: AppEnv, url: URL): Promise<Response> {
   if (!env.ROOM_KEY) return json({ error: 'ROOM_KEY is not configured' }, 500);
   const origin = request.headers.get('Origin');
-  if (origin && !isAllowedOrigin(origin, url)) return json({ error: 'forbidden' }, 403);
+  if (origin && !isAllowedOrigin(origin, url, env.ALLOWED_ORIGINS ?? '')) return json({ error: 'forbidden' }, 403);
   let body: { roomId?: unknown; secret?: unknown };
   try {
     body = (await request.json()) as { roomId?: unknown; secret?: unknown };
@@ -109,10 +146,16 @@ export default {
   async fetch(request: Request, env: AppEnv): Promise<Response> {
     const url = new URL(request.url);
 
+    if (url.pathname === '/api/room' && request.method === 'OPTIONS') {
+      return secure(request, withCors(request, new Response(null, { status: 204 }), env));
+    }
+
     if (url.pathname === '/api/room' && request.method === 'POST') {
-      if (!env.ROOM_KEY) return secure(request, json({ error: 'ROOM_KEY is not configured' }, 500));
+      if (!env.ROOM_KEY) {
+        return secure(request, withCors(request, json({ error: 'ROOM_KEY is not configured' }, 500), env));
+      }
       const { roomId, secret } = await createRoomId(env.ROOM_KEY);
-      return secure(request, json({ roomId, secret, path: `/r/${roomId}.${secret}` }));
+      return secure(request, withCors(request, json({ roomId, secret, path: `/r/${roomId}.${secret}` }), env));
     }
 
     if (url.pathname === '/api/room/rotate' && request.method === 'POST') {

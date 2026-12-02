@@ -23,6 +23,9 @@
       "new_sqlite_classes": ["Room"]
     }
   ],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://dualistedupalais.github.io"
+  },
   "observability": {
     "enabled": true
   }

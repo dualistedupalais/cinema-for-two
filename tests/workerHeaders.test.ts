@@ -72,4 +72,38 @@ describe('WebSocket Origin check (§14)', () => {
     expect(isAllowedOrigin('https://cinema.example:8443', new URL('https://cinema.example/ws/r/abc.def'))).toBe(false);
     expect(isAllowedOrigin('null', new URL('https://cinema.example/ws/r/abc.def'))).toBe(false);
   });
+
+  it('accepts explicitly allowed origins in ALLOWED_ORIGINS', () => {
+    expect(
+      isAllowedOrigin(
+        'https://dualistedupalais.github.io',
+        new URL('https://cinema.example/ws/r/abc.def'),
+        'https://dualistedupalais.github.io, https://other.example',
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects foreign origins not in ALLOWED_ORIGINS', () => {
+    expect(
+      isAllowedOrigin(
+        'https://evil.example',
+        new URL('https://cinema.example/ws/r/abc.def'),
+        'https://dualistedupalais.github.io',
+      ),
+    ).toBe(false);
+  });
+
+  it('rejects empty Origin', () => {
+    expect(isAllowedOrigin('', new URL('https://cinema.example/ws/r/abc.def'))).toBe(false);
+  });
+
+  it('keeps same-origin allowed when ALLOWED_ORIGINS is set', () => {
+    expect(
+      isAllowedOrigin(
+        'https://cinema.example',
+        new URL('https://cinema.example/ws/r/abc.def'),
+        'https://dualistedupalais.github.io',
+      ),
+    ).toBe(true);
+  });
 });
