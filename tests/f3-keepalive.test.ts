@@ -39,10 +39,12 @@ describe('F3 keepalive (monotonic kaSentAt/kaRepliedAt)', () => {
   it('timer jump +60s with answer to last __ka does NOT close healthy socket', () => {
     const ws = openSocket();
     const closeSpy = vi.spyOn(ws, 'close');
-    vi.advanceTimersByTime(10_000); // ka sent
+    // server auto-answers every __ka; answer the last one then jump timers
+    const realSend = ws.send.bind(ws);
+    ws.send = (data: string) => { realSend(data); if (data === '__ka') ws.onmessage?.({ data: '__ka' } as MessageEvent); };
+    vi.advanceTimersByTime(10_000); // ka sent + answered
     expect(ws.sent).toContain('__ka');
-    ws.onmessage?.({ data: '__ka' } as MessageEvent); // answered
-    vi.advanceTimersByTime(60_000); // timer jump while hidden
+    vi.advanceTimersByTime(60_000); // timer jump while hidden; server still answering
     expect(closeSpy).not.toHaveBeenCalledWith(4000, 'keepalive');
     expect(ws.readyState).toBe(MockWebSocket.OPEN);
   });
