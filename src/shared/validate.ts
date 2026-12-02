@@ -17,6 +17,8 @@ const MAX_DEVICE = 80;
 const MAX_CMD = 80;
 const MAX_SOURCE_STR = 2048;
 const MAX_RATE = 4;
+/** P3: upper bound for react/proposal/progress positions (and progress duration). */
+const MAX_POS = 1e9;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 // Только безопасные схемы; никаких javascript:/data:/file:/vbscript:.
 const SAFE_URL_SCHEMES = new Set(['http:', 'https:', 'blob:']);
@@ -31,6 +33,11 @@ function num(value: unknown): value is number {
 
 function int(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value);
+}
+
+/** P3: optional `number | null` field. */
+function optNumOrNull(value: unknown): boolean {
+  return value === undefined || value === null || num(value);
 }
 
 function str(value: unknown, max = 200): value is string {
@@ -125,7 +132,10 @@ export function isClientMessage(value: unknown): value is ClientMessage {
       return str(m.mediaId, MAX_ID) && int(m.epoch) && m.epoch >= 0 && typeof m.state === 'string' && STATES.has(m.state) &&
         (m.reason === undefined || (typeof m.reason === 'string' && REASONS.has(m.reason))) &&
         num(m.pos) && num(m.rate) && num(m.rtt) &&
-        typeof m.ended === 'boolean' && typeof m.adSuspect === 'boolean';
+        typeof m.ended === 'boolean' && typeof m.adSuspect === 'boolean' &&
+        // P3: optional diagnostic fields must be finite number | null (videoId: string | null per protocol)
+        optNumOrNull(m.bufferedAhead) && optNumOrNull(m.drift) && optNumOrNull(m.startLate) &&
+        (m.videoId === undefined || m.videoId === null || (typeof m.videoId === 'string' && m.videoId.length <= MAX_ID));
     case 'presence':
       return typeof m.visible === 'boolean' &&
         (!('typing' in m) || typeof m.typing === 'boolean') &&
@@ -136,14 +146,15 @@ export function isClientMessage(value: unknown): value is ClientMessage {
       // §20 №16: the server normalizes bad pos to null, so keep the message.
       return str(m.text, 10_000);
     case 'react':
-      return str(m.emoji, 16) && num(m.pos) && m.pos >= 0 &&
+      return str(m.emoji, 16) && num(m.pos) && m.pos >= 0 && m.pos <= MAX_POS && // P3 upper bound
         (!('kind' in m) || m.kind === 'moment' || m.kind === 'pulse');
     case 'hold':
       return str(m.emoji, 16) && (!('until' in m) || num(m.until));
     case 'proposal':
-      return m.action === 'seek' && num(m.pos) && m.pos >= 0;
+      return m.action === 'seek' && num(m.pos) && m.pos >= 0 && m.pos <= MAX_POS; // P3 upper bound
     case 'progress':
-      return num(m.pos) && m.pos >= 0 && num(m.duration) && m.duration >= 0;
+      return num(m.pos) && m.pos >= 0 && m.pos <= MAX_POS && // P3 upper bound
+        num(m.duration) && m.duration >= 0 && m.duration <= MAX_POS;
     case 'queue.add':
       return media(m.media);
     case 'queue.move':

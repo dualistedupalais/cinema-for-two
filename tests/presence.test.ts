@@ -58,7 +58,7 @@ describe('isOffline', () => {
   });
 
   it('visible: ровно 30 с без сигналов ещё online (граница >)', () => {
-    expect(isOffline(seat({ lastSeen: NOW - 30_000 }), NOW)).toBe(false);
+    expect(isOffline(seat({ lastSeen: NOW - 30_000 }), NOW)).toBe(true); // P3 >=
   });
 
   it('visible: 30 001 мс без сигналов -> offline', () => {
@@ -66,7 +66,7 @@ describe('isOffline', () => {
   });
 
   it('hidden: ровно 90 с без сигналов ещё online (граница >)', () => {
-    expect(isOffline(seat({ visible: false, lastSeen: NOW - 90_000 }), NOW)).toBe(false);
+    expect(isOffline(seat({ visible: false, lastSeen: NOW - 90_000 }), NOW)).toBe(true); // P3 >=
   });
 
   it('hidden: 90 001 мс без сигналов -> offline', () => {
@@ -79,7 +79,7 @@ describe('isOffline', () => {
 
   it('PiP не влияет на offline-порог: считается как visible', () => {
     expect(isOffline(seat({ pip: true, lastSeen: NOW - 30_001 }), NOW)).toBe(true);
-    expect(isOffline(seat({ pip: true, lastSeen: NOW - 30_000 }), NOW)).toBe(false);
+    expect(isOffline(seat({ pip: true, lastSeen: NOW - 30_000 }), NOW)).toBe(true); // P3 >=
   });
 });
 

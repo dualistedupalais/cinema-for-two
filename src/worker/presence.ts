@@ -33,7 +33,7 @@ export function offlineAfter(visible: boolean): number {
 
 /** Socket closed, or no signal for longer than `offlineAfter(visible)`. */
 export function isOffline(seat: PresenceSeat, now: number): boolean {
-  return !seat.online || now - seat.lastSeen > offlineAfter(seat.visible);
+  return !seat.online || now - seat.lastSeen >= offlineAfter(seat.visible); // P3: >=
 }
 
 /** Online, hidden, not PiP, and no signal for at least `AWAY_MS`. */
