@@ -78,7 +78,17 @@ export class VkAdapter implements PlayerAdapter {
 
   async load(media: Media, startPos: number, signal: AbortSignal): Promise<void> {
     if (media.source.kind !== 'vk') throw new Error('VkAdapter: unsupported media kind');
-    this.destroy();
+    // Reload resets the frame, NOT the native-event sink: playerBridge registers onEvent once (F1).
+    this.teardownFrame();
+    this.state = INITIAL_VK_STATE;
+    this.resolveLoad = null;
+    this.rejectLoad = null;
+    this.loadFailed = false;
+    this.wantPlay = null;
+    this.reassertsLeft = 0;
+    this.lastReassertAt = -Infinity;
+    this.ownEchoKind = null;
+    this.ownEchoUntil = -Infinity;
     const frame = this.host.create();
     this.frame = frame;
     this.frameLoaded = false;
@@ -302,7 +312,8 @@ export class VkAdapter implements PlayerAdapter {
     return 'READY';
   }
 
-  destroy(): void {
+  /** Timers, listener and iframe; `eventHandler` survives reload (F1). */
+  private teardownFrame(): void {
     this.clearWatchdog();
     this.clearBlockWatchdog();
     this.unlisten?.();
@@ -310,9 +321,13 @@ export class VkAdapter implements PlayerAdapter {
     this.unload?.();
     this.unload = null;
     this.frameLoaded = false;
-    this.ready = false;
     this.frame?.remove();
     this.frame = null;
+  }
+
+  destroy(): void {
+    this.teardownFrame();
+    this.ready = false;
     this.state = INITIAL_VK_STATE;
     this.resolveLoad = null;
     this.rejectLoad = null;
@@ -324,7 +339,7 @@ export class VkAdapter implements PlayerAdapter {
     this.wantPlay = null;
     this.reassertsLeft = 0;
     this.lastReassertAt = -Infinity;
-    this.eventHandler = null;
+    this.eventHandler = null; // destroy clears the sink; reload (load()) does not (F1)
     this.ownEchoKind = null;
     this.ownEchoUntil = -Infinity;
   }
