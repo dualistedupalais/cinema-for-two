@@ -158,9 +158,11 @@ export function nextBlockTtlDeadline(map: BlockTtlMap): number {
 }
 
 export function isStaleCommand(
-  cmd: Pick<ClientCommand, 'epoch' | 'baseUserSeq'>,
+  cmd: Pick<ClientCommand, 'epoch' | 'baseUserSeq'> & { type?: string },
   playback: Pick<Playback, 'epoch' | 'userSeq'>,
 ): boolean {
+  // P3: cmd.load is stale only by baseUserSeq (epoch bump alone must not block film pick)
+  if (cmd.type === 'cmd.load') return cmd.baseUserSeq < playback.userSeq;
   return cmd.epoch !== playback.epoch || cmd.baseUserSeq < playback.userSeq;
 }
 
@@ -837,6 +839,10 @@ export class Room implements DurableObject {
     if (!next || !this.playback.ended) return;
     this.queue = this.queue.slice(1);
     this.loadMedia(next.media, next.by, now);
+    // P3 advanceQueue: reset anti-stuck latch + blockers like handleCommand
+    this.autoStart = true;
+    this.cancels = [];
+    this.blockTtl = {};
     // §6.9: the next film starts by itself; `startAt` is still evaluate()'s job.
     this.playback.intent = 'play';
     this.broadcast({ queue: this.queue, media: this.media, playback: { ...this.playback } });
