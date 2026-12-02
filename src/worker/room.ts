@@ -1059,6 +1059,15 @@ export class Room implements DurableObject {
     });
   }
 
+  /** Phase 7 choke point: one order — broadcast -> runEvaluate -> refreshIdle -> persist -> scheduleAlarm. */
+  commit(patch: StateMessage['patch'], now: number, except?: SeatId): void {
+    this.broadcast(patch, except);
+    this.runEvaluate(now);
+    this.refreshIdle(now);
+    this.persist(now);
+    void this.scheduleAlarm();
+  }
+
   private persist(now: number): void {
     saveState(this.state.storage, this.snapshot(), now);
   }
