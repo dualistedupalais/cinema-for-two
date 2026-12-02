@@ -548,7 +548,7 @@ export class Room implements DurableObject {
     const duration = this.media?.duration ?? 0;
     seat.ended = msg.ended || (duration > 0 && msg.pos >= duration - 0.25);
     this.broadcast({ seats: this.publicSeats() });
-    this.persist(now);
+    // F10: no explicit persist here; runEvaluate persists (no double write on report)
     this.runEvaluate(now);
     void this.scheduleAlarm();
   }
@@ -560,7 +560,7 @@ export class Room implements DurableObject {
     seat.lastSeen = now;
     if (msg.visible) this.wakeIdle(now);
     this.broadcast({ seats: this.publicSeats() });
-    this.persist(now);
+    this.persist(now); // presence seats (e.g. typing) not re-covered by runEvaluate's playback-only persist
     void this.scheduleAlarm();
   }
 
