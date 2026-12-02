@@ -38,6 +38,15 @@ const CANCEL_HINT_TEXT = 'Не получается запуститься, по
 const STALLED_HINT_TEXT = 'Слабая сеть, проверь соединение'; // §7.2
 const LEDGER_TTL_MS = PROGRAMMATIC_QUIET_MS;
 
+/**
+ * F2: can't compute a target position on an uncalibrated clock. When intent='play'
+ * with a startAt, don't emit seek/load until `clockFresh`; idempotent: a later
+ * tick re-runs once calibration lands. Paused startAt=null needs no clock.
+ */
+export function targetUnknown(input: ReconcileInput): boolean {
+  return input.playback.intent === 'play' && input.playback.startAt !== null && !input.clockFresh;
+}
+
 /** §8.2 mapping PlayerState → report.state; unlisted → loading. */
 export function playerReportState(player: PlayerState): ReportState {
   switch (player) {
@@ -186,6 +195,7 @@ function applyMedia(
   effects: ReconcileEffect[],
 ): { s: ReconcileState; changed: boolean } {
   if (!input.media || input.media.id === s.mediaId) return { s, changed: false };
+  if (targetUnknown(input)) return { s, changed: false }; // F2: wait for calibrated clock
   const startPos = Math.max(0, expectedPos(input.playback, input.serverNow)); // §5.1
   effects.push({ kind: 'load', media: input.media, startPos });
   s = addLedger(s, { kind: 'load', at: input.now });
@@ -205,6 +215,7 @@ function applyServerSeek(
   const epoch = input.playback.epoch;
   const userSeq = input.playback.userSeq;
   const moved = joined || (epoch !== s.lastEpoch && userSeq !== s.lastUserSeq); // freeze bumps only seq
+  if (moved && targetUnknown(input)) return s; // F2: don't record; retry once calibrated
   s = { ...s, lastEpoch: epoch, lastUserSeq: userSeq };
   if (!moved || mediaChanged || seekApplied || input.localPos === null) return s;
   const target = expectedPos(input.playback, input.serverNow);

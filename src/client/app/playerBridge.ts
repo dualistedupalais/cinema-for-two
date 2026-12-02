@@ -37,6 +37,8 @@ let playTimer: number | null = null;
 let startKey = '';
 let unsubscribe: (() => void) | null = null;
 let queue: ReconcileEvent[] = [];
+/** F2: late join deferred until the clock is calibrated (clockFresh). */
+let pendingJoin = false;
 const shield = createVkShieldBridge();
 const AUTO_NEXT_TEXT = 'VK включил следующее видео — вернули ваше';
 let noticeUntil = 0;
@@ -122,6 +124,11 @@ function ensureAdapter(media: Media | null): void {
 
 function tick(): void {
   if (!config || !room.value) return;
+  // F2: release a deferred join once the clock is fresh
+  if (pendingJoin && clockFresh(clock.value, performance.now())) {
+    pendingJoin = false;
+    queue.push({ kind: 'join', at: performance.timeOrigin + performance.now() });
+  }
   ensureAdapter(room.value.media);
   if (!adapter) return;
   const mono = performance.now();
@@ -269,6 +276,11 @@ export function pushHuman(event: ReconcileEvent): void {
 
 /** §6.7: late join/reconnect snaps the already-loaded player to the server position. */
 export function pushJoin(): void {
+  const pb = room.value?.playback;
+  const needsClock = pb?.intent === 'play' && pb.startAt !== null;
+  // F2: defer the snap until calibration; paused startAt=null needs no clock
+  if (needsClock && !clockFresh(clock.value, performance.now())) { pendingJoin = true; return; }
+  pendingJoin = false;
   queue.push({ kind: 'join', at: performance.timeOrigin + performance.now() });
   tick();
 }
@@ -320,6 +332,7 @@ export function stopBridge(): void {
   state = INITIAL_RECONCILE_STATE;
   key = '';
   queue = [];
+  pendingJoin = false;
   timer = null;
   unsubscribe = null;
   controller = null;

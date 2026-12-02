@@ -14,7 +14,7 @@ import { rememberSystemEvent } from '../sync/systemEvents';
 import { pulseHaptic } from '../../platform/haptics';
 import { countdownDigit, COUNTDOWN_MS } from './countdown';
 import { strings } from '../ui/strings';
-import { addSample, type ClockSample } from '../net/clock';
+import { addSample, emptyClockState, type ClockSample } from '../net/clock';
 import { RoomSocket } from '../net/socket';
 import { apiUrl, wsUrl } from './urls';
 import {
@@ -138,6 +138,9 @@ function onMessage(msg: ServerMessage): void {
   if (msg.type === 'welcome') {
     seat.value = msg.seat;
     room.value = msg.state;
+    // F2: reset calibration on (re)connect; seed one sample from serverNow, then pongs refine
+    const cn = performance.timeOrigin + performance.now();
+    clock.value = addSample(emptyClockState(), { t0: cn, t1: cn, ts: msg.serverNow }, performance.now());
     pushJoin(); // §6.7: snap to the server position even if this media is already loaded
     rotationRetries = 0;
     writeRejoin(link.value, msg.seat);

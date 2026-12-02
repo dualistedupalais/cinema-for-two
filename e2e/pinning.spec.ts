@@ -23,7 +23,7 @@ async function loadVideo(page: import('@playwright/test').Page, url = VIDEO_URL)
 
 const v = (page: import('@playwright/test').Page) => page.locator('video.stage-video');
 
-test.fail('F2: guest +3000ms clock never >1.5s from host (100ms x5s samples)', async ({ browser }) => {
+test('F2: guest +3000ms clock never >1.5s from host (100ms x5s samples)', async ({ browser }) => {
   const hostCtx = await browser.newContext();
   const host = await hostCtx.newPage();
   await host.goto('/');
@@ -49,11 +49,11 @@ test.fail('F2: guest +3000ms clock never >1.5s from host (100ms x5s samples)', a
   await host.locator('.controls-play').click();
   await host.waitForTimeout(500);
 
-  // guest (with +3000ms clock) enters the playing room now
+  // guest (with +3000ms clock) enters the playing room now; route registered before load
+  await serveVideo(guest);
   await guest.goto(roomUrl);
   await guest.getByRole('button', { name: 'Войти' }).click();
   await guest.locator('video.stage-video').waitFor();
-  await serveVideo(guest);
   await expect.poll(async () => guestVideo.evaluate((e: HTMLVideoElement) => e.readyState)).toBeGreaterThan(1);
 
   const samples: number[] = [];
