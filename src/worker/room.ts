@@ -100,6 +100,8 @@ const SEAT_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const MAX_NAME_LEN = 24;
 /** F7: per-seat minimum gap between cmd.resync (ms). */
 const RESYNC_MIN_GAP_MS = 10_000;
+/** Phase 6 GC: rooms with no online seats older than ~90 days. */
+const ROOM_GC_MIN_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 /** F8: max queue length. */
 const MAX_QUEUE = 30;
 /** F8: token bucket per seat for queue.* (burst 5, refill 1/sec); chat/react left unlimited (existing flood tests + roadmap conflict noted). */
@@ -245,8 +247,15 @@ export class Room implements DurableObject {
   /** §20 №3: 5 s after both seats report `ended`, the next queue item is loaded. */
   private nextQueueAt: number | null = null;
 
-  constructor(state: DurableObjectState) {
+  /** Phase 6 GC: ROOM_GC_ENABLED=true to enable; default off. */
+  private gcEnabled = false;
+  /** Phase 6 GC dry-run: log count, don't delete. */
+  private gcDryRun = false;
+
+  constructor(state: DurableObjectState, env?: { ROOM_GC_ENABLED?: string; ROOM_GC_DRY_RUN?: string }) {
     this.state = state;
+    this.gcEnabled = env?.ROOM_GC_ENABLED === 'true';
+    this.gcDryRun = env?.ROOM_GC_DRY_RUN === 'true';
     state.blockConcurrencyWhile(async () => {
       initStorage(state.storage);
       this.room = loadRoom(state.storage);
@@ -410,6 +419,7 @@ export class Room implements DurableObject {
     this.runEvaluate(now);
     this.refreshIdle(now);
     await this.scheduleAlarm();
+    await this.runGc(now); // Phase 6
   }
 
   private async rotate(request: Request): Promise<Response> {
@@ -1079,6 +1089,17 @@ export class Room implements DurableObject {
     } catch {
       // socket may be closed between checks
     }
+  }
+
+  /** Phase 6 GC: delete rooms with no online seats older than ~90 days; default off; dry-run logs. */
+  private async runGc(now: number): Promise<void> {
+    if (!this.gcEnabled) return;
+    const createdAt = this.room?.createdAt ?? now;
+    const anyOnline = SEAT_IDS.some((id) => this.seats[id]?.online);
+    const oldEnough = now - createdAt >= ROOM_GC_MIN_AGE_MS;
+    if (anyOnline || !oldEnough) return;
+    if (this.gcDryRun) { console.log(`room GC dry-run: would delete (age ${now - createdAt}ms, no online seats)`); return; }
+    await this.state.storage.deleteAll(); // Phase 6: remove room
   }
 
   private async scheduleAlarm(): Promise<void> {
