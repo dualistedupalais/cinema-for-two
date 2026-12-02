@@ -14,7 +14,7 @@ VK — обычная ссылка на страницу, парсить чер�
 
 ## Где тестировать
 
-- **По умолчанию — локально**: `npm run build`, затем `npx wrangler dev --var ROOM_KEY:local-test-key`, открыть `http://localhost:8787`. На `localhost` работают PWA/медиа API; VK-фикстура проверена локально (02.12.2026).
+- **По умолчанию — локально**: `npm run build`, затем `npx wrangler dev --var ROOM_KEY:local-test-key`, открыть `http://localhost:8787`. На `localhost` работают PWA/медиа API. VK-плеер встраивается и отдаёт длительность, но по «Смотреть» VK может ответить «Видео недоступно» — VK играть на проде или устройствах.
 - YouTube-embed требует внешней сети: если на машине не резолвится `youtube.com`, проверяй YouTube отдельно или на боевом адресе.
 - Боевой адрес: https://cinema-for-two.alisakisazahodi.workers.dev — только если пользователь явно просит проверить прод. Локальные правки видны там после `wrangler deploy` (по запросу).
 - Браузер: Playwright MCP, подключённый в глобальном конфиге OpenCode. Chrome ставится командой `npx playwright install chrome`; если MCP не видит браузер — перезапустить OpenCode.
