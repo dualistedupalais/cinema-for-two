@@ -65,15 +65,18 @@ type ReportState = 'loading' | 'ready' | 'playing' | 'stalled' | 'blocked' | 'er
 /**
  * Classify a seat's current blocking into a TTL reason (§6.10), or null when
  * not blocking. away → 'away'; state==='blocked' → 'blocked'; state==='stalled'
- * → reason==='ad' ? 'ad' : 'buffering'; everything else → null.
+ * → reason==='ad' ? 'ad' : 'buffering'; F6: non-stalled `loading`/`error` →
+ * 'buffering' (45s TTL, §6.10); everything else → null.
  *
  * [ASSUMPTION] §6.10 lists only 4 TTL reasons; stalled `reason:'manual'`,
  * `reason:'error'` (and stalled without `reason`) have no own TTL → nearest
- * bucket 'buffering'; non-stalled `state==='error'` is not a TTL block here.
+ * bucket 'buffering'; non-stalled `state==='loading'`/`'error'` expire into
+ * 'buffering' (F6). (stalled `reason:'error'` also maps to 'buffering'.)
  */
 export function blockerReason(params: { away: boolean; state: ReportState; reason?: ReportReason }): BlockReason | null {
   if (params.away) return 'away';
   if (params.state === 'blocked') return 'blocked';
+  if (params.state === 'loading' || params.state === 'error') return 'buffering'; // F6
   if (params.state !== 'stalled') return null;
   if (params.reason === 'ad') return 'ad';
   return 'buffering';

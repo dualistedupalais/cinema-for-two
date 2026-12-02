@@ -189,16 +189,19 @@ describe('blockerReason (§6.10 + §8.2 mapping)', () => {
   });
 
   it('non-blocking states → null', () => {
-    expect(blockerReason({ away: false, state: 'loading' })).toBeNull();
     expect(blockerReason({ away: false, state: 'ready' })).toBeNull();
     expect(blockerReason({ away: false, state: 'playing' })).toBeNull();
-    expect(blockerReason({ away: false, state: 'error' })).toBeNull(); // not stalled/blocked
     expect(blockerReason({ away: false, state: null })).toBeNull();
+  });
+
+  it('F6: non-stalled loading/error -> buffering (45s TTL)', () => {
+    expect(blockerReason({ away: false, state: 'loading' })).toBe('buffering');
+    expect(blockerReason({ away: false, state: 'error' })).toBe('buffering');
+    expect(blockerReason({ away: false, state: 'loading', reason: 'buffering' })).toBe('buffering');
   });
 
   it('reason ignored unless stalled', () => {
     expect(blockerReason({ away: false, state: 'playing', reason: 'ad' })).toBeNull();
-    expect(blockerReason({ away: false, state: 'loading', reason: 'buffering' })).toBeNull();
   });
 
   it('deterministic', () => {
