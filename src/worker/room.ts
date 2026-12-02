@@ -323,6 +323,12 @@ export class Room implements DurableObject {
     if (!seat) return;
     this.touch(seat, ws, now, att);
 
+    // F4s: a message from a live socket revives a seat the alarm marked offline
+    if (!seat.online) {
+      seat.online = true;
+      this.broadcast({ seats: this.publicSeats() });
+    }
+
     if (msg.type === 'ping') this.send(ws, { type: 'pong', t0: msg.t0, ts, id: msg.id });
     else if (msg.type === 'report') this.handleReport(seat, msg, now);
     else if (msg.type === 'presence') this.handlePresence(seat, msg, now);
