@@ -478,7 +478,7 @@ if (!isHost && playback.intent === 'play' && localPlayerState === 'READY'
 - **P2-7. `fileDigest` слабый.** См. P0-1: только голова/хвост; для уникальности лучше full-file hash (chunked) или `size + name + lastModified + duration + head/tail` с пониманием ограничений.
 - **P2-8. `readDuration` возвращает 0 при таймауте.** Для локального файла `duration = 0` отключает end-latch (`handleReport`: `duration > 0`), поэтому фильм не завершится автоматически. Показывать «длительность неизвестна» и не обещать авто-финал.
 - **P2-9. `App` счётчик «N в комнате».** `1 + (partner?.online ? 1 : 0)` всегда считает себя онлайн, даже при `status: reconnecting/closed` (`App.tsx:158`). Мелочь UI.
-- **P2-10. Нет lint/format/CI.** Нет ESLint/Prettier, нет GitHub Actions; `tsc` + Vitest запускаются вручную. Добавить `lint`, `format:check`, CI на `tsc --noEmit` + `vitest run` + `vite build`.
+- **P2-10. Нет lint/format/CI.** Нет ESLint/Prettier; `tsc` + Vitest запускаются вручную. Добавить `lint`, `format:check`, CI на `tsc --noEmit` + `vitest run` + `vite build`.
 - **P2-11. Vite alias.** `tsconfig.paths` не продублированы в `vite.config.ts`; либо добавить `resolve.alias`, либо убрать `paths`.
 - **P2-12. Нет серверного разрешения метаданных.** `mediaFromLink` создаёт `title: "VK <id>"`/`"YouTube <id>"`, `duration: 0`; `resolve/youtubeMeta.ts` только парсит ссылку/обложку, oEmbed не вызывается. Сервер не проверяет доступность/приватность/гео VK/YouTube. Это осознанное клиентское решение, но его стоит зафиксировать: ошибки доступности приходят только из iframe-адаптера (`VkUnavailableError`, YouTube onError).
 
