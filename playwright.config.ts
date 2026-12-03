@@ -21,8 +21,8 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command:
-      `npm run build && npx wrangler dev --local --var ROOM_KEY:local-test-key --port ${PORT} --ip 127.0.0.1`,
+    command: `npm run build && npm start`,
+    env: { PORT: String(PORT), ROOM_KEY: `local-test-key` },
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

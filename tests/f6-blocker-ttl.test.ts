@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_TTL_MS, blockerReason, updateBlockTtl } from '../src/worker/blockTtl';
+import { BLOCK_TTL_MS, blockerReason, updateBlockTtl } from '../server/blockTtl';
 
 describe('F6: loading/error blockers expire like buffering (45s)', () => {
   it("loading -> 'buffering'", () => {

@@ -12,7 +12,7 @@ import {
   evaluate,
   isBlocker,
 } from '../src/shared/evaluate';
-import { isCurrentConnection } from '../src/worker/room';
+import { isCurrentConnection } from '../server/room';
 import {
   AWAY_MS,
   IDLE_AFTER_MS,
@@ -24,7 +24,7 @@ import {
   shouldCloseIdle,
   shouldPromptIdle,
 } from '../src/shared/presence';
-import { BLOCK_TTL_MS, blockerReason } from '../src/worker/blockTtl';
+import { BLOCK_TTL_MS, blockerReason } from '../server/blockTtl';
 import { addSample, clockFresh, detectSleep, emptyClockState } from '../src/client/net/clock';
 import { QUOTA_HUMAN, humanError } from '../src/client/app/errors';
 

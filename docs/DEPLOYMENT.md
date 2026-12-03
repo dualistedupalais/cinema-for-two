@@ -1,30 +1,30 @@
-# Деплой и запуск
+# Deployment
 
-## Домен публикации
+## Single Node service (Render.com)
 
-Сайт публикуется только на `https://dualistedupalais.github.io/cinema-for-two/` — GitHub Pages, `main`, `/`.
+Frontend + WebSocket backend ship as one Node service.
 
-Сборка для Pages: `npm run build -- --base=/cinema-for-two/`. Результат `dist/` публикуется в `main` репозитория `dualistedupalais/cinema-for-two`.
+- Build: `npm install && npm run build` (Vite builds the SPA into `dist/`)
+- Start: `npm start` → `tsx server.ts`
+- `render.yaml` (Infrastructure as Code) at repo root.
 
-**Бэкенд:** сайт на Pages — только статика. Приложение ходит на `POST /api/room`, `POST /api/room/rotate`, `/ws/<roomId>.<secret>` **по тому же origin** (`location.origin`, `fetch('/api/room')`); Cloudflare Worker (Durable Object `Room`, `ROOM_KEY`) должен отвечать на эти пути. На чистом GitHub Pages `POST https://dualistedupalais.github.io/cinema-for-two/api/room` → `405 Not Allowed`, создание комнаты не работает. Отдельного `VITE_API_BASE`/backend-origin в коде нет.
+The Node server (`server.ts`, Express + `ws`):
 
-## Секреты
+- serves static `dist/` (`express.static`)
+- SPA fallback: unknown `GET` → `dist/index.html`
+- HTTP + WebSocket on the same port (`process.env.PORT || 3000`), path `/ws/<roomId>.<secret>`
+- API: `POST /api/room`, `POST /api/room/rotate`, CORS `ALLOWED_ORIGINS`, per-IP rate limit
+- room state in memory (`Map`); empty rooms removed on disconnect
 
-Нужен `ROOM_KEY` — подписывает ссылки на комнаты.
+### Environment
 
-- Локально: `npx wrangler dev --var ROOM_KEY:local-test-key` (или `.dev.vars`, но файл в `.gitignore`)
-- В бою: `npx wrangler secret put ROOM_KEY`
-- Генерация: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
+| Var | Purpose |
+|---|---|
+| `PORT` | HTTP port (Render injects it; default `3000`) |
+| `ROOM_KEY` | signs room ids (`createRoomId`); set a strong secret in Render dashboard (`render.yaml` `sync: false`) |
+| `ALLOWED_ORIGINS` | optional comma-separated extra origins; same-origin always allowed |
 
-После смены ключа старые ссылки перестают открываться.
+### Frontend connectivity
 
-## HTTPS требования
-
-Основная проверка — на `http://localhost:8787`: там работают PWA/медиа API и VK. `localhost` считается защищённым контекстом, HTTPS не нужен.
-
-Проверка с телефона по локальной сети (`http://192.168.x.x:8787`) требует HTTPS; на таком HTTP-адресе VK может ответить `Access denied`. Боевой HTTPS-адрес — только когда нужна именно прод-среда.
-
-## wrangler
-
-- `wrangler` локально раздаёт `dist/`; публикация сайта идёт через GitHub Pages.
-- `compatibility_date: 2026-11-29`, `assets.directory: ./dist`, `run_worker_first: true`.
+Same origin: API `POST /api/room`, `POST /api/room/rotate`, WebSocket `/ws/<roomId>.<secret>`.
+`wsUrl` builds `ws(s)://<window.location.host>/...` (`wss:` on `https:`, `ws:` on `http:`). No external backend domain.

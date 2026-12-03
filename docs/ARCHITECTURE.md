@@ -3,8 +3,8 @@
 ## Стек
 
 - **Frontend:** Preact 11.2.0, `@preact/signals` 2.11.4, TypeScript strict, Vite, Vitest
-- **Backend:** Cloudflare Workers, Durable Objects (ROOM, SQLite), wrangler
-- **Публикация сайта:** GitHub Pages, `https://dualistedupalais.github.io/cinema-for-two/`, `main`, `/`
+- **Backend:** Node.js, Durable Objects (ROOM, SQLite), Render
+- **Публикация сайта:** Render, ``, `main`, `/`
 - **Размер:** зависимости минимальны, нет Node.js-модулей на бэкенде
 
 ## Дерево исходников

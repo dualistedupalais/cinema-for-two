@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_TTL_MS, type BlockReason, type BlockTtlMap } from '../src/worker/blockTtl';
-import { nextBlockTtlDeadline } from '../src/worker/room';
+import { BLOCK_TTL_MS, type BlockReason, type BlockTtlMap } from '../server/blockTtl';
+import { nextBlockTtlDeadline } from '../server/room';
 
 const REASONS: readonly BlockReason[] = ['buffering', 'ad', 'away', 'blocked'];
 

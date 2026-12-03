@@ -1,4 +1,4 @@
-import type { Playback, RoomState, SeatId } from '../shared/protocol';
+import type { Playback, RoomState, SeatId } from '../src/shared/protocol';
 
 export type AwayPolicy = 'wait' | 'ignore';
 

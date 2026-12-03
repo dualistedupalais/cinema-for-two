@@ -1,7 +1,7 @@
 /** Pure helpers for SimWorld (S2.4d; §6.1–6.10). No DOM/IO/Date.now; no `any`. */
 import type { ClientCommand, Media, Playback, PlayerCaps, Seat, SeatId } from '../shared/protocol';
 import { expectedPos } from '../shared/playbackMath';
-import { blockerReason, type BlockReason } from '../worker/blockTtl';
+import { blockerReason, type BlockReason } from '../../server/blockTtl';
 import { isAway, type AwayPolicy } from '../shared/presence'; // Phase 7
 
 /** §6.2 base playback for a fresh `cmd.load`. */
@@ -63,8 +63,8 @@ export function buildRawCommand(
 
 const EMPTY_MEDIA: Media = { id: '', kind: 'url', title: '', duration: 0, source: { kind: 'url', url: '' } };
 
-import type { BlockTtlMap } from '../worker/blockTtl';
-import { updateBlockTtl } from '../worker/blockTtl';
+import type { BlockTtlMap } from '../../server/blockTtl';
+import { updateBlockTtl } from '../../server/blockTtl';
 import { evaluate, isBlocker } from '../shared/evaluate';
 import { leadMs as computeLeadMs } from '../shared/playbackMath';
 

@@ -18,7 +18,7 @@ PWA для синхронного просмотра видео вдвоём п�
 ## Стек
 
 - **Frontend:** TypeScript (strict), Preact 11 + `@preact/signals`, Vite, Vitest
-- **Backend:** Cloudflare Workers, Durable Objects (SQLite), wrangler
+- **Backend:** Node.js, Durable Objects (SQLite), Render
 - **Прочие зависимости:** нет
 
 ## Команды
@@ -29,17 +29,17 @@ PWA для синхронного просмотра видео вдвоём п�
 | Проверить типы | `npm run typecheck` |
 | Прогнать тесты | `npm test` |
 | Собрать фронтенд | `npm run build` (результат в `dist/`) |
-| Запустить локально | `npm run build`, затем `npx wrangler dev --var ROOM_KEY:local-test-key` |
-| Задеплоить | `npm run build -- --base=/cinema-for-two/`, затем опубликовать `dist/` в `main` `dualistedupalais/cinema-for-two` |
+| Запустить локально | `npm run build`, затем `npm start` |
+| Задеплоить | `npm run build -- --base=/`, затем опубликовать `dist/` в `main` `` |
 
-`dist/` собирает Vite; `wrangler` локально раздаёт сборку, публикация сайта идёт через GitHub Pages из `dist/`.
+`dist/` собирает Vite; `Render` локально раздаёт сборку, публикация сайта идёт через Render из `dist/`.
 
 ## Карта проекта
 
 ```
 src/
   shared/      Чистые функции, типы, протокол, парсеры VK/YouTube
-  worker/      Cloudflare Worker, Durable Object Room, SQLite, presence
+  worker/      Node.js server, Durable Object Room, SQLite, presence
   client/
     app/       Состояние, действия, мост к плееру, шитт VK
     net/       WebSocket, калибровка часов
@@ -60,4 +60,4 @@ archive/       Вырезанные компоненты (реакции, hold, 
 - Коммиты только локальные, без `git push`.
 - `git add` только явными путями, никогда `git add -A` / `git add .`.
 - Не менять `src/shared/protocol.ts` и `src/worker/*` без явного запроса.
-- Не читать `node_modules/`, `dist/`, `.wrangler/`, lock-файлы, `.env`, `.dev.vars`.
+- Не читать `node_modules/`, `dist/`, ``, lock-файлы, `.env`, `.dev.vars`.

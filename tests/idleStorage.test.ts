@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadIdleState, saveIdleState, type IdleStateRow } from '../src/worker/storage';
+import { loadIdleState, saveIdleState, type IdleStateRow } from '../server/storage';
 
 function createStorage() {
   let saved: IdleStateRow | null = null;

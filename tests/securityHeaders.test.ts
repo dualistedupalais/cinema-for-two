@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAllowedOrigin, secure } from '../src/worker/index';
+import { isAllowedOrigin, secure } from '../server/security';
 
 function makeRequest(url = 'https://cinema.example/r/abc.def'): Request {
   return new Request(url);
@@ -76,9 +76,9 @@ describe('WebSocket Origin check (§14)', () => {
   it('accepts explicitly allowed origins in ALLOWED_ORIGINS', () => {
     expect(
       isAllowedOrigin(
-        'https://dualistedupalais.github.io',
+        'https://allowed.example',
         new URL('https://cinema.example/ws/r/abc.def'),
-        'https://dualistedupalais.github.io, https://other.example',
+        'https://allowed.example, https://other.example',
       ),
     ).toBe(true);
   });
@@ -88,13 +88,14 @@ describe('WebSocket Origin check (§14)', () => {
       isAllowedOrigin(
         'https://evil.example',
         new URL('https://cinema.example/ws/r/abc.def'),
-        'https://dualistedupalais.github.io',
+        'https://allowed.example',
       ),
     ).toBe(false);
   });
 
   it('rejects empty Origin', () => {
-    expect(isAllowedOrigin('', new URL('https://cinema.example/ws/r/abc.def'))).toBe(false);
+    expect(isAllowedOrigin(
+        'https://allowed.example', new URL('https://cinema.example/ws/r/abc.def'))).toBe(false);
   });
 
   it('keeps same-origin allowed when ALLOWED_ORIGINS is set', () => {
@@ -102,7 +103,7 @@ describe('WebSocket Origin check (§14)', () => {
       isAllowedOrigin(
         'https://cinema.example',
         new URL('https://cinema.example/ws/r/abc.def'),
-        'https://dualistedupalais.github.io',
+        '',
       ),
     ).toBe(true);
   });

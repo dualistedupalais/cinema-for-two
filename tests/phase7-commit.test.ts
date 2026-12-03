@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Room } from '../src/worker/room';
+import { Room } from '../server/room';
 
 async function makeRoom(): Promise<Room> {
   let ready: Promise<unknown> = Promise.resolve();

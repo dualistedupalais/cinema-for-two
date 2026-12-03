@@ -25,9 +25,8 @@
 ## Playwright / ручная проверка
 
 - **Тестовые видео + порядок проверки**: `TEST_FIXTURES.md`. VK `https://vkvideo.ru/video-216093368_456247925`, YouTube `https://www.youtube.com/watch?v=YyZq_lEJZ2U`. Кнопки проверять сам через Playwright.
-- **По умолчанию тестировать локально**: `npm run build`, затем `npx wrangler dev --var ROOM_KEY:local-test-key` → `http://localhost:8787`. Боевой адрес — только если пользователь явно просит проверить прод.
+- **По умолчанию тестировать локально**: `npm run build`, затем `npm start` → `http://localhost:3000`. Боевой адрес — только если пользователь явно просит проверить прод.
 - Кнопки и флоу проверять сам через Playwright (`browser_run_code_unsafe` / `browser_*`), не просить пользователя.
-- Мои локальные правки на проде видны только после `npm run build -- --base=/cinema-for-two/` и публикации `dist/` в `main` `dualistedupalais/cinema-for-two`; деплой/`git push` — только по явному запросу.
 
 ## Автономный режим (по умолчанию, если ниже не сказано иное)
 
@@ -39,6 +38,6 @@
 
 - `npx tsc --noEmit` и `npx vitest run` зелёные перед коммитом; коммиты локальные, без `git push`.
 - Не `git add -A` / `git add .`; только явные пути.
-- Не читать `node_modules/`, `dist/`, `.wrangler/`, lock-файлы, `.env`, `.dev.vars`, `wrangler.toml`.
-- Не менять `src/shared/protocol.ts` и `src/worker/*` без явного запроса.
+- Не читать `node_modules/`, `dist/`, lock-файлы, `.env`, `.dev.vars`.
+- Не менять `src/shared/protocol.ts` и `server/*` без явного запроса.
 - См. `TASK_sync_fix.md`, если задача про синхронизацию.

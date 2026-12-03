@@ -5,7 +5,7 @@ import {
   isStaleCommand,
   rememberCommand,
   type ConnectionAttachment,
-} from '../src/worker/room';
+} from '../server/room';
 
 describe('room connection and command guards', () => {
   it('rejects stale epoch and older user sequence only', () => {

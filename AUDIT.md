@@ -3,7 +3,7 @@
 **Дата:** 30.11.2026  
 **HEAD:** `958633b sync: lock follower to host playback`  
 **Рабочее дерево:** не чистое — см. §5.1. Аудит описывает **текущее содержимое рабочей копии**, а не только HEAD.  
-**Метод:** чтение `src/**`, `public/**`, `archive/**`, конфигов; проверка типов и тестов. `node_modules/`, `dist/`, `.wrangler/`, lock-файлы и секреты не читались.
+**Метод:** чтение `src/**`, `public/**`, `archive/**`, конфигов; проверка типов и тестов. `node_modules/`, `dist/`, ``, lock-файлы и секреты не читались.
 
 ## Верификация
 
@@ -12,7 +12,7 @@
 | `npx tsc --noEmit` | без ошибок |
 | `npx vitest run` | **88 файлов / 1544 теста**, все зелёные |
 | `npx vite build` | не запускался в этом проходе |
-| проверка GitHub Pages через `gh api /repos/dualistedupalais/cinema-for-two/pages` | не запускалась в этом проходе |
+| проверка Render через `| не запускалась в этом проходе |
 
 Тесты покрывают чистые модули `shared/`, `client/sync/`, адаптеры, DO-логику и 24 сценария `sim.*`. E2E в реальном браузере, на iPhone Safari/Android Chrome и с живыми VK/YouTube нет.
 
@@ -35,23 +35,21 @@
 `package.json`:
 
 - runtime: `preact ^11.2.0`, `@preact/signals ^2.11.4`;
-- dev: `typescript ^7.0.2`, `vite ^8.4.0`, `vitest ^5.1.2`, `wrangler ^4.169.1`;
+- dev: `typescript ^7.0.2`, `vite ^8.4.0`, `vitest ^5.1.2`, `Render ^4.169.1`;
 - scripts: `dev` (vite), `build` (vite build), `typecheck` (`tsc --noEmit`), `test` (`vitest run`);
 - нет `lint`, `format`, `ci`, `deploy`-скрипта.
 
-Зависимости соответствуют Cloudflare Workers: на бэкенде нет Node.js-модулей и тяжёлых polyfill'ов.
+Зависимости соответствуют Node.js: на бэкенде нет Node.js-модулей и тяжёлых polyfill'ов.
 
 ### 1.2 Конфиги
 
 - `tsconfig.json`: `strict`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, `moduleResolution: Bundler`, `jsx: react-jsx`, `jsxImportSource: preact`, `noEmit`.
   - `paths`: `@shared/*`, `@client/*`. В `src/` эти алиасы **не используются**, а `vite.config.ts` не содержит `resolve.alias` — при первом импорте через `@shared/...` сборка Vite упадёт, хотя `tsc` пройдёт. Латентная ловушка.
   - `noUnusedLocals`/`noUnusedParameters` выключены, поэтому мёртвый код (`writeCache`, `clearCache`) не ловится.
-- `wrangler.jsonc`: `main: src/worker/index.ts`, `compatibility_date: 2026-11-29`, `assets.directory: ./dist`, `run_worker_first: true`, SPA-fallback, DO `ROOM` (SQLite, миграция `v1`), `observability.enabled`.
   - Нет `routes`, `environments`, `vars`; `ROOM_KEY` подаётся как секрет. Нет `compatibility_flags` для Node-совместимости — и не нужно.
 - `vite.config.ts`: только `build.target: es2022`. Нет `test`-секции (Vitest работает на дефолтах), нет alias'ов, нет proxy.
 - `index.html`: `viewport-fit=cover`, `theme-color`, PWA-манифест, apple-touch-icon; `100dvh`/safe-area реализованы в CSS.
 - `public/sw.js`: кэширует только shell (`/`, `/index.html`, `/manifest.webmanifest`), network-first, не перехватывает `/api/*` и WebSocket, без `skipWaiting`/`claim`. Хорошо для «не менять версию посреди фильма».
-- `worker-configuration.d.ts`: сгенерированные типы Wrangler; `Env` содержит `ASSETS`, `ROOM_KEY`, `ROOM`.
 
 ### 1.3 Дерево
 
@@ -268,7 +266,6 @@ idle_state(id=1, last_command_at, idle_since)
 | `POST` | `/api/room` | создать комнату; ответ `{ roomId, secret, path }`; без auth/rate limit |
 | `POST` | `/api/room/rotate` | ротация секрета; body `{ roomId, secret }`; Origin проверяется, если передан |
 | `GET` | `/ws/<roomId>.<secret>` | WebSocket upgrade; проверка HMAC roomId, Origin, Upgrade |
-| `GET` | остальное | `env.ASSETS.fetch` (SPA) |
 
 Заголовки (`secure`): `Content-Security-Policy-Report-Only`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: autoplay=*, picture-in-picture=*`.
 
@@ -379,7 +376,6 @@ if (!isHost && playback.intent === 'play' && localPlayerState === 'READY'
 
 #### P1-1. CSP только `Report-Only`
 
-**Где:** `src/worker/index.ts:12-39`.
 
 **Что:** заголовок называется `Content-Security-Policy-Report-Only`; браузер ничего не блокирует. `frame-ancestors 'none'` не защищает от встраивания, `script-src`/`connect-src` не ограничивают реально. В `connect-src` для продакшена остаётся `ws://<host>`.
 
@@ -427,7 +423,6 @@ if (!isHost && playback.intent === 'play' && localPlayerState === 'READY'
 
 #### P1-7. `progress` и `media` без верхних границ; `url` допускает `http`
 
-**Где:** `src/shared/validate.ts:60-61`; `src/client/app/mediaFromLink.ts:36-47`; `src/worker/index.ts:19`.
 
 **Что:** `progress.duration >= 0`, но `pos` может быть отрицательным/огромным; `cmd.seek` — отрицательным; `cmd.rate` — `1e9`. `mediaFromLink` принимает `http:` для `url`; при включённом CSP `media-src 'self' blob: https:` такой URL будет заблокирован (сейчас Report-Only маскирует проблему). `title` для `url` берётся из пути и может быть длинным/некорректным.
 
@@ -459,7 +454,6 @@ if (!isHost && playback.intent === 'play' && localPlayerState === 'READY'
 
 #### P1-11. `/api/room` без rate limit и проверки Origin
 
-**Где:** `src/worker/index.ts:108-116`.
 
 **Что:** любой клиент может создавать комнаты без ограничений; каждая комната — DO + SQLite. Нет Origin-проверки (в отличие от `/rotate`, где она опциональна), нет Turnstile/подписи. Это позволяет накручивать ресурсы.
 
@@ -539,10 +533,10 @@ if (!isHost && playback.intent === 'play' && localPlayerState === 'READY'
 npx tsc --noEmit
 npx vitest run
 npx vite build
-gh api /repos/dualistedupalais/cinema-for-two/pages
+
 ```
 
-- Не читать `node_modules/`, `dist/`, `.wrangler/`, lock-файлы, `.env`, `.dev.vars`.
+- Не читать `node_modules/`, `dist/`, ``, lock-файлы, `.env`, `.dev.vars`.
 - Не делать `git push` без явного запроса.
 - Не трогать незакоммиченные удаления документации и правки `vk*`/`reconciler` без подтверждения.
 - После исправлений P0 — локальный коммит (`git add -A && git commit -m "fix(...): ..."`), затем следующий этап.

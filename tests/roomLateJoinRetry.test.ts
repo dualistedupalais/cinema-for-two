@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { PROTOCOL_VERSION, type ClientMessage, type ClientCommand, type HelloMessage, type Media, type PlayerCaps, type RoomState, type SeatId, type ServerMessage } from '../src/shared/protocol';
-import { Room } from '../src/worker/room';
+import { Room } from '../server/room';
 
 const NOW = 1_700_000_000_000;
 const CAPS: PlayerCaps = { fineRate: true, preciseSeek: true, seekAccuracySec: 0.1, reportsBuffering: true, canHideControls: true, canDetectAds: false, timeResolutionMs: 250, supportsPiP: false, hasVolume: true, latencyMs: 50 };

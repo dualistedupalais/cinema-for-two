@@ -4,9 +4,9 @@ PWA для синхронного просмотра видео вдвоём п�
 
 Источники — VK Видео, YouTube, прямые ссылки на mp4 и локальные файлы. HLS играет только там, где браузер поддерживает его сам (hls.js не подключён). Локальные файлы пока работают на одном устройстве, см. «Незакрытое».
 
-- Боевой адрес: https://dualistedupalais.github.io/cinema-for-two/
-- Хостинг сайта: GitHub Pages; бэкенд Cloudflare Workers с Durable Objects SQLite.
-- Стек: TypeScript (strict), Preact + `@preact/signals`, Vite, Vitest, wrangler. Других зависимостей нет.
+- Боевой адрес: 
+- Хостинг сайта: Render; бэкенд Node.js с Durable Objects SQLite.
+- Стек: TypeScript (strict), Preact + `@preact/signals`, Vite, Vitest, Render. Других зависимостей нет.
 
 ## Команды
 
@@ -16,15 +16,15 @@ PWA для синхронного просмотра видео вдвоём п�
 | Проверить типы | `npm run typecheck` |
 | Прогнать тесты | `npm test` |
 | Собрать фронтенд | `npm run build` — результат в `dist/` |
-| Запустить локально | `npm run build`, затем `npx wrangler dev --var ROOM_KEY:local-test-key` |
-| Задеплоить | `npm run build -- --base=/cinema-for-two/`, затем опубликовать `dist/` в `main` `dualistedupalais/cinema-for-two` |
+| Запустить локально | `npm run build`, затем `npm start` |
+| Задеплоить | `npm run build -- --base=/`, затем опубликовать `dist/` в `main` `` |
 
 Что важно знать про запуск и деплой:
 
-- `dist/` собирает Vite; `wrangler` локально раздаёт сборку, публикация сайта идёт через GitHub Pages из `dist/`.
+- `dist/` собирает Vite; `Render` локально раздаёт сборку, публикация сайта идёт через Render из `dist/`.
 - Нужен секрет `ROOM_KEY` — им подписаны ссылки на комнаты.
   - Локально передаётся через `--var` (см. команду выше); `.dev.vars` тоже поддерживается, но в git не попадает.
-  - В бою он задаётся командой `npx wrangler secret put ROOM_KEY`.
+  - В бою он задаётся командой ``.
   - Сгенерировать значение: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
   - После смены ключа старые ссылки перестают открываться.
 - Основная среда проверки — локальная, `http://localhost:8787`. Здесь работают PWA/медиа API и VK.
@@ -45,7 +45,7 @@ src/
     vkEmbed.ts, vkVideoPage.ts, vkHosts.ts   разбор ссылок и embed-кода VK
     mediaKey.ts       ключ медиа: vk:, yt:, local:, url:
     recap.ts          сводка пропущенного
-  worker/    Cloudflare Worker и Durable Object «Room» — источник истины
+  worker/    Node.js server и Durable Object «Room» — источник истины
     index.ts          HTTP-маршруты, заголовки безопасности, WebSocket upgrade
     room.ts           логика комнаты: места, команды, отчёты, очередь, чат, история, будильники
     storage.ts        SQLite: комната, места, снапшот состояния, idle
@@ -104,7 +104,7 @@ archive/      Компоненты, вырезанные из UI: реакции
 - Найдено 30.11 на боевом адресе: на VK и YouTube рассыпалась синхронизация — видео улетало в начало или в конец. Исправления внесены 30.11–01.12, но на устройствах их никто не проверял.
 - Не проверялось: запуск со звуком на iPhone после тапа «Войти», авиарежим, PiP, забытые на ночь вкладки, локальные файлы на двух устройствах.
 
-Боевой адрес — `https://dualistedupalais.github.io/cinema-for-two/` (GitHub Pages, сборка `npm run build -- --base=/cinema-for-two/`, `dist/` в `main`). Мои изменения в этой сессии на боевой не выкатывались.
+Боевой адрес — `` (Render, сборка `npm run build -- --base=/`, `dist/` в `main`). Мои изменения в этой сессии на боевой не выкатывались.
 
 ## Незакрытое
 

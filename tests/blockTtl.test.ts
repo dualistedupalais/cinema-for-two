@@ -5,7 +5,7 @@ import {
   updateBlockTtl,
   type BlockReason,
   type BlockTtlMap,
-} from '../src/worker/blockTtl';
+} from '../server/blockTtl';
 import type { SeatId } from '../src/shared/protocol';
 
 const A: SeatId = 'A';

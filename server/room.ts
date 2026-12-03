@@ -24,14 +24,14 @@ import {
   type SeatReport,
   type ServerMessage,
   type StateMessage,
-} from '../shared/protocol';
-import { canControl, isHostControl } from '../shared/host';
-import { evaluate, isBlocker } from '../shared/evaluate';
-import { mediaKey } from '../shared/mediaKey';
-import { buildRecap } from '../shared/recap';
-import { expectedPos, leadMs as computeLeadMs } from '../shared/playbackMath';
-import { hashSecret, timingSafeEqual } from '../shared/roomId';
-import { isClientMessage } from '../shared/validate';
+} from '../src/shared/protocol';
+import { canControl, isHostControl } from '../src/shared/host';
+import { evaluate, isBlocker } from '../src/shared/evaluate';
+import { mediaKey } from '../src/shared/mediaKey';
+import { buildRecap } from '../src/shared/recap';
+import { expectedPos, leadMs as computeLeadMs } from '../src/shared/playbackMath';
+import { hashSecret, timingSafeEqual } from '../src/shared/roomId';
+import { isClientMessage } from '../src/shared/validate';
 import {
   IDLE_AFTER_MS,
   isAway,
@@ -42,7 +42,7 @@ import {
   offlineAfter,
   shouldCloseIdle,
   type IdlePlayback,
-} from '../shared/presence'; // Phase 7
+} from '../src/shared/presence'; // Phase 7
 import { BLOCK_TTL_MS, blockerReason, updateBlockTtl, type BlockTtlMap } from './blockTtl';
 import {
   initStorage,
@@ -202,14 +202,14 @@ export function chooseSeat(
   return free ? { seatId: free } : { error: 'full' };
 }
 
-export class Room implements DurableObject {
+export class Room {
   private readonly state: DurableObjectState;
   private room: RoomRow | null = null;
   private media: Media | null = null;
   private playback: Playback = emptyPlayback();
   private seats: Record<SeatId, Seat | null> = { A: null, B: null };
   private devices: Record<SeatId, string> = { A: '', B: '' };
-  private sockets = new Map<SeatId, WebSocket>();
+  private sockets = new Map<SeatId, RoomSocket>();
   private seatConn: Record<SeatId, number> = { A: 0, B: 0 };
   private takeLog: Record<SeatId, number[]> = { A: [], B: [] };
   private cmdIds = new Set<string>();
@@ -282,44 +282,43 @@ export class Room implements DurableObject {
     });
   }
 
-  async fetch(request: Request): Promise<Response> {
-    if (request.method === 'POST' && request.headers.has('x-new-secret')) {
-      return this.rotate(request);
-    }
-    if (request.headers.get('Upgrade') !== 'websocket') {
-      return new Response('upgrade required', { status: 426 });
-    }
-    const roomId = request.headers.get('x-room-id') ?? '';
-    const secret = request.headers.get('x-room-secret') ?? '';
-    if (!roomId || !secret) return new Response('bad room', { status: 400 });
-
+  /** Node: register a connected socket; verify/create room secret (§2.1). */
+  async acceptSocket(ws: RoomSocket, roomId: string, secret: string): Promise<boolean> {
     const secretHash = await hashSecret(secret);
     if (!this.room) {
-      this.room = {
-        roomId,
-        secretHash,
-        createdAt: Date.now(),
-        awayPolicy: 'wait',
-        theme: 'dark',
-      };
+      this.room = { roomId, secretHash, createdAt: Date.now(), awayPolicy: 'wait', theme: 'dark' };
       saveRoom(this.state.storage, this.room);
     } else if (!timingSafeEqual(secretHash, this.room.secretHash)) {
-      return new Response('forbidden', { status: 403 });
+      return false;
     }
-
-    const pair = new WebSocketPair();
-    const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
-    this.state.acceptWebSocket(server);
-    server.serializeAttachment({
-      seatId: null,
-      deviceId: '',
-      connId: 0,
-      lastSeen: 0,
-    } satisfies ConnectionAttachment);
-    return new Response(null, { status: 101, webSocket: client });
+    this.state.acceptWebSocket(ws);
+    ws.serializeAttachment({ seatId: null, deviceId: '', connId: 0, lastSeen: 0 } satisfies ConnectionAttachment);
+    return true;
   }
 
-  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+  /** §2.1: same room, new link; old secret stops working. */
+  async rotate(oldSecret: string, newSecret: string): Promise<boolean> {
+    const old = await hashSecret(oldSecret);
+    if (!this.room || !newSecret || !timingSafeEqual(old, this.room.secretHash)) return false;
+    this.room.secretHash = await hashSecret(newSecret);
+    saveRoom(this.state.storage, this.room);
+    for (const ws of this.sockets.values()) ws.close(4001, `rotated:${newSecret}`);
+    return true;
+  }
+
+
+  /** No clients connected. */
+  isEmpty(): boolean { return this.sockets.size === 0; }
+
+  socketCount(): number { return this.sockets.size; }
+
+  /** Next scheduled alarm time (ms), or null. */
+  async getAlarmAt(): Promise<number | null> { return this.state.storage.getAlarm(); }
+
+  /** Expose alarm state. */
+  alarmAt(): Promise<number | null> { return this.state.storage.getAlarm(); }
+
+  async webSocketMessage(ws: RoomSocket, message: string | ArrayBuffer): Promise<void> {
     const ts = Date.now();
     const now = ts;
     if (typeof message !== 'string') return;
@@ -369,7 +368,7 @@ export class Room implements DurableObject {
     this.refreshIdle(now);
   }
 
-  async webSocketClose(ws: WebSocket): Promise<void> {
+  async webSocketClose(ws: RoomSocket): Promise<void> {
     const att = ws.deserializeAttachment() as ConnectionAttachment | null;
     if (!isCurrentConnection(att, this.seatConn)) return;
     const seat = this.seats[att.seatId];
@@ -393,7 +392,7 @@ export class Room implements DurableObject {
     await this.scheduleAlarm();
   }
 
-  async webSocketError(ws: WebSocket): Promise<void> {
+  async webSocketError(ws: RoomSocket): Promise<void> {
     await this.webSocketClose(ws);
   }
 
@@ -422,20 +421,7 @@ export class Room implements DurableObject {
     await this.runGc(now); // Phase 6
   }
 
-  private async rotate(request: Request): Promise<Response> {
-    const next = request.headers.get('x-new-secret') ?? '';
-    const old = await hashSecret(request.headers.get('x-room-secret') ?? '');
-    if (!this.room || !next || !timingSafeEqual(old, this.room.secretHash)) {
-      return new Response('forbidden', { status: 403 });
-    }
-    this.room.secretHash = await hashSecret(next);
-    saveRoom(this.state.storage, this.room);
-    // §2.1: both clients need the new secret to reconnect; close reason is not a JSON message.
-    for (const ws of this.sockets.values()) ws.close(4001, `rotated:${next}`);
-    return new Response(null, { status: 204 });
-  }
-
-  private handleHello(ws: WebSocket, msg: HelloMessage, now: number): void {
+  private handleHello(ws: RoomSocket, msg: HelloMessage, now: number): void {
     if (msg.v !== PROTOCOL_VERSION) {
       this.send(ws, { type: 'error', code: 'version', human: 'Обнови страницу' });
       ws.close(1008, 'version');
@@ -513,7 +499,7 @@ export class Room implements DurableObject {
   }
 
   /** §20 №11: ≥2 min away → positions and counters, never chat texts. */
-  private sendRecapIfAway(ws: WebSocket, seatId: SeatId, now: number): void {
+  private sendRecapIfAway(ws: RoomSocket, seatId: SeatId, now: number): void {
     const left = this.leftAt[seatId];
     delete this.leftAt[seatId];
     if (left === undefined || now - left < 120_000 || !this.progress || !this.media) return;
@@ -980,7 +966,7 @@ export class Room implements DurableObject {
 
   private touch(
     seat: Seat,
-    ws: WebSocket,
+    ws: RoomSocket,
     now: number,
     attachment: ConnectionAttachment,
   ): void {
@@ -1092,7 +1078,7 @@ export class Room implements DurableObject {
     if (ws) this.send(ws, { type: 'error', code, human });
   }
 
-  private send(ws: WebSocket, msg: ServerMessage): void {
+  private send(ws: RoomSocket, msg: ServerMessage): void {
     try {
       ws.send(JSON.stringify(msg));
     } catch {

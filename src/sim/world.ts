@@ -5,8 +5,8 @@
  */
 import { SEAT_IDS, type ClientCommand, type ErrorCode, type Media, type Playback, type ReportReason, type ReportState, type RoomState, type Seat, type SeatId } from '../shared/protocol';
 import type { PlayerState } from '../client/player/PlayerAdapter';
-import { isStaleCommand, rememberCommand } from '../worker/room';
-import { type BlockTtlMap } from '../worker/blockTtl';
+import { isStaleCommand, rememberCommand } from '../../server/room';
+import { type BlockTtlMap } from '../../server/blockTtl';
 import type { AwayPolicy } from '../shared/presence'; // Phase 7
 import { QUOTA_HUMAN } from '../client/app/errors';
 import { SimPeer, type SimPeerOptions } from './peer';

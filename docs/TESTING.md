@@ -11,8 +11,8 @@ VK — обычная ссылка на страницу, парсится че�
 
 ## Где тестировать
 
-- **По умолчанию локально:** `npm run build`, затем `npx wrangler dev --var ROOM_KEY:local-test-key`, открыть `http://localhost:8787`.
-- Бой: https://dualistedupalais.github.io/cinema-for-two/ — только по явному запросу; локальные правки попадают туда после сборки `npm run build -- --base=/cinema-for-two/` и публикации `dist/` в `main`.
+- **По умолчанию локально:** `npm run build`, затем `npm start`, открыть `http://localhost:8787`.
+- Бой:  — только по явному запросу; локальные правки попадают туда после сборки `npm run build -- --base=/` и публикации `dist/` в `main`.
 - Ограничение машины: YouTube-embed требует внешней сети. VK на `localhost` играет, но флакует (нет `inited`→ручной режим / «Видео недоступно»; повтори прогон).
 - Браузер: Playwright MCP (Chrome через `npx playwright install chrome`)
 - Два окна = два зрителя: второе через `browser_tabs({ action: 'new', url, isolatedContext: 'guest' })`, иначе общий localStorage подменит проверку

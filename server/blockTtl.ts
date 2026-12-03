@@ -7,7 +7,7 @@
  * touches playback. (`hold` is out of scope, §6.10.)
  */
 
-import type { ReportReason, SeatId } from '../shared/protocol';
+import type { ReportReason, SeatId } from '../src/shared/protocol';
 
 /** Block reasons with TTL (§6.10). */
 export type BlockReason = 'buffering' | 'ad' | 'away' | 'blocked';
