@@ -390,7 +390,7 @@ export class Room implements DurableObject {
     this.persist(now);
     this.runEvaluate(now);
     this.refreshIdle(now);
-    void this.scheduleAlarm();
+    await this.scheduleAlarm();
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
@@ -1111,27 +1111,39 @@ export class Room implements DurableObject {
     await this.state.storage.deleteAll(); // Phase 6: remove room
   }
 
-  private async scheduleAlarm(): Promise<void> {
-    const now = Date.now();
-    let next = Number.POSITIVE_INFINITY;
-    for (const id of SEAT_IDS) {
-      const seat = this.seats[id];
-      if (!seat?.online) continue;
-      next = Math.min(next, seat.lastSeen + offlineAfter(seat.visible));
+  private alarmScheduling: Promise<void> = Promise.resolve();
+
+  private scheduleAlarm(): Promise<void> {
+    const scheduled = this.alarmScheduling.then(() => this.scheduleAlarmNow());
+    this.alarmScheduling = scheduled;
+    return scheduled;
+  }
+
+  private async scheduleAlarmNow(): Promise<void> {
+    try {
+      const now = Date.now();
+      let next = Number.POSITIVE_INFINITY;
+      for (const id of SEAT_IDS) {
+        const seat = this.seats[id];
+        if (!seat?.online) continue;
+        next = Math.min(next, seat.lastSeen + offlineAfter(seat.visible));
+      }
+      if (this.idleSince !== null) {
+        const deadline = nextIdleDeadline(this.idleSince, now);
+        if (deadline !== null) next = Math.min(next, deadline);
+      }
+      if (this.playback.startAt !== null) next = Math.min(next, this.playback.startAt);
+      if (this.nextQueueAt !== null) next = Math.min(next, this.nextQueueAt);
+      // §6.10: TTL must expire even when no reports arrive.
+      next = Math.min(next, nextBlockTtlDeadline(this.blockTtl));
+      if (!Number.isFinite(next)) {
+        await this.state.storage.deleteAlarm();
+        return;
+      }
+      const current = await this.state.storage.getAlarm();
+      if (current === null || next < current) await this.state.storage.setAlarm(next);
+    } catch (error) {
+      console.error('scheduleAlarm failed', error);
     }
-    if (this.idleSince !== null) {
-      const deadline = nextIdleDeadline(this.idleSince, now);
-      if (deadline !== null) next = Math.min(next, deadline);
-    }
-    if (this.playback.startAt !== null) next = Math.min(next, this.playback.startAt);
-    if (this.nextQueueAt !== null) next = Math.min(next, this.nextQueueAt);
-    // §6.10: TTL must expire even when no reports arrive.
-    next = Math.min(next, nextBlockTtlDeadline(this.blockTtl));
-    if (!Number.isFinite(next)) {
-      await this.state.storage.deleteAlarm();
-      return;
-    }
-    const current = await this.state.storage.getAlarm();
-    if (current === null || next < current) await this.state.storage.setAlarm(next);
   }
 }
