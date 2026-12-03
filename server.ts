@@ -41,7 +41,11 @@ function clientIp(req: Request): string {
 
 function requestUrl(req: IncomingMessage): URL {
   const host = req.headers.host ?? 'localhost';
-  return new URL(req.url ?? '/', `http://${host}`);
+  const forwarded = req.headers['x-forwarded-proto'];
+  const proto =
+    (Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0])?.trim() ||
+    'http';
+  return new URL(req.url ?? '/', `${proto}://${host}`);
 }
 
 function applyCors(req: Request, res: Response): void {
