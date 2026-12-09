@@ -6,7 +6,8 @@
 		"paths": {
 			"#lib": ["./src/lib"],
 			"#lib/*": ["./src/lib/*"]
-		}
+		},
+		"noUncheckedIndexedAccess": true
 	},
 	"include": [
 		"src",

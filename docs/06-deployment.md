@@ -1,6 +1,6 @@
 # 06. Деплой и эксплуатация
 
-Платформы: **Vercel** (статический SPA), **Supabase** (БД, Realtime, Auth), **Sentry** (ошибки), **Cloudflare Turnstile** (CAPTCHA). Всё — бесплатные тарифы. Цифры лимитов ниже — ориентиры на момент проектирования: **перед релизом сверить с актуальными страницами тарифов и документации**.
+Платформы: **Vercel** (статический SPA), **Supabase** (БД, Realtime, Auth). **Не используются:** Cloudflare/Turnstile, Sentry, платные auth-сервисы. Ошибки пока фиксируются локально без внешней телеметрии; console output санитизирует `/r/<token>`. Цифры лимитов ниже — ориентиры: перед релизом сверить актуальные страницы тарифов Supabase/Vercel.
 
 ## 1. Окружения
 
@@ -36,7 +36,7 @@ Dev и prod — разные проекты Supabase (на Free обычно д�
 ```
 
   Существующие статические файлы Vercel отдаёт раньше rewrite; прямой заход на `/r/<token>` отдаёт `index.html`, дальше маршрутизирует клиент.
-- Переменные окружения (Production и Preview задаются отдельно): `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY`, `PUBLIC_TURNSTILE_SITE_KEY`, `PUBLIC_SENTRY_DSN`, `PUBLIC_FEATURE_VK`; секрет сборки `SENTRY_AUTH_TOKEN`. **`PUBLIC_E2E` в Production и Preview всегда `0`/не задан.**
+- Переменные окружения (Production и Preview задаются отдельно): `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY`, `PUBLIC_FEATURE_VK`. **`PUBLIC_E2E` в Production и Preview всегда `0`/не задан.** Никаких Cloudflare/Turnstile/Sentry keys.
 - Vercel Hobby разрешён только для некоммерческого использования. При появлении рекламы/донатов — Pro.
 
 ## 3. Заголовки и CSP
@@ -47,22 +47,22 @@ Dev и prod — разные проекты Supabase (на Free обычно д�
 
 ```
 default-src 'self';
-script-src 'self' https://www.youtube.com https://s.ytimg.com https://vk.ru https://vk.com https://challenges.cloudflare.com;
-frame-src https://www.youtube.com https://www.youtube-nocookie.com https://vk.ru https://vk.com https://vkvideo.ru https://challenges.cloudflare.com;
-connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.ingest.sentry.io;
+script-src 'self' https://www.youtube.com https://s.ytimg.com https://vk.ru https://vk.com;
+frame-src https://www.youtube.com https://www.youtube-nocookie.com https://vk.ru https://vk.com https://vkvideo.ru;
+connect-src 'self' https://*.supabase.co wss://*.supabase.co;
 img-src 'self' data: blob: https://i.ytimg.com;
 media-src 'self' blob:;
 style-src 'self' 'unsafe-inline';
 object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
 ```
 
-Нюансы: инлайновый загрузочный скрипт SvelteKit требует хэша/nonce (использовать опцию `kit.csp` в `svelte.config.js`); `frame-ancestors` не работает в `<meta>` — только заголовком; домены VK и регион Sentry сверить по факту; для локального Supabase в dev CSP не применяется.
+Нюансы: инлайновый загрузочный скрипт SvelteKit требует хэша/nonce. В текущем SvelteKit v3 scaffold конфигурация Kit передаётся в `sveltekit(config)` в `vite.config.ts`; использовать `sveltekit({ csp: … })`, а не `svelte.config.js`. `frame-ancestors` не работает в `<meta>` — только заголовком; домены VK сверить по факту; для локального Supabase в dev CSP не применяется.
 
 ## 4. Supabase
 
 Настройки проекта (делает человек, см. `tooling-and-setup.md` §3):
-- Auth → **Anonymous Sign-Ins: включено**; **CAPTCHA (Turnstile)** включена, secret ключ вписан в панель Supabase.
-- Realtime → **Allow public access: выключено** (только private-каналы).
+- Auth → **Anonymous Sign-Ins: включено**; **CAPTCHA выключена**; rate limits Anonymous Sign-Ins оставлены защитными.
+- Realtime → **Allow public access to channels: выключено** (server-side `private_only=true`; только private-каналы).
 - Database → Extensions → `pg_cron` включён.
 - Лимиты запросов Auth оставить по умолчанию (анонимные входы: ориентир 30/час на IP).
 
@@ -87,7 +87,7 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
 
 ## 6. Наблюдаемость
 
-- Sentry: `release` = SHA коммита (`VERCEL_GIT_COMMIT_SHA`); sourcemaps загружаются на сборке; `sendDefaultPii: false`; Session Replay **выключен**; `beforeSend`/`beforeBreadcrumb` вырезают `/r/<token>` из URL и сообщений; низкий `tracesSampleRate`.
+- **Внешняя телеметрия не используется.** Нет Sentry, CSP-соединений Sentry, sourcemap upload и Replay. Программные ошибки локально логируются только без `/r/<token>`, room token, nicknames/chat/source payloads; ничего не отправляется третьим лицам.
 - Отладочная панель в UI (по `?debug=1` или в dev): смещение часов, RTT, дрейф, `version`, статусы плеера/канала. В production не содержит токенов и не отправляется никуда.
 
 ## 7. Релизный процесс
@@ -111,10 +111,10 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
 | Chrome (Android) | Полноэкранный режим, возврат из фона |
 
 ## 9. Чек-лист перед публичным запуском
-- [ ] Prod-проект Supabase отдельный; Anonymous + Turnstile + private-only включены.
+- [ ] Prod-проект Supabase отдельный; Anonymous + private-only включены; CAPTCHA выключена; anti-spam rate limits проверены.
 - [ ] Миграции применены; `get_advisors` без критичных замечаний; `pg_cron` работает (`prune_stale`).
 - [ ] Заголовки (Referrer-Policy и др.) видны в ответе; CSP включён без нарушений.
 - [ ] `PUBLIC_E2E=0`, `PUBLIC_FEATURE_VK` выставлен осознанно.
-- [ ] Sentry получает события; токен комнаты не виден в событиях.
+- [ ] Console/error scan: `/r/<token>`, room token и secrets не видны; no external telemetry.
 - [ ] Критерии R-1…R-8 (`05-testing.md` §6) выполнены.
 - [ ] Принято решение по тарифам (Hobby vs Pro, Supabase Free vs Pro).

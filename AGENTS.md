@@ -30,7 +30,7 @@ Cinema for Two — синхронный просмотр видео в комн�
 | `npm run verify` | check + lint + test:unit + build | **перед завершением любой задачи** |
 | `npm run test:db` | `supabase test db` (pgTAP) | если трогали `supabase/` |
 | `npm run test:e2e` | Playwright | если трогали UI-флоу, sync, transport |
-| `npm run verify:full` | verify + test:db + test:e2e | задачи фаз 1–5 |
+| `npm run verify:full` | verify + test:db + test:integration + test:e2e | задачи фаз 1–5 |
 | `npm run format` | Prettier `--write` | перед коммитом |
 
 Команды появляются по ходу задач T0.1–T0.2. Если команды ещё нет, а задача её требует — создайте её согласно `docs/tooling-and-setup.md`.
@@ -40,14 +40,15 @@ Cinema for Two — синхронный просмотр видео в комн�
 ```
 src/lib/protocol/   чистый TS: типы, Zod-схемы, positionAt, константы
 src/lib/sync/       чистый TS: ClockSync, SyncEngine, echo-guard, конфиг порогов
-src/lib/transport/  интерфейс Transport + SupabaseTransport + FakeTransport
+src/lib/ports/      только интерфейсы и типы: Transport, Clock, Player, RPC results
+src/lib/transport/  SupabaseTransport + FakeTransport, реализация Transport
 src/lib/rooms/      RoomSession (.svelte.ts): склеивает transport + sync + players, реактивное состояние для UI
 src/lib/players/    контракт Player, адаптеры (videojs-local, youtube, vk, fake), парсеры ссылок
 src/lib/files/      отпечаток локального файла
 src/lib/chat/       эфемерный чат
 src/lib/supabase/   клиент и анонимная аутентификация
 src/lib/i18n/       строки UI (ru)
-src/lib/ui/         shadcn-svelte и компоненты приложения
+src/lib/components/ shadcn-svelte (`components/ui`) и компоненты приложения
 src/routes/         SvelteKit: / и /r/[token]
 supabase/           migrations/, tests/ (pgTAP), config.toml
 tests/e2e/          Playwright
@@ -57,12 +58,13 @@ tests/e2e/          Playwright
 
 | Модуль | Может импортировать | Не может |
 |---|---|---|
-| `protocol` | `zod` | всё остальное |
-| `sync` | `protocol` | `svelte`, `$app/*`, `@supabase/*`, `players`, DOM-API (кроме `performance`) |
-| `transport` | `protocol`, `@supabase/supabase-js` | `sync`, `players`, `svelte` |
-| `players` | `protocol`, DOM, `video.js` | `sync`, `transport`, `@supabase/*` |
-| `rooms` | `protocol`, `sync`, `transport`, `players`, `files`, `svelte` | `routes` |
-| `ui`, `routes` | всё из `lib` | — |
+| `protocol` | `zod`; внутренние импорты `protocol` | `svelte`, `$app/*`, `@supabase/*`, `players`, DOM-API |
+| `sync` | `protocol`, `ports` | `svelte`, `$app/*`, `@supabase/*`, `players`, `transport`, DOM-API (кроме `performance`) |
+| `ports` | типы `protocol`; типы стандартной библиотеки | любые runtime-реализации |
+| `transport` | `protocol`, `ports`, `@supabase/supabase-js` | `sync`, `players`, `svelte` |
+| `players` | `protocol`, `ports`, DOM, `@videojs/html`, `video.js` | `sync`, `transport`, `@supabase/*` |
+| `rooms` | `protocol`, `sync`, `transport`, `players`, `files`, `ports`, `svelte` | `routes` |
+| `components`, `routes` | всё из `lib` | — |
 
 `SyncEngine` общается с миром только через интерфейсы `Transport`, `Clock`, `Player` (внедряются в конструктор). Это условие тестируемости — не нарушать.
 
@@ -84,7 +86,7 @@ tests/e2e/          Playwright
 
 **Синхронизация:** хранить «текущее время» вместо якоря; использовать `Date.now()` клиента как источник порядка; доверять порядку доставки Broadcast (порядок определяет `version`); рассылать heartbeat раз в секунду; отправлять seek на каждое движение ползунка; ждать остальных участников при буферизации (решение ADR-0006: не ждём).
 
-**Безопасность:** прямые `insert/update/delete` из клиента; `service_role` где-либо в клиентском коде, репозитории, `.env.example`, логах или контексте агента; публичные (не private) Realtime-каналы; `{@html}` для чата, ников и названий; подстановка сырой строки в `iframe src`; логирование токена комнаты (`/r/<token>`) в Sentry/консоль.
+**Безопасность:** прямые `insert/update/delete` из клиента; `service_role` где-либо в клиентском коде, репозитории, `.env.example`, логах или контексте агента; публичные (не private) Realtime-каналы; `{@html}` для чата, ников и названий; подстановка сырой строки в `iframe src`; логирование токена комнаты (`/r/<token>`) в console/logs/telemetry. **No Cloudflare, no Sentry.**
 
 **Тесты:** `test.skip`/`it.skip`/`xit` без ссылки на задачу; `sleep`/`waitForTimeout` вместо ожидания условий; реальное время в unit-тестах вместо fake clock; правка ожидаемых значений, чтобы тест позеленел.
 
@@ -126,7 +128,7 @@ tests/e2e/          Playwright
 
 **Останавливаться и спрашивать человека** (и только в этих случаях):
 
-1. Нужен секрет, внешний аккаунт, платёж или действие в чужой консоли (Supabase, Vercel, Cloudflare, Sentry).
+1. Нужен секрет, внешний аккаунт, платёж или действие в чужой консоли (Supabase, Vercel).
 2. Задачу нельзя выполнить без изменения принятого ADR или без обратно-несовместимого изменения протокола / схемы БД / RLS.
 3. Тест нельзя сделать зелёным без ослабления критерия приёмки либо тест выявил дефект спецификации.
 4. Два допустимых варианта с необратимыми последствиями для данных или продакшена.

@@ -5,7 +5,7 @@
 ## 1. Принципы
 
 1. RLS включён на **каждой** таблице схемы `public`. Прямых `insert/update/delete` для клиента нет — только RPC.
-2. Все RPC: `security definer`, `set search_path = ''`, полностью квалифицированные имена, первая проверка — `auth.uid() is not null`. `revoke all … from public, anon; grant execute … to authenticated` (единственное исключение — `server_time_ms`: доступна и роли `anon` для keep-alive, см. `06-deployment.md` §5).
+2. Все RPC: `security definer`, `set search_path = ''`, полностью квалифицированные имена. Все RPC, кроме read-only `server_time_ms`, начинаются с проверки `auth.uid() is not null`; мутации комнаты дополнительно проверяют membership/host. Для клиентских RPC: `revoke all … from public, anon; grant execute … to authenticated`. **Единственное исключение по audience — `server_time_ms`:** доступна и роли `anon` для keep-alive, см. `06-deployment.md` §5. **Server-only `prune_stale`** не выдаётся `anon`/`authenticated`.
 3. Все входные данные RPC валидируются на сервере независимо от клиентской Zod-схемы (defence in depth).
 4. Realtime — только private-каналы; политики на `realtime.messages`; в настройках проекта включён режим «только private».
 5. Анонимные пользователи в Supabase получают роль `authenticated`. Сейчас других пользователей нет, поэтому политики `to authenticated` достаточны. **Если появятся постоянные аккаунты** — различать по `auth.jwt() ->> 'is_anonymous'` и пересмотреть политики.
@@ -71,7 +71,7 @@ language sql immutable set search_path = '' as $$
 $$;
 ```
 
-**Политики таблиц** (только `select`; остальное запрещено отсутствием политик):
+**Политики таблиц** (только `select`; остальное запрещено отсутствием политик + revoke DML):
 
 ```sql
 create policy rooms_select_members on public.rooms
@@ -106,9 +106,11 @@ create policy "room members write live" on realtime.messages
   );
 ```
 
-Клиентская сторона: `supabase.realtime.setAuth()` до подписки; `channel(topic, { config: { private: true } })`. В настройках проекта: Realtime → «Allow public access» выключено.
+Клиентская сторона: `supabase.realtime.setAuth()` до подписки; `channel(topic, { config: { private: true } })`. В настройках проекта: Realtime → «Allow public access to channels» выключено (server-side `private_only=true`).
 
-## 4. RPC (контракты — в `02-protocol.md` §5)
+**Supabase CLI / local:** в проверенном Supabase CLI 2.122.1 `[realtime]` **не содержит ключа private-only**. `[realtime] enabled = true` в `supabase/config.toml` не доказывает private-only. Для hosted/linked project применить Realtime Settings или CLI `config push`, где поддерживается; иначе отдельным human step выставить `PATCH /v1/projects/{ref}/config/realtime` с `{"private_only": true}`. Не добавлять несуществующий `[realtime].private_only`. Local private-only проверяется интеграционным тестом публичного отказа + успеха private-члена.
+
+## 4. RPC (клиентские контракты — в `02-protocol.md` §5; server-only — ниже)
 
 | Функция | Ключевая логика |
 |---|---|
@@ -119,7 +121,7 @@ create policy "room members write live" on realtime.messages
 | `apply_room_command(roomId, expectedVersion, cmd)` | См. §4.1 |
 | `claim_host(roomId)` | Проверки: членство; хоста нет среди участников **или** его `last_seen_at < now() − 3 мин`; вызывающий — активный участник (`last_seen_at > now() − 90 с`) с минимальным `joined_at`. Затем `host_id := auth.uid()`, `version+1`, рассылка состояния |
 | `leave_room(roomId)` | Удалить свою строку из `room_members` (best effort из `pagehide`) |
-| `prune_stale()` | см. §6 |
+| `prune_stale()` | **Server-only** scheduled cleanup; не клиентский контракт `02-protocol.md`; `revoke execute` у `public`, `anon`, `authenticated`; см. §6 |
 
 ### 4.1 `apply_room_command` — порядок проверок
 1. `auth.uid()` не null; `select … from rooms for update` (сериализация команд комнаты); нет комнаты → `room_not_found`.
@@ -129,9 +131,9 @@ create policy "room members write live" on realtime.messages
 5. Валидация команды (§5). Некорректно → `invalid_command`.
 6. Применение: `play/pause/seek` → `anchor_position := position`, `anchor_at := clock_timestamp()`, `status` по команде (для `seek` — прежний); `set_source` → валидный `source`, `status := 'paused'`, `anchor_position := 0`; `transfer_host` → целевой пользователь должен быть участником, `host_id := target`.
 7. `version := version + 1`, `updated_at := now()`; обновить `rooms.last_active_at`.
-8. `perform realtime.send(jsonb_build_object('v',1,'state',<RoomState json>), 'state', 'room:'||room_id||':state', true)`; вернуть `{ ok:true, state, serverNowMs }`.
+8. `perform realtime.send(jsonb_build_object('v',1,'state',public.room_state_json(room_id)), 'state', 'room:'||room_id||':state', true)`; вернуть `{ ok:true, state, serverNowMs }`.
 
-Формат JSON состояния (camelCase, `anchorAtMs` = миллисекунды epoch от `anchor_at`) строится одной функцией `public.room_state_json(roomId)`, чтобы RPC-ответ и Broadcast были идентичны.
+Формат JSON состояния (camelCase, `anchorAtMs` = миллисекунды epoch от `anchor_at`) строится одной функцией `public.room_state_json(room_id)`, чтобы RPC-ответ и Broadcast были идентичны.
 
 ## 5. Серверная валидация ввода
 
@@ -152,10 +154,25 @@ create policy "room members write live" on realtime.messages
 
 ## 6. Фоновые задачи (`pg_cron`)
 
-`prune_stale()` каждые 5 минут (расписание задаётся в миграции):
+`prune_stale()` каждые 5 минут. После `revoke execute … from public, anon, authenticated`, grant не выдаётся клиентам; `prune_stale` остаётся доступным владельцу/pg_cron. Внутри функции:
+
 - `delete from public.rooms where last_active_at < now() - interval '1 hour'` (каскадом уйдут участники и состояние) — реализует «живёт час после ухода» (D3).
 - `delete from public.room_members where last_seen_at < now() - interval '15 minutes'` — освобождает места.
 - (Опционально, решение в T1.3) очистка старых анонимных пользователей `auth.users` с `is_anonymous = true` без активности > 30 дней; проверить допустимость и права по документации.
+
+**Migration shape (сверено для pg_cron + Supabase CLI 2.122.1):**
+
+```sql
+create extension if not exists pg_cron with schema pg_catalog;
+
+select cron.schedule(
+  'prune_stale',
+  '*/5 * * * *',
+  'select public.prune_stale();'
+);
+```
+
+Если pg_cron локально недоступен, migration должна безопасно пропускать создание schedule; pgTAP вызывает `prune_stale()` напрямую. Если pg_cron обязателен в production, human step — включить extension до migration; `create extension …; select cron.schedule…` можно выполнять безопасно только при наличии extension. Не ставить `schedule` дважды без проверки `cron.job`.
 
 Клиент, получивший `room_not_found` при очередном снимке, показывает «Комната закрыта».
 
@@ -172,8 +189,8 @@ create policy "room members write live" on realtime.messages
 | Флуд командами хоста | Много RPC | Сериализация по комнате, дебаунс на клиенте | Серверного rate limit в MVP нет (риск R1) |
 | XSS | Ник, название, чат, названия файлов | Только текстовый вывод (`{text}`), без `{@html}`; CSP | — |
 | Инъекция источника | Вредоносный `source` | Серверная и клиентская валидация; embed-URL собирается из ID по белому списку доменов | — |
-| Спам анонимными аккаунтами | Массовый `signInAnonymously` | Turnstile; лимит Supabase (30 в час на IP); очистка старых анонимов | Честные пользователи за общим NAT могут получить 429 → UI повторяет попытку и объясняет |
-| Утечка токена в телеметрию | Sentry, консоль | `beforeSend`/`beforeBreadcrumb` вырезают `/r/<token>`; Replay выключен | — |
+| Спам анонимными аккаунтами | Массовый `signInAnonymously` | **No CAPTCHA/Cloudflare**; Supabase rate limits (30/hour per IP); server rate limits before prod; очистка старых анонимов; app backoff | Честные пользователи за общим NAT могут получить 429 → UI повторяет попытку и объясняет |
+| Утечка токена в телеметрию | Console / logs | **No external telemetry**; sanitized logs; `/r/<token>`, room token, secrets, chat, nicknames not logged | — |
 | Утечка секретов агентом | `service_role`, пароль БД | Правила `AGENTS.md`; Supabase MCP только dev + read-only; секреты не в репозитории | — |
 | Clickjacking | Встраивание сайта | CSP `frame-ancestors 'none'` | — |
 | Потеря роли хоста | Очистка браузера | Автопередача хоста (A2) | Вернуть роль нельзя (ограничение MVP) |
@@ -183,11 +200,9 @@ create policy "room members write live" on realtime.messages
 | Значение | Публично? | Где хранится | Кто использует |
 |---|---|---|---|
 | `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY` (anon/publishable) | да | `.env.local`, Vercel env | клиент |
-| `PUBLIC_TURNSTILE_SITE_KEY` | да | `.env.local`, Vercel env | клиент |
-| Turnstile **secret** | **нет** | Настройки Supabase Auth (панель) | Supabase |
 | `service_role` / secret key / пароль БД | **нет** | Не использовать в проекте; не передавать агентам | никто |
-| `PUBLIC_SENTRY_DSN` | да | env | клиент |
-| `SENTRY_AUTH_TOKEN` | **нет** | Vercel/GitHub secrets | сборка (sourcemaps) |
+| Cloudflare/Turnstile keys | **нет** | Не использовать | никто |
+| Sentry / external telemetry keys | **нет** | Не использовать | никто |
 
 ## 9. Тесты безопасности (pgTAP, см. T1.2)
 Минимальный набор: не-участник не читает `rooms/room_members/room_state`; клиент не может `insert/update/delete` напрямую; не-хост получает `not_host`; устаревшая версия → `version_conflict`; невалидные `source`/`position` → `invalid_command`; `room_full` при превышении; не-участник не может подписаться на топик (политика `realtime.messages`); клиент не может писать в `:state`; `prune_stale` удаляет простаивающие комнаты и не трогает активные; `claim_host` выдаёт управление только допустимому участнику.

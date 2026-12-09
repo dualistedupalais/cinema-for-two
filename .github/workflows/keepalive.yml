@@ -1,0 +1,30 @@
+name: Supabase keepalive
+
+on:
+  schedule:
+    - cron: '0 0 */2 * *'
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call server_time_ms with public key
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_KEY:-}" ]; then
+            echo 'SUPABASE_URL / SUPABASE_KEY are not configured; keepalive skipped.'
+            exit 0
+          fi
+
+          curl --fail --silent --show-error \
+            -X POST \
+            "${SUPABASE_URL%/}/rest/v1/rpc/server_time_ms" \
+            -H "apikey: ${SUPABASE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_KEY}" \
+            -H 'Content-Type: application/json' \
+            --data '{}' \
+            >/dev/null

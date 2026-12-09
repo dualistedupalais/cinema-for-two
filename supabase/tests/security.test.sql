@@ -1,0 +1,391 @@
+begin;
+select no_plan();
+
+create temp table ctx (
+  room_id uuid,
+  join_token text,
+  host_id uuid not null,
+  guest_id uuid not null
+);
+insert into ctx (host_id, guest_id) values (gen_random_uuid(), gen_random_uuid());
+grant all on table ctx to authenticated;
+
+set local role authenticated;
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', host_id, 'role', 'authenticated')::text,
+  true
+) from ctx;
+
+create temp table created_room as
+select public.create_room('Security', 'Host', 8) as value;
+
+update ctx
+set
+  room_id = (select (value->>'roomId')::uuid from created_room),
+  join_token = (select value->>'joinToken' from created_room);
+
+select ok(
+  (select room_id from ctx) is not null,
+  'member can create room through RPC'
+);
+
+select ok(
+  (select count(*) from public.rooms where id = (select room_id from ctx)) = 1,
+  'member reads own room'
+);
+select ok(
+  (select count(*) from public.room_members where room_id = (select room_id from ctx)) = 1,
+  'member reads own room_members'
+);
+select ok(
+  (select count(*) from public.room_state where room_id = (select room_id from ctx)) = 1,
+  'member reads own room_state'
+);
+
+select throws_ok(
+  $$insert into public.rooms (join_token, host_id) values ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', gen_random_uuid())$$,
+  'permission denied for table rooms',
+  'client cannot insert rooms'
+);
+select throws_ok(
+  $$update public.rooms set title = 'x' where id = (select room_id from ctx)$$,
+  'permission denied for table rooms',
+  'client cannot update rooms'
+);
+select throws_ok(
+  $$delete from public.rooms where id = (select room_id from ctx)$$,
+  'permission denied for table rooms',
+  'client cannot delete rooms'
+);
+select throws_ok(
+  $$insert into public.room_members (room_id, user_id, nickname) values (gen_random_uuid(), gen_random_uuid(), 'x')$$,
+  'permission denied for table room_members',
+  'client cannot insert room_members'
+);
+select throws_ok(
+  $$update public.room_members set nickname = 'x'$$,
+  'permission denied for table room_members',
+  'client cannot update room_members'
+);
+select throws_ok(
+  $$delete from public.room_members$$,
+  'permission denied for table room_members',
+  'client cannot delete room_members'
+);
+select throws_ok(
+  $$insert into public.room_state (room_id) values (gen_random_uuid())$$,
+  'permission denied for table room_state',
+  'client cannot insert room_state'
+);
+select throws_ok(
+  $$update public.room_state set version = 999$$,
+  'permission denied for table room_state',
+  'client cannot update room_state'
+);
+select throws_ok(
+  $$delete from public.room_state$$,
+  'permission denied for table room_state',
+  'client cannot delete room_state'
+);
+select throws_ok(
+  $$select public.prune_stale()$$,
+  'permission denied for function prune_stale',
+  'client cannot invoke prune_stale'
+);
+
+-- Non-members see no table rows and cannot use another room.
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text,
+  true
+);
+
+select ok((select count(*) from public.rooms) = 0, 'non-member cannot read rooms');
+select ok((select count(*) from public.room_members) = 0, 'non-member cannot read room_members');
+select ok((select count(*) from public.room_state) = 0, 'non-member cannot read room_state');
+
+create temp table invalid_results (name text, value jsonb);
+
+-- Restore member claims. Invalid commands return typed invalid_command, not exceptions.
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', host_id, 'role', 'authenticated')::text,
+  true
+) from ctx;
+
+insert into invalid_results
+select 'unknown_type', public.apply_room_command(
+  (select room_id from ctx), 0, jsonb_build_object('type', 'hack')
+);
+
+insert into invalid_results
+select 'position_negative', public.apply_room_command(
+  (select room_id from ctx), 0, jsonb_build_object('type', 'seek', 'position', -1)
+);
+insert into invalid_results
+select 'position_too_large', public.apply_room_command(
+  (select room_id from ctx), 0, jsonb_build_object('type', 'seek', 'position', 43201)
+);
+insert into invalid_results
+select 'position_string', public.apply_room_command(
+  (select room_id from ctx), 0, jsonb_build_object('type', 'seek', 'position', '1')
+);
+insert into invalid_results
+select 'position_null', public.apply_room_command(
+  (select room_id from ctx), 0, jsonb_build_object('type', 'seek', 'position', null)
+);
+insert into invalid_results
+select 'extra_command_key', public.apply_room_command(
+  (select room_id from ctx), 0, jsonb_build_object('type', 'pause', 'position', 1, 'x', 1)
+);
+
+insert into invalid_results
+select 'youtube_id', public.apply_room_command(
+  (select room_id from ctx), 0,
+  jsonb_build_object('type', 'set_source', 'source', jsonb_build_object('type', 'youtube', 'videoId', 'bad'))
+);
+insert into invalid_results
+select 'source_type', public.apply_room_command(
+  (select room_id from ctx), 0,
+  jsonb_build_object('type', 'set_source', 'source', jsonb_build_object('type', 'mkv', 'url', 'x'))
+);
+insert into invalid_results
+select 'vk_owner', public.apply_room_command(
+  (select room_id from ctx), 0,
+  jsonb_build_object('type', 'set_source', 'source', jsonb_build_object('type', 'vk', 'ownerId', 'x', 'videoId', '1'))
+);
+insert into invalid_results
+select 'vk_video', public.apply_room_command(
+  (select room_id from ctx), 0,
+  jsonb_build_object('type', 'set_source', 'source', jsonb_build_object('type', 'vk', 'ownerId', '-1', 'videoId', 'x'))
+);
+insert into invalid_results
+select 'vk_hash', public.apply_room_command(
+  (select room_id from ctx), 0,
+  jsonb_build_object('type', 'set_source', 'source', jsonb_build_object('type', 'vk', 'ownerId', '-1', 'videoId', '1', 'hash', '!'))
+);
+insert into invalid_results
+select 'mp4_fingerprint', public.apply_room_command(
+  (select room_id from ctx), 0,
+  jsonb_build_object(
+    'type', 'set_source',
+    'source', jsonb_build_object('type', 'local_mp4', 'fingerprint', 'X', 'name', 'a.mp4', 'size', 1, 'durationSec', 1)
+  )
+);
+insert into invalid_results
+select 'mp4_size', public.apply_room_command(
+  (select room_id from ctx), 0,
+  jsonb_build_object(
+    'type', 'set_source',
+    'source', jsonb_build_object('type', 'local_mp4', 'fingerprint', repeat('a', 64), 'name', 'a.mp4', 'size', -1, 'durationSec', 1)
+  )
+);
+insert into invalid_results
+select 'mp4_duration', public.apply_room_command(
+  (select room_id from ctx), 0,
+  jsonb_build_object(
+    'type', 'set_source',
+    'source', jsonb_build_object('type', 'local_mp4', 'fingerprint', repeat('a', 64), 'name', 'a.mp4', 'size', 1, 'durationSec', 86401)
+  )
+);
+insert into invalid_results
+select 'mp4_name', public.apply_room_command(
+  (select room_id from ctx), 0,
+  jsonb_build_object(
+    'type', 'set_source',
+    'source', jsonb_build_object('type', 'local_mp4', 'fingerprint', repeat('a', 64), 'name', repeat('x', 256), 'size', 1, 'durationSec', 1)
+  )
+);
+
+select ok(
+  not exists (
+    select 1 from invalid_results
+    where coalesce((value->>'ok')::boolean, true)
+       or value->>'code' <> 'invalid_command'
+  ),
+  'invalid source and position inputs return invalid_command'
+);
+select ok(
+  (select count(*) from invalid_results) >= 15,
+  'all invalid source/position cases exercised'
+);
+select ok(
+  (select value->'state'->>'version' from invalid_results where name = 'unknown_type')::int = 0,
+  'invalid commands do not advance version'
+);
+
+-- invalid_input on create.
+insert into invalid_results
+select 'create_invalid', public.create_room('x', '', 8);
+select ok(
+  (select value->>'ok' from invalid_results where name = 'create_invalid')::boolean is not true
+    and (select value->>'code' from invalid_results where name = 'create_invalid') = 'invalid_input',
+  'create_room invalid_input is typed'
+);
+
+-- room_full: max=2 means one guest; a second guest is rejected.
+create temp table full_ctx (room_id uuid, join_token text);
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text,
+  true
+);
+create temp table full_created as select public.create_room('Full', 'Host', 2) as value;
+insert into full_ctx
+select (value->>'roomId')::uuid, value->>'joinToken' from full_created;
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text,
+  true
+);
+select public.join_room((select join_token from full_ctx), 'Guest1');
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text,
+  true
+);
+create temp table full_attempt as select public.join_room((select join_token from full_ctx), 'Guest2') as value;
+
+select ok((select value->>'ok' from full_attempt)::boolean is not true, 'room_full rejected');
+select is((select value->>'code' from full_attempt), 'room_full', 'room_full error code');
+
+-- claim_host when original host has been silent >3m and caller is earliest active member.
+create temp table claim_ctx (room_id uuid, join_token text, host_id uuid, guest_id uuid);
+insert into claim_ctx (host_id, guest_id) values (gen_random_uuid(), gen_random_uuid());
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', host_id, 'role', 'authenticated')::text,
+  true
+) from claim_ctx;
+
+create temp table claim_created as
+select public.create_room('Claim', 'Host', 8) as value;
+
+update claim_ctx
+set
+  room_id = (select (value->>'roomId')::uuid from claim_created),
+  join_token = (select value->>'joinToken' from claim_created);
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', guest_id, 'role', 'authenticated')::text,
+  true
+) from claim_ctx;
+select public.join_room((select join_token from claim_ctx), 'Guest');
+
+reset role;
+update public.room_members
+set last_seen_at = now() - interval '4 minutes'
+where room_id = (select room_id from claim_ctx)
+  and user_id = (select host_id from claim_ctx);
+set local role authenticated;
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', guest_id, 'role', 'authenticated')::text,
+  true
+) from claim_ctx;
+
+create temp table claim_result as select public.claim_host((select room_id from claim_ctx)) as value;
+
+select ok((select value->'ok' from claim_result)::boolean, 'claim_host success for eligible member');
+select ok(
+  (select value->'state'->>'hostId' from claim_result) = (select guest_id::text from claim_ctx),
+  'claim_host transfers to earliest active member'
+);
+
+create temp table not_eligible as select public.claim_host((select room_id from claim_ctx)) as value;
+select ok((select value->'ok' from not_eligible)::boolean is not true, 'not_eligible rejected');
+select is((select value->>'code' from not_eligible), 'not_eligible', 'not_eligible error code');
+
+-- prune_stale removes idle rooms + members, preserves active; clients cannot invoke it.
+reset role;
+update public.rooms
+set last_active_at = now() - interval '2 hours'
+where id = (select room_id from claim_ctx);
+
+insert into public.room_members (room_id, user_id, nickname, last_seen_at)
+values ((select room_id from ctx), gen_random_uuid(), 'stale', now() - interval '20 minutes');
+
+select public.prune_stale();
+
+select ok(
+  not exists (select 1 from public.rooms where id = (select room_id from claim_ctx)),
+  'prune_stale removes idle room'
+);
+select ok(
+  exists (select 1 from public.rooms where id = (select room_id from ctx)),
+  'prune_stale preserves active room'
+);
+select ok(
+  not exists (
+    select 1 from public.room_members
+    where room_id = (select room_id from ctx)
+      and nickname = 'stale'
+      and last_seen_at < now() - interval '15 minutes'
+  ),
+  'prune_stale removes stale members'
+);
+
+select ok(
+  exists (
+    select 1 from pg_tables
+    where schemaname = 'public' and tablename = 'rooms' and rowsecurity
+  ),
+  'rooms RLS enabled'
+);
+select ok(
+  exists (
+    select 1 from pg_tables
+    where schemaname = 'public' and tablename = 'room_members' and rowsecurity
+  ),
+  'room_members RLS enabled'
+);
+select ok(
+  exists (
+    select 1 from pg_tables
+    where schemaname = 'public' and tablename = 'room_state' and rowsecurity
+  ),
+  'room_state RLS enabled'
+);
+
+select ok(
+  exists (
+    select 1 from pg_policies
+    where schemaname = 'realtime' and tablename = 'messages' and policyname = 'room members read'
+  ),
+  'realtime read policy'
+);
+select ok(
+  exists (
+    select 1 from pg_policies
+    where schemaname = 'realtime' and tablename = 'messages' and policyname = 'room members write live'
+  ),
+  'realtime live write policy'
+);
+select ok(
+  not exists (
+    select 1 from pg_policies
+    where schemaname = 'realtime'
+      and tablename = 'messages'
+      and cmd = 'INSERT'
+      and (coalesce(with_check, '') like '%:state%' or policyname ilike '%state%')
+  ),
+  'no client insert policy for :state'
+);
+select ok(
+  exists (
+    select 1 from pg_policies
+    where schemaname = 'realtime'
+      and tablename = 'messages'
+      and policyname = 'room members write live'
+      and with_check like '%:live%'
+  ),
+  'clients can write only :live policy'
+);
+
+select * from finish();
+rollback;

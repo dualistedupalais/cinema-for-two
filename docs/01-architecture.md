@@ -50,7 +50,7 @@
 | `players` | Единый контракт `Player`, адаптеры, парсеры URL, фабрика | `Player`, `PlayerCapabilities` |
 | `files` | Отпечаток локального MP4 | `computeFingerprint()` |
 | `chat` | Отправка/приём/ограничение частоты, буфер в памяти | `ChatStore` |
-| `supabase` | Клиент, анонимный вход с Turnstile, хранение сессии | `getClient()`, `ensureSession()` |
+| `supabase` | Клиент, анонимный вход без CAPTCHA, хранение сессии | `getClient()`, `ensureSession()` |
 
 ## 4. Источники правды
 
@@ -66,7 +66,7 @@
 ## 5. Ключевые потоки
 
 ### 5.1 Создание и вход
-1. Клиент: `ensureSession()` (анонимный вход + Turnstile, сессия в `localStorage`).
+1. Клиент: `ensureSession()` (анонимный вход без CAPTCHA/Cloudflare/Turnstile, сессия в `localStorage`); 429 rate limit — backoff + понятное сообщение.
 2. `create_room(title, nickname, max_participants)` → `{roomId, joinToken}`; хост автоматически участник.
 3. Другой участник открывает `/r/<token>` → экран «Присоединиться» (жест пользователя; нужен и для автозапуска медиа) → `join_room(token, nickname)` → `{roomId, snapshot}` либо ошибка (`room_not_found`, `room_full`).
 
@@ -111,7 +111,7 @@ UI хоста ─► SyncEngine.enqueue(cmd) ─► Transport.rpc apply_room_com
 | Ожидаемые (результат) | `version_conflict`, `not_host`, `room_full`, `room_not_found`, `invalid_command` | Типизированный результат; понятное сообщение в UI |
 | Сетевые | Обрыв WebSocket, 429 анонимного входа | Повтор с экспоненциальной задержкой; статус `reconnecting`; сообщение пользователю |
 | Плеер | Видео недоступно для встраивания, неподдерживаемый файл, эфир | Статус `error` у этого участника, остальных не затрагивает; подсказка в UI |
-| Программные | Нарушение инварианта | Исключение → Sentry (без токена комнаты) |
+| Программные | Нарушение инварианта | Локальный `reportError`, санитизация `/r/<token>` и secrets; **no external telemetry** |
 
 ## 8. Тестовые «швы»
 

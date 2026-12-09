@@ -97,9 +97,9 @@ type PresenceMeta = {
 | RPC | Вход | Ответ | Ошибки |
 |---|---|---|---|
 | `server_time_ms()` | — | `number` | — |
-| `create_room(title, nickname, max_participants)` | `title ≤ 80`, `nickname ≤ 32`, `2..20` | `{ roomId, joinToken, state, serverNowMs }` | `invalid_input` |
-| `join_room(token, nickname)` | токен, ник | `{ roomId, state, serverNowMs }` | `room_not_found`, `room_full`, `invalid_input` |
-| `get_room_snapshot(roomId)` | — | `{ state, members, serverNowMs }` | `room_not_found`, `not_member` |
+| `create_room(title, nickname, max_participants)` | `title ≤ 80`, `nickname ≤ 32`, `2..20` | `{ roomId, joinToken, state, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `invalid_input` |
+| `join_room(token, nickname)` | токен, ник | `{ roomId, state, serverNowMs }` либо `{ ok: false, code, serverNowMs, state? }` | `room_not_found`, `room_full`, `invalid_input` |
+| `get_room_snapshot(roomId)` | — | `{ state, members, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `room_not_found`, `not_member` |
 | `apply_room_command(roomId, expectedVersion, command)` | см. §3 | `{ ok: true, state, serverNowMs }` либо `{ ok: false, code, state?, serverNowMs }` | `not_host`, `version_conflict`, `invalid_command`, `room_not_found`, `not_member` |
 | `claim_host(roomId)` | — | как `apply_room_command` | `not_eligible`, `room_not_found`, `not_member` |
 | `leave_room(roomId)` | — | `{ ok: true }` | — |

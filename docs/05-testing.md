@@ -13,7 +13,7 @@
 | Soak | скрипт (`scripts/soak.ts`) | Дрейф за 10+ минут с эмулируемыми помехами | `npm run test:soak` (вручную/по расписанию) | `scripts/` |
 | Ручная матрица | чек-лист | Реальные браузеры и устройства | — | `docs/06-deployment.md` §8 |
 
-`npm run verify` = `check` + `lint` + `test:unit` + `build`. `npm run verify:full` = `verify` + `test:db` + `test:e2e`.
+`npm run verify` = `check` + `lint` + `test:unit` + `build`. `npm run verify:full` = `verify` + `test:db` + `test:integration` + `test:e2e`. `npm run docs:links` checks relative links and anchors in repository Markdown.
 
 ## 2. Правила
 
@@ -83,7 +83,7 @@
 | R-3 | Все сценарии e2e зелёные в CI (Chromium); smoke на Firefox и WebKit | CI |
 | R-4 | pgTAP зелёный; `get_advisors` (security) без критичных замечаний | CI + Supabase MCP |
 | R-5 | Ручная матрица браузеров пройдена | `06-deployment.md` §8 |
-| R-6 | Токен комнаты не попадает в Sentry/консоль (проверено аудитом) | T5.4 |
+| R-6 | Токен комнаты не попадает в console/logs/telemetry (проверено аудитом); no external telemetry | T5.4 |
 | R-7 | CSP без нарушений на основных сценариях | консоль + Report-Only |
 | R-8 | Lighthouse (a11y) ≥ 90 на главной и в комнате | ручной/CI запуск |
 

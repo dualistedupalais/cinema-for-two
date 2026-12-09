@@ -14,6 +14,7 @@
    └─► npm run build      (сборка)                       ─┘
    └─► [если трогали supabase/]       npm run test:db   (pgTAP)
    └─► [если трогали UI-флоу/sync]    npm run test:e2e  (Playwright)
+└─► [если менялись docs/**]        npm run docs:links
 ошибка? → читать вывод → чинить причину → повторить (максимум 3 одинаковых итерации, затем эскалация)
 Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до отсутствия замечаний
 БД-миграции дополнительно: get_advisors (Supabase MCP, dev, read-only)
@@ -67,7 +68,7 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 | `@supabase/supabase-js` | Клиент Supabase (версия фиксируется) |
 | `zod` | Схемы протокола и форм |
 | Video.js 10 (+ пакеты для Svelte/YouTube) | Плееры (ADR-0001); точные имена пакетов — по документации и skill Video.js |
-| Sentry SDK для SvelteKit/Svelte | Ошибки (проверить, какой пакет подходит для SPA-режима) |
+| No external telemetry | Sentry/Cloudflare не используются; sanitized local error reporting |
 
 ### 2.4 ИИ-агенты (бесплатные варианты; лимиты меняются — проверять)
 
@@ -92,7 +93,6 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 | **Supabase MCP** | фазы 1–2, аудит | `https://mcp.supabase.com/mcp?project_ref=<DEV>&read_only=true&features=database,docs` (OAuth) | **Только dev-проект.** Не подключать к prod. Риск prompt injection через данные; схему менять миграциями в репозитории |
 | **shadcn-svelte MCP** (сообщество) | фаза 4 | хостинговый вариант или `npx` (`shadcn-svelte-mcp`), либо `@jpisnice/shadcn-ui-mcp-server --framework svelte` | Неофициальные; код проглядеть до подключения |
 | **Skill Video.js** | фаза 3 | `npx @videojs/cli agents init …` (см. `--help`; есть режим для Svelte) | API молодой — сверять с docs |
-| **Sentry MCP** | фаза 5–6 | `https://mcp.sentry.dev/mcp` (OAuth) | Читает реальные ошибки |
 | **Vercel MCP** | фаза 6 | `https://mcp.vercel.com` | Оставлять подтверждение любых изменяющих действий |
 | **Stitch MCP / экспорт `DESIGN.md`** | T4.4 | по инструкциям Google Stitch | Эксперимент; лимиты могут меняться |
 | Context7 / GitMCP | точечно | по инструкциям сервисов | Бесплатный лимит Context7 мал (~1000 запросов/мес) |
@@ -120,17 +120,17 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 Порядок важен. Отметьте выполненное.
 
 **Аккаунты и сервисы**
-- [ ] **H1. GitHub:** создать репозиторий; включить защиту ветки `main` (обязательный CI, запрет прямых push); разрешить Actions.
+- [x] **H1. GitHub:** public repo; защита ветки `main` (обязательный CI `verify`, `e2e`, `full`, PR, запрет прямых push); Actions enabled.
 - [ ] **H2. Supabase dev-проект:** создать проект (регион ближе к аудитории), сохранить URL и публичный ключ (anon/publishable). Включить: Auth → Anonymous Sign-Ins; Realtime → выключить публичный доступ (private-only); Database → Extensions → `pg_cron`. Secret/service_role **никому не передавать**.
-- [ ] **H3. Cloudflare Turnstile:** создать виджет, взять site key; secret key вписать в Supabase → Auth → CAPTCHA. Для localhost/preview — тестовые ключи Cloudflare.
+- [x] **H3. No CAPTCHA / Cloudflare Turnstile:** не создавать виджеты; оставить Supabase anti-spam rate limits; проверить общий NAT / 429 перед prod.
 - [ ] **H4. Vercel:** импортировать репозиторий; задать переменные окружения (Preview: dev-проект Supabase; Production — позже prod-проект); `PUBLIC_E2E` не задавать.
-- [ ] **H5. Sentry:** создать проект (Free), взять DSN; токен для sourcemaps положить **только** в Vercel/GitHub secrets.
+- [x] **H5. No Sentry:** внешняя телеметрия не используется; console/error logs санитизируют `/r/<token>`, room token, secrets, chat, nicknames.
 - [ ] **H6. (Позже)** prod-проект Supabase с теми же настройками; решение по тарифам (`06-deployment.md` §9).
 
 **Локальная машина**
 - [x] **H7.** Установить Node LTS, Git, `gh`, Docker, ffmpeg.
 - [ ] **H8.** Установить выбранного агента (OpenCode / Cline / …), авторизовать провайдеров; добавить MCP из §2.5 (Svelte, Supabase dev read-only, Playwright).
-- [ ] **H9.** Клонировать репозиторий, создать `.env.local` из `.env.example` (URL и публичный ключ dev-проекта, Turnstile site key).
+- [ ] **H9.** Клонировать public repo, создать `.env.local` из `.env.example` (URL и публичный anon/publishable key dev-проекта; no Turnstile/Sentry/Cloudflare keys).
 - [ ] **H10.** (Опционально) сделать макет в Google Stitch (`docs/autonomous-roadmap.md`, T4.4), экспортировать `DESIGN.md` в `docs/design/`.
 
 **Запуск конвейера:** выдать агенту промпт T0.1 из `autonomous-roadmap.md`.
@@ -145,7 +145,7 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 | Локальный Supabase, миграции, RPC, RLS, pgTAP, cron, генерация типов | T1.1–T1.3 |
 | Протокол, ClockSync, SyncEngine, Transport, RoomSession | T2.x |
 | Адаптеры плееров, отпечаток файла | T3.x |
-| UI, чат, e2e, soak, Sentry, заголовки/CSP, `vercel.json` | T4.x–T6.x |
+| UI, чат, e2e, soak, sanitized observability, заголовки/CSP, `vercel.json` | T4.x–T6.x |
 
 ## 5. Типичные поломки среды
 
@@ -155,6 +155,6 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 | Playwright: браузер не найден | `npx playwright install --with-deps` |
 | e2e не видят комнату | Локальный Supabase не запущен или `.env.local` указывает на другой проект |
 | YouTube: ошибка 153 в preview | Не выставлен `Referrer-Policy` или страница открыта без https/без Referer |
-| Анонимный вход возвращает 429 | Лимит по IP или Turnstile не настроен; в тестах использовать тестовый site key |
+| Анонимный вход возвращает 429 | Rate limit по IP; backoff + понятное сообщение; shared NAT check; no Turnstile/Cloudflare |
 | Нарушения CSP в консоли | Допустить конкретный домен в CSP (не ослаблять `default-src`); записать в `06-deployment.md` |
 | Агент «забывает» правила | Перечитать `AGENTS.md`; задача должна ссылаться на документы явно (так сделаны промпты) |

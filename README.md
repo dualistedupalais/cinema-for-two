@@ -18,7 +18,7 @@
 
 ## Стек
 
-SvelteKit (SPA-режим, `adapter-static`) · Svelte 5 (runes) · TypeScript strict · Tailwind CSS 4 · shadcn-svelte · Video.js 10 · Supabase (Postgres, Realtime, Anonymous Auth) · Zod · Vitest · Playwright · Vercel · Sentry.
+SvelteKit (SPA-режим, `adapter-static`) · Svelte 5 (runes) · TypeScript strict · Tailwind CSS 4 · shadcn-svelte · Video.js 10 · Supabase (Postgres, Realtime, Anonymous Auth) · Zod · Vitest · Playwright · Vercel. No Cloudflare/Turnstile, no Sentry.
 
 Причины выбора и отвергнутые альтернативы — в [docs/decisions/](docs/decisions/).
 
@@ -35,7 +35,7 @@ npm run dev
 
 ```bash
 npm run verify        # быстрый цикл: check + lint + test:unit + build
-npm run verify:full   # + test:db (pgTAP) + test:e2e (Playwright)
+npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwright)
 ```
 
 ## Карта документации
@@ -58,15 +58,15 @@ npm run verify:full   # + test:db (pgTAP) + test:e2e (Playwright)
 
 | Модуль | Статус |
 |---|---|
-| Каркас, CI, quality gates | 🟡 каркас, CI и проверки готовы; границы импортов ESLint — следующая задача |
-| БД, RPC, RLS, Realtime-политики | ☐ не начато |
+| Каркас, CI, quality gates | 🟡 локальный `verify`, e2e, docs links, module boundaries, shadcn, i18n, CI/full templates готовы; `verify:full` требует Docker/Supabase; remote branch protection — human check |
+| БД, RPC, RLS, Realtime-политики | 🟡 schema + RPC + private Realtime + `prune_stale` + pg_cron + pgTAP/integration tests; local `verify:full` green; remote CI + prod pending |
 | `protocol` (типы, схемы, `positionAt`) | ☐ не начато |
 | `sync` (ClockSync, SyncEngine) | ☐ не начато |
 | `transport` + `rooms` (сессия, переподключение) | ☐ не начато |
 | `players` (MP4, YouTube, VK) | ☐ не начато |
 | UI (главная, комната, чат) | ☐ не начато |
 | E2E и устойчивость | ☐ не начато |
-| Деплой, Sentry | ☐ не начато |
+| Деплой, CSP, observability (no external telemetry) | ☐ не начато |
 
 Обновляйте таблицу в том же PR, где закрывается задача.
 

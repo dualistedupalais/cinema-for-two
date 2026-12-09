@@ -1,6 +1,6 @@
 # Автономный роадмап и библиотека промптов
 
-Репозиторий на старте содержит **только документацию**: кода нет. Роадмап ведёт от пустого проекта до релиза. Каждая задача — атомарная, с готовым промптом, который копируется агенту целиком.
+Репозиторий содержит подготовленный **SvelteKit scaffold**, инструментальные проверки и документацию; бизнес-логики ещё нет. Роадмап ведёт от текущего каркаса до релиза. Каждая задача — атомарная, с готовым промптом, который копируется агенту целиком. Не пересоздавать scaffold; проверять фактические файлы и дополнять их.
 
 ## Как пользоваться
 
@@ -42,13 +42,13 @@ R1–R4 — по мере необходимости на любом этапе
 - docs/01-architecture.md (§3 модули)
 - docs/decisions/0002-sveltekit-spa.md
 - docs/tooling-and-setup.md (§2)
-В репозитории пока только документация. Файлы в docs/, AGENTS.md, CLAUDE.md, README.md, .env.example НЕ удалять и не перезаписывать (дополнять можно).
+В репозитории уже есть SvelteKit scaffold; не создавать его повторно. Файлы в docs/, AGENTS.md, README.md, .env.example НЕ удалять и не перезаписывать (дополнять можно); CLAUDE.md, если он есть, также не трогать. Сохранять пользовательские изменения.
 
 ЗАДАЧА:
-1. Создай SvelteKit-проект в корне репозитория (TypeScript, Svelte 5) официальным CLI: npx sv create (сначала изучи npx sv create --help и используй неинтерактивные флаги), с add-on'ами: tailwindcss, vitest, playwright, eslint, prettier, sveltekit-adapter (static). Если инициализация в непустой директории не поддерживается, создай во временной папке и перенеси файлы, не затрагивая существующие.
+1. Проверь и дополни SvelteKit-проект в корне репозитория (TypeScript, Svelte 5): tailwindcss, vitest, playwright, eslint, prettier, sveltekit-adapter (static). Не перезаписывай существующие файлы без необходимости.
 2. SPA-режим по ADR-0002: export const ssr = false в src/routes/+layout.ts; adapter-static с fallback на index.html (точное имя опции сверь по документации через Svelte MCP).
 3. Инициализируй shadcn-svelte (npx shadcn-svelte@latest init), тёмная тема по умолчанию. Добавь компоненты: button, input, label, dialog, sonner, tooltip, badge, scroll-area, slider, switch, dropdown-menu, separator.
-4. Создай каталоги из AGENTS.md §3 (src/lib/protocol, sync, ports, transport, rooms, players, files, chat, supabase, i18n, ui, testing) с index.ts-заглушками, а также supabase/ (пока пусто), tests/e2e/, scripts/.
+4. Создай каталоги из AGENTS.md §3 (src/lib/protocol, sync, ports, transport, rooms, players, files, chat, supabase, i18n, components, testing) с лёгкими заглушками, а также supabase/, tests/e2e/, scripts/. Shadcn-svelte components — в `src/lib/components/ui`.
 5. src/lib/i18n/ru.ts — минимальный объект строк (название приложения, кнопки «Создать комнату», «Присоединиться»).
 6. Страницы-заглушки: / и /r/[token] с пометкой TODO(T4.1).
 7. .nvmrc и engines в package.json (актуальный LTS Node); .npmrc с save-exact=true; .gitignore: дополни .env*, !.env.example, test-results/, playwright-report/, supabase/.temp/, .svelte-kit/, build/.
@@ -343,7 +343,7 @@ R1–R4 — по мере необходимости на любом этапе
 
 ЗАДАЧА:
 1. src/lib/players/parse-url.ts — parseYouTubeUrl по docs/04 §4 (все формы ссылок, белый список доменов, только videoId из 11 символов, параметры отбрасываются). Тесты: валидные формы, враждебные строки (javascript:, youtube.com.evil.test, userinfo@, юникод-омографы, слишком длинные, пустые).
-2. src/lib/players/youtube.ts — адаптер по контракту Player (Video.js <youtube-video>; при нехватке API — прямой IFrame API с записью в ADR-0001): embed собирается из videoId; controls=0, playsinline=1, rel=0, origin; capabilities {softRate:false, timePrecisionSec≈0.01, hideNativeControls:true, reliableSeekEvent:false}; детектирование seek по скачку времени; обработка ошибок плеера (101/150/100/2) → error с понятным сообщением; прямые эфиры (duration не конечна/0) → error «не поддерживаются»; эвристика рекламы → статус ad и немедленный ресинк по возврату в playing; onAutoplayBlocked (если доступно) → понятный сигнал для UI.
+2. src/lib/players/youtube.ts — адаптер по контракту Player. Установить pinned `@videojs/youtube-video@10.8.0` для `<youtube-video>` (или прямой IFrame API с записью в ADR-0001): source/src собирается из validated `videoId`; `controls={false}`, `playsinline`; `source.engine.youtube.rel=0`, `source.engine.youtube.origin`, `source.engine.youtube.fs=0` только после проверки rendered controls; **не** `controls=0`, `playsinline=1`, plain `rel=0`, raw `controls="0"`. Capabilities `{softRate:false, timePrecisionSec≈0.01, hideNativeControls:true, reliableSeekEvent:false}`; `setPlaybackRate` существует, но softRate отключён sync policy; `playbackRateAvailability` проверяется для optional UI. Seek reliability тестируется через `seeking→seeked→timeupdate`, `seek()` resolution, `currentTime`, а не предполагается по `seeked`. Play `NotAllowedError`, media `error`, player `error`, `load()` failure обрабатываются раздельно. Ошибки `101/150/100/2/153/5`, понятные сообщения; recovery — `load()`, replace/refresh source или app action, не только `dismissError`. Прямые эфиры (duration не конечна/0) → error «не поддерживаются»; эвристика рекламы → `ad`, immediate resync после `playing`; `onAutoplayBlocked`, если доступно, → понятный сигнал UI.
 3. Подключи адаптер в factory.ts. Адаптер обязан пройти контрактный набор тестов.
 4. Предпроверка oEmbed — опциональна: реализуй, только если CORS позволяет; иначе пропусти и задокументируй в docs/04 §4.
 5. Ручная проверка с реальной сетью (если доступна через Playwright MCP): обычное видео, видео с запретом встраивания, несуществующий ID — результаты в PR. Автоматические тесты не должны зависеть от сети (используй FakePlayer и юнит-тесты парсера).
@@ -379,3 +379,203 @@ R1–R4 — по мере необходимости на любом этапе
 
 РЕЗУЛЬТАТ: ветка agent/t3-3-vk, PR.
 ```
+
+---
+
+## Фаза 4. Приложение, UI, чат
+
+### T4.1 Сессия комнаты, вход и создание
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T4.1: реализовать RoomSession и полный вход в комнату.
+
+КОНТЕКСТ: AGENTS.md; docs/01-architecture.md §3, §5.1–§5.5, §6–§7; docs/02-protocol.md §5–§6; docs/03-data-and-security.md §1–4; docs/00-product.md S1–S5,S7; src/lib/ports/*; src/lib/sync/*; src/lib/protocol/*; src/lib/transport/supabase.ts; src/lib/supabase/*; src/routes.
+
+ЗАДАЧА:
+1. Supabase client + `ensureSession()`: anonymous auth **without CAPTCHA/Cloudflare/Turnstile**, session persistence, backoff retry 429 без утечки токена комнаты; verify Supabase rate limits before prod.
+2. `RoomSession` (`.svelte.ts`, `$state.raw` для клиента/каналов/плеера; логика не в `$effect`): `idle → authenticating → joining → syncing → online ⇄ reconnecting → closed`; `connect(roomId)`, `disconnect`; порядок подписка→буфер→snapshot→apply; SNAPSHOT_POLL_MS; reconnect на CLOSED/ERROR/TIMED_OUT, online, visibilitychange, retry; `room_not_found→closed`; claim_host; `leave_room` on pagehide; cleanup timers/subscriptions; no `window.__cft` production (только PUBLIC_E2E=1).
+3. UI `/`: create/join; nickname ≤32; title ≤80; max participants 2–20 default 8; validation; copy `/r/<token>`; локальная навигация SvelteKit `resolve`. `/r/[token]`: join screen requires user gesture; token не логировать; room full / invalid / closed / reconnecting states.
+4. Strings only `src/lib/i18n/ru.ts`; accessible form labels, visible focus, keyboard. Tests unit `RoomSession` + component + e2e create/join/late join/reconnect/room_full/closed; Svelte MCP `svelte-autofixer`; verify:full.
+
+Не использовать прямые table writes; только `create_room`, `join_room`, `get_room_snapshot`, `apply_room_command`, `claim_host`, `leave_room`, `server_time_ms`. Не ослаблять private Realtime.
+
+РЕЗУЛЬТАТ: ветка agent/t4-1-room-session, PR.
+```
+
+### T4.2 Плеер, управление, MP4
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T4.2: room player и управление.
+
+КОНТЕКСТ: AGENTS.md; docs/04-players.md целиком; docs/02-protocol.md §6; docs/01-architecture.md §5.3–§5.6; docs/05-testing.md; outputs T4.1 + T3.1 (+ T3.2/T3.3 по scope); tests/e2e/fixtures/sample.mp4 (`npm run fixtures`).
+
+ЗАДАЧА:
+1. Room UI с player container, status, source selection, errors; host-only `play/pause/seek/set_source/transfer_host`; non-host cannot command, local player actions roll back + «Управляет хост»; `NotAllowedError` → «Нажмите, чтобы продолжить».
+2. Controls play/pause, seek (debounced; no per-pointer seek storm), volume, mute, fullscreen on container; keyboard + labels + contrast; iOS pseudo-fullscreen; non-host only volume + fullscreen.
+3. Local MP4 flow `none → hashing → mismatch|loading → ready|error`; validate `.mp4`, H.264 + AAC; `computeFingerprint`, `matchFingerprint`; duration ±0.5; mismatch «Всё равно использовать»; fingerprint/name/size/durationSec; per-participant File; ready does not block others; conversion help `ffmpeg -i input -c:v libx264 -c:a aac -movflags +faststart output.mp4`; reload requires reselect; `destroy()` + blob revoke + listeners; source change `set_source local_mp4`; `ended → pause(duration)`.
+4. Preserve server anchor semantics; no client Date.now ordering; render as text; no raw URL into `iframe src` / `video src`; tests contract, unit, component, e2e MP4 match/mismatch + source switch + non-host + fullscreen; verify:full.
+
+РЕЗУЛЬТАТ: ветка agent/t4-2-player-controls, PR.
+```
+
+### T4.3 Чат, presence, участники
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T4.3: ephemeral chat + presence + participants.
+
+КОНТЕКСТ: AGENTS.md; docs/02-protocol.md §4 §2; docs/03-data-and-security.md §3 §7; docs/01-architecture.md §4; docs/00-product.md S6; src/lib/chat; src/lib/rooms; i18n.
+
+ЗАДАЧА:
+1. `ChatStore`: ephemeral only; id uuid; nickname ≤32; text ≤500; timestamp only display; no history; render text only; **no `{@html}`**; reject/truncate server+client invalid; sender identity spoofing documented accepted risk; nicknames/titles not HTML.
+2. Rate limit client CHAT_RATE + receiver flood filter; server receives Broadcast on `room:{id}:live`; no chat table; reconnect no replay. PresenceMeta exact fields; presence key userId; nickname; joinedAtMs; fileStatus; playerStatus incl catching_up; no timecode; merged `track()`, min PRESENCE_MIN_INTERVAL_MS; online + recently joined + host; current host; participant capacity; member prune; no secrets.
+3. Scrollable message list; send form; length + rate limit errors; keyboard; empty state; Russian i18n. Tests length/flood/order/XSS-like text/late join/no history/reconnect + presence + e2e; verify:full.
+
+РЕЗУЛЬТАТ: ветка agent/t4-3-chat-presence, PR.
+```
+
+### T4.4 Дизайн, responsive, accessibility
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T4.4: production UI polish + a11y + responsive.
+
+КОНТЕКСТ: AGENTS.md; docs/00-product.md; docs/04-players.md §8; docs/05-testing.md R-8; optional docs/design/DESIGN.md; shadcn-svelte components; current `src/lib/components/ui`; i18n/ru.ts.
+
+ЗАДАЧА:
+1. Responsive desktop/tablet/mobile; one-column mobile + chat; safe-area; usable player; no hover-only; no `{@html}`. Dark default; only theme tokens; no arbitrary hex in markup. Russian UI strings; visible focus; keyboard; contrast WCAG AA; ARIA labels; `scroll-area`; `sonner`; reduced motion.
+2. Use available shadcn-svelte button/input/label/dialog/sonner/tooltip/badge/scroll-area/slider/switch/dropdown-menu/separator where useful; Svelte 5 runes; attachments not `on:`; snippets not slots; `$props`; no stores for new code.
+3. Run svelte-autofixer repeatedly; tests component + Playwright keyboard + viewport + axe/Lighthouse manual checks; Lighthouse a11y ≥90; screenshots; verify + verify:full; docs update.
+
+РЕЗУЛЬТАТ: ветка agent/t4-4-ui-a11y, PR.
+```
+
+---
+
+## Фаза 5. Полная проверка и защита
+
+### T5.1 E2E всех сценариев
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T5.1: полный e2e-набор.
+
+КОНТЕКСТ: AGENTS.md; docs/00-product.md S1–S8; docs/05-testing.md §5 §6; outputs Phase 4 + Supabase + Playwright; tests/e2e/*.spec.ts; tests/e2e/fixtures/sample.mp4.
+
+ЗАДАЧА: реализовать scenarios 1–11 from docs/05: multi-context room; participants; play/pause/seek sync tolerance 0.7; non-host; source switch YouTube Fake→MP4; MP4 match/mismatch; late join; offline 20s→recover≤5; chat + XSS + rate; claim_host (test-only shortened constants); room_full N+1; prune_stale closed; ads/buffering no-wait; plus S1–S8. FakePlayer for YouTube/VK under PUBLIC_E2E=1; real `<video>` MP4; `window.__cft` only test mode; `expect.poll`, no `sleep`, no `waitForTimeout`, no skipped tests; independent BrowserContexts; make-fixture + ffprobe; verify:full.
+
+РЕЗУЛЬТАТ: ветка agent/t5-1-e2e, PR with scenario matrix.
+```
+
+### T5.2 Soak, accuracy, performance
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T5.2: soak + NFR measurement.
+
+КОНТЕКСТ: docs/00-product.md §6; docs/02-protocol.md; docs/05-testing.md §3 §6 §7; src/lib/testing; source T2.3 + T5.1.
+
+ЗАДАЧА: `scripts/soak.ts` + `npm run test:soak`; 2–3 virtual clients; real SyncEngine; FakePlayer ±200 ppm; FakeTransport delay 20–300ms loss 1–3% reorder; duration 10+ min virtual; measure p50/p95/p99; hard seeks; p95 MP4/YouTube ≤0.5s, VK ≤2s; restore≤5s; R-1…R-8; replace test-soak stub; run repeatedly + verify:full. On NFR failure provide data + escalation, do not silently change protocol thresholds. `test:soak` currently stub TODO(T5.2); implement + remove stub + update roadmap.
+
+РЕЗУЛЬТАТ: ветка agent/t5-2-soak, PR with measured p50/p95/p99.
+```
+
+### T5.3 Resilience, reconnection, chaos
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T5.3: reliability hardening.
+
+КОНТЕКСТ: docs/01-architecture.md §5.5 §7; docs/02-protocol.md §6.1 §6.6; docs/05-testing.md; outputs T4.x T5.1.
+
+ЗАДАЧА: duplicate/loss/reordered Broadcast; version gaps; snapshot recovery; offline ≤60s; network restore; Realtime CLOSED/ERROR/TIMED_OUT; `online`, `visibilitychange`, `pagehide`, rejoin; in-flight commands; `version_conflict`; member prune; claim_host; clock drift/jump; buffering/ad; no-wait; cleanup/remount; room expiry; repeated 5 runs; test:integration + test:e2e + verify:full. Do not hide failures.
+
+РЕЗУЛЬТАТ: ветка agent/t5-3-resilience, PR.
+```
+
+### T5.4 Security + protocol/data audit
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T5.4: security audit.
+
+КОНТЕКСТ: AGENTS.md §0 §5; docs/03-data-and-security.md §1 §3 §5 §7 §8 §9; docs/02-protocol.md; docs/06-deployment.md; migrations; RPC; Realtime; outputs T1.x + T4.x + T5.x.
+
+ЗАДАЧА: RLS + client DML denial + membership + host + version + invalid source/position + injection + schemas + private channels + `:state` write denial + `:live` only + claim_host + prune_stale + TTL + server_time permission; pgTAP + integration; Supabase MCP `get_advisors(security)` **dev read-only only**; console/telemetry token scan; no external telemetry; no service_role/db password in repo/context/logs; no secrets in `.env*`; no `{@html}`; no raw `iframe src` / `video src`; embed IDs whitelisted; source/render XSS; CSP audit; rate limits + accepted risks documented. `npm run test:db`, `test:integration`, verify:full. Any required ADR/protocol/schema change → update docs/02 + docs/03 + escalate if incompatible.
+
+РЕЗУЛЬТАТ: ветка agent/t5-4-security-audit, PR threat→test matrix + findings/fixes.
+```
+
+---
+
+## Фаза 6. Релиз и эксплуатация
+
+### T6.1 Production Vercel + Supabase + CSP + observability (no Sentry/Cloudflare)
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T6.1: production readiness + release.
+
+КОНТЕКСТ: docs/06-deployment.md; docs/03-data-and-security.md §8; docs/05-testing.md §6; package.json; CI; outputs T5.4; current SvelteKit v3 + adapter-static. Repo visibility: public, but no secrets in repo/history. No Cloudflare/Turnstile. No Sentry / external telemetry. No CAPTCHA.
+
+ЗАДАЧА:
+1. `vercel.json`: SPA rewrite `/(.*) → /index.html`, headers Referrer-Policy strict-origin-when-cross-origin, X-Content-Type-Options nosniff, Permissions-Policy camera=(),microphone=(),geolocation=(), frame-ancestors 'none' header (not meta); preserve existing files; `PUBLIC_E2E=0`, `PUBLIC_FEATURE_VK` explicit; PUBLIC_SUPABASE_URL/KEY + PUBLIC_FEATURE_VK per Preview/Production; no service_role/db password; no Cloudflare/Turnstile keys; no Sentry keys; commercial tariff decision.
+2. CSP Report-Only first: SvelteKit v3 `sveltekit({ csp })`, real violations, YouTube/VK only if enabled, Video.js, Supabase ws/wss, CSP `script-src`, `frame-src`, `connect-src`, `media-src blob`, `img-src`, `style`, `object-src none`, `base-uri`, `form-action`, `frame-ancestors`, inline hash/nonce; then enforce; no `{@html}`. No Cloudflare/Sentry/Turnstile domains.
+3. Observability without external services: sanitized local `reportError`; no console/log leakage of `/r/<token>`, room token, secrets, chat, nicknames; no Sentry SDK/sourcemaps/Replay; optional `?debug=1` panel remains local; verify console scan. Future telemetry requires separate ADR + human decision.
+4. Separate prod Supabase; apply repo migrations in order before frontend; human only prod; Anonymous + private-only + pg_cron + extensions; CAPTCHA disabled; anti-spam rate limits verified; Realtime limits; verify types; backups; keepalive optional; rollback forward migrations + Vercel rollback; smoke 2 tabs create/join/play/pause/chat. R-1…R-8; verify:full; checklist docs/06 §9.
+
+РЕЗУЛЬТАТ: ветка agent/t6-1-production-release, PR.
+```
+
+### T6.2 Browser/device matrix + public launch checklist
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T6.2: browser matrix + launch gate.
+
+КОНТЕКСТ: docs/06-deployment.md §8 §9; docs/00-product.md §6; docs/05-testing.md R-1…R-8; outputs T6.1.
+
+ЗАДАЧА: Chrome/Edge/Firefox/Safari desktop, iOS Safari, Android Chrome; create/join; MP4; YouTube; VK if flag + explicit limitation; chat; reconnect; fullscreen; background return; autoplay; keyboard; mobile; `playsinline`; iOS user gesture; Firefox/Safari VK fallback; live checks where network/accounts permit. Checklist public launch; CI Chromium + Firefox/WebKit smoke; production smoke; screenshots; no skipped tests; verify + verify:full + manual human checklist; summarize what was checked vs not checked. License/tariff/prod environment human decisions.
+
+РЕЗУЛЬТАТ: ветка agent/t6-2-release-matrix, PR + manual checklist + residual risks.
+```
+
+---
+
+## Ревью
+
+### R1 Код-ревью
+
+```text
+Review current diff against AGENTS.md + task acceptance. Verify correctness, Svelte 5 runes, TypeScript strict + no any, pure protocol/sync, module boundaries, test integrity, no test weakening, no secrets, cleanup effects, docs + README updates, verify + verify:full output, formatting, unrelated changes. Do not edit; return findings severity + file/line + suggested fix + checks not run. Run svelte-autofixer inspection if Svelte changed. Escalate contradictions. Branch agent/r1-review or reviewer on current PR.
+```
+
+### R2 Security review
+
+```text
+Review security diff: RLS + server validation + RPC grants + search_path + private Realtime + topic validation + version + host + injection + XSS + embed URL construction + token screcy + secrets + CSP + console/telemetry token scan + protocol compatibility + accepted risks. Require pgTAP + integration + get_advisors evidence. No prod MCP; no secrets. Findings block merge unless explicitly accepted documented residual risk. Branch agent/r2-security-review.
+```
+
+### R3 Test review
+
+```text
+Review test quality, not just green. Reject skipped/weakened/deleted tests, testing implementation not behavior, vacuous assertions, sleep/waitForTimeout, real time, nondeterminism, missing negative/failure tests, missing verification. Check every acceptance criterion. Confirm tests can fail and test bugs not app. Require verify:full where mandated. Branch agent/r3-test-review.
+```
+
+### R4 Protocol + docs review
+
+```text
+Review protocol/schema changes against docs/02-protocol.md + docs/03-data-and-security.md + ADRs + version evolution + backwards compatibility + migration expand→migrate→contract + RPC contracts + realtime policies + source validation + i18n + README + roadmap + status. Require docs in same PR. Flag contradictions, stale claims, unverified assumptions. Branch agent/r4-protocol-docs-review.
+```
+
+---
+
+## Таблица статуса
+
+| Задача | Статус | PR | Примечание |
+|---|---|---|---|
+| T0.0 Doc consistency + readiness reconciliation | 🟡 | — | Не путать с T0.1; сверить docs↔repo↔CI↔roadmap |
+| T0.1 Scaffold | 🟡 | — | SvelteKit, shadcn, dirs, routes, i18n, dark, versions; verify green; Full external checks pending |
+| T0.2 Quality gates + CI | 🟡 | — | verify + test:integration + test:soak stub + docs:links + boundaries + PR template; remote branch protection pending |
+| T0.3 Agent env | 🟡 | — | MCP partial; make-fixture; `.opencode`; Supabase + external secrets pending |
+| T1.1–T1.3 | 🟡 | — | schema + RPC + RLS + realtime + TTL + pgTAP + integration + types + pg_cron + keepalive; local `verify:full` green; remote CI + prod checks pending |
+| T2.1–T2.4 | ☐ | — | protocol + sync + transport + RoomSession |
+| T3.1–T3.3 | ☐ | — | MP4 + YouTube + VK (flag) |
+| T4.1–T4.4 | ☐ | — | UI + session + player + chat + presence + a11y |
+| T5.1–T5.4 | ☐ | — | e2e + soak + resilience + security |
+| T6.1–T6.2 | ☐ | — | production + CSP + sanitized observability + release + matrix |
+| R1–R4 | ☐ | — | code / security / tests / protocol+docs review |
+
+**README status sync rule:** every merged task updates this table + `README.md` module status + docs touched.
