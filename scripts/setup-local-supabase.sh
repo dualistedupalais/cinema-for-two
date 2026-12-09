@@ -22,13 +22,19 @@ echo "Starting Supabase (the first run downloads container images)..."
 npx supabase start
 
 echo "Reading local API URL and anon key..."
-status_env="$(npx supabase status -o env)"
+status_env="$(npx supabase status -o env | tr -d '\r')"
 
-api_url="$(printf '%s\n' "$status_env" | sed -n 's/^API_URL=//p' | tr -d '"' | head -n1)"
-anon_key="$(printf '%s\n' "$status_env" | sed -n 's/^ANON_KEY=//p' | tr -d '"' | head -n1)"
+read_status() {
+	# Accept both `KEY=value` and `export KEY=value`.
+	printf '%s\n' "$status_env" | sed -n "s/^\(export \)\\{0,1\\}$1=//p" | tr -d '"' | head -n1
+}
+
+api_url="$(read_status API_URL)"
+[ -n "$api_url" ] || api_url="$(read_status SUPABASE_URL)"
+anon_key="$(read_status ANON_KEY)"
 if [ -z "$anon_key" ]; then
 	# Newer CLI versions call the public key PUBLISHABLE_KEY.
-	anon_key="$(printf '%s\n' "$status_env" | sed -n 's/^PUBLISHABLE_KEY=//p' | tr -d '"' | head -n1)"
+	anon_key="$(read_status PUBLISHABLE_KEY)"
 fi
 
 if [ -z "$api_url" ] || [ -z "$anon_key" ]; then
