@@ -1,0 +1,120 @@
+# 06. Деплой и эксплуатация
+
+Платформы: **Vercel** (статический SPA), **Supabase** (БД, Realtime, Auth), **Sentry** (ошибки), **Cloudflare Turnstile** (CAPTCHA). Всё — бесплатные тарифы. Цифры лимитов ниже — ориентиры на момент проектирования: **перед релизом сверить с актуальными страницами тарифов и документации**.
+
+## 1. Окружения
+
+| Окружение | Frontend | Supabase | Назначение |
+|---|---|---|---|
+| local | `npm run dev` | локальный стек (`npx supabase start`, Docker) | разработка, e2e, pgTAP |
+| preview | Vercel Preview (на каждый PR) | **dev-проект** Supabase | ручная проверка PR |
+| production | Vercel Production (`main`) | **отдельный prod-проект** Supabase | пользователи |
+
+Dev и prod — разные проекты Supabase (на Free обычно доступно 2 активных проекта — проверить). Агентам доступен только dev (Supabase MCP, `read_only`). В prod ничего не меняется вручную: только миграции из репозитория.
+
+## 2. Frontend на Vercel
+
+- Каркас: SvelteKit + `adapter-static`, SPA-режим (`export const ssr = false` в корневом `+layout.ts`, `fallback` — `index.html`; точное имя опции сверить с документацией адаптера).
+- Vercel: Build Command `npm run build`, Output Directory — как у адаптера (`build`).
+- `vercel.json` (эскиз):
+
+```json
+{
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" },
+        { "key": "Content-Security-Policy-Report-Only", "value": "<см. §3>" }
+      ]
+    }
+  ]
+}
+```
+
+  Существующие статические файлы Vercel отдаёт раньше rewrite; прямой заход на `/r/<token>` отдаёт `index.html`, дальше маршрутизирует клиент.
+- Переменные окружения (Production и Preview задаются отдельно): `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY`, `PUBLIC_TURNSTILE_SITE_KEY`, `PUBLIC_SENTRY_DSN`, `PUBLIC_FEATURE_VK`; секрет сборки `SENTRY_AUTH_TOKEN`. **`PUBLIC_E2E` в Production и Preview всегда `0`/не задан.**
+- Vercel Hobby разрешён только для некоммерческого использования. При появлении рекламы/донатов — Pro.
+
+## 3. Заголовки и CSP
+
+**`Referrer-Policy: strict-origin-when-cross-origin` обязателен**: без Referer YouTube-плеер падает с ошибкой 153; одновременно токен из `/r/<token>` не уходит на сторонние домены.
+
+Черновик CSP (стартовать в режиме **Report-Only**, затем включить; итоговую версию собрать в T6.1 по реальным нарушениям в консоли):
+
+```
+default-src 'self';
+script-src 'self' https://www.youtube.com https://s.ytimg.com https://vk.ru https://vk.com https://challenges.cloudflare.com;
+frame-src https://www.youtube.com https://www.youtube-nocookie.com https://vk.ru https://vk.com https://vkvideo.ru https://challenges.cloudflare.com;
+connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.ingest.sentry.io;
+img-src 'self' data: blob: https://i.ytimg.com;
+media-src 'self' blob:;
+style-src 'self' 'unsafe-inline';
+object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
+```
+
+Нюансы: инлайновый загрузочный скрипт SvelteKit требует хэша/nonce (использовать опцию `kit.csp` в `svelte.config.js`); `frame-ancestors` не работает в `<meta>` — только заголовком; домены VK и регион Sentry сверить по факту; для локального Supabase в dev CSP не применяется.
+
+## 4. Supabase
+
+Настройки проекта (делает человек, см. `tooling-and-setup.md` §3):
+- Auth → **Anonymous Sign-Ins: включено**; **CAPTCHA (Turnstile)** включена, secret ключ вписан в панель Supabase.
+- Realtime → **Allow public access: выключено** (только private-каналы).
+- Database → Extensions → `pg_cron` включён.
+- Лимиты запросов Auth оставить по умолчанию (анонимные входы: ориентир 30/час на IP).
+
+Миграции (`supabase/migrations/*.sql`):
+- Применение: dev — `npx supabase db push` (после `supabase link`); prod — то же вручную человеком после ревью PR.
+- Политика: **только вперёд**, обратно-совместимые («расширить → мигрировать → сжать»), т.к. клиент и БД выкатываются независимо, а в комнатах одновременно живут клиенты разных версий.
+- После каждой миграции с RLS: `npm run test:db`, затем Supabase MCP `get_advisors` (security) на dev.
+- Типы: `npx supabase gen types typescript --local > src/lib/supabase/database.types.ts` (коммитятся).
+
+## 5. Лимиты и ёмкость (Free, ориентиры)
+
+| Ресурс | Ориентир | Следствие |
+|---|---|---|
+| Realtime: одновременные соединения | 200 | ≈ 25 комнат по 8 человек или ≈ 100 по 2 |
+| Realtime: сообщения в секунду (проект) | 100 | Нет heartbeat; события только по действиям (команда хоста = 1 отправка + N доставок; чат аналогично) |
+| Presence: вызовов `track()` на клиента | 5 за 30 с | `PRESENCE_MIN_INTERVAL_MS = 6000` |
+| Анонимные входы | 30/час на IP | Обработка 429 в UI |
+| Проект на паузе при низкой активности | около недели | Keep-alive (ниже) или Pro |
+| Vercel Hobby | некоммерческое | см. §2 |
+
+**Keep-alive (опционально):** GitHub Actions по расписанию раз в 2–3 дня вызывает `server_time_ms` через REST (для этого функция доступна роли `anon` — единственное исключение из «только `authenticated`»). Эффективность проверить; если проект всё равно засыпает — Pro. При росте нагрузки — Supabase Pro.
+
+## 6. Наблюдаемость
+
+- Sentry: `release` = SHA коммита (`VERCEL_GIT_COMMIT_SHA`); sourcemaps загружаются на сборке; `sendDefaultPii: false`; Session Replay **выключен**; `beforeSend`/`beforeBreadcrumb` вырезают `/r/<token>` из URL и сообщений; низкий `tracesSampleRate`.
+- Отладочная панель в UI (по `?debug=1` или в dev): смещение часов, RTT, дрейф, `version`, статусы плеера/канала. В production не содержит токенов и не отправляется никуда.
+
+## 7. Релизный процесс
+
+1. PR из ветки `agent/...` → CI (`verify:full`) зелёный → ревью (агент-ревьюер по промпту R1 + человек) → merge в `main`.
+2. Vercel автоматически деплоит Production. Для изменений БД: сначала миграция в prod (человек), затем merge фронтенда, если фронтенд зависит от новой функции.
+3. Smoke на проде (2 вкладки: создать комнату, войти, play/pause, чат).
+4. Откат: фронтенд — «Instant Rollback» в Vercel; БД — только вперёд (исправляющая миграция).
+
+## 8. Ручная матрица (R-5)
+
+Для каждой строки проверить: создание/вход, MP4, YouTube, чат, переподключение (выключить Wi-Fi на 20 с), полноэкранный режим, возврат из фона.
+
+| Платформа | Особенности для проверки |
+|---|---|
+| Chrome (desktop) | Базовый сценарий, VK |
+| Edge (desktop) | То же |
+| Firefox (desktop) | VK-виджет может не работать → понятное сообщение; MP4, YouTube |
+| Safari (macOS) | VK-виджет; автозапуск; MP4 |
+| Safari (iOS) | `playsinline`, псевдо-fullscreen, фоновая вкладка/блокировка экрана, большой файл MP4 |
+| Chrome (Android) | Полноэкранный режим, возврат из фона |
+
+## 9. Чек-лист перед публичным запуском
+- [ ] Prod-проект Supabase отдельный; Anonymous + Turnstile + private-only включены.
+- [ ] Миграции применены; `get_advisors` без критичных замечаний; `pg_cron` работает (`prune_stale`).
+- [ ] Заголовки (Referrer-Policy и др.) видны в ответе; CSP включён без нарушений.
+- [ ] `PUBLIC_E2E=0`, `PUBLIC_FEATURE_VK` выставлен осознанно.
+- [ ] Sentry получает события; токен комнаты не виден в событиях.
+- [ ] Критерии R-1…R-8 (`05-testing.md` §6) выполнены.
+- [ ] Принято решение по тарифам (Hobby vs Pro, Supabase Free vs Pro).

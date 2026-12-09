@@ -1,0 +1,381 @@
+# Автономный роадмап и библиотека промптов
+
+Репозиторий на старте содержит **только документацию**: кода нет. Роадмап ведёт от пустого проекта до релиза. Каждая задача — атомарная, с готовым промптом, который копируется агенту целиком.
+
+## Как пользоваться
+
+1. Подготовьте среду по `docs/tooling-and-setup.md` §3 (шаги человека H1–H9).
+2. Берите задачи **строго по порядку зависимостей** (граф ниже). Одна задача = одна сессия агента = одна ветка `agent/<id>-<slug>` = один PR.
+3. Скопируйте промпт задачи из блока ```` ```text ```` и вставьте агенту. Промпты самодостаточны, но обязательно отсылают к `AGENTS.md` и документам — агент должен их прочитать.
+4. После задачи: CI зелёный → ревью (промпт R1) → merge → отметить задачу в таблице статуса внизу и в `README.md`.
+5. Если агент вернул блок `ESCALATION` — ответьте по существу и перезапустите задачу с вашим решением.
+
+Условные обозначения в промптах: «verify» = `npm run verify`; «verify:full» = `npm run verify:full`.
+
+## Граф зависимостей
+
+```
+T0.1 → T0.2 → T0.3
+          └──► T1.1 → T1.2 → T1.3
+T0.2 → T2.1 → T2.2 → T2.3 → T2.4 (нужны T1.1–T1.3)
+T2.1 → T3.1 → T3.2 → T3.3        (T3.x можно вести параллельно с T2.3–T2.4)
+T2.4 + T3.1 → T4.1 → T4.2 → T4.3 → T4.4
+T4.2 → T5.1 → T5.2 ; T4.x → T5.3 → T5.4
+T5.4 → T6.1 → T6.2
+R1–R4 — по мере необходимости на любом этапе
+```
+
+**Первый вертикальный срез** (проверка самой рискованной части): T0.1–T0.3 → T1.1–T1.3 → T2.1–T2.4 → T3.1 → минимальный UI из T4.1/T4.2 с MP4. После него подключаются YouTube и VK.
+
+---
+
+## Фаза 0. Фундамент
+
+### T0.1 Каркас проекта
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T0.1: создать каркас проекта.
+
+КОНТЕКСТ (прочитай полностью ПЕРЕД началом):
+- AGENTS.md
+- README.md
+- docs/01-architecture.md (§3 модули)
+- docs/decisions/0002-sveltekit-spa.md
+- docs/tooling-and-setup.md (§2)
+В репозитории пока только документация. Файлы в docs/, AGENTS.md, CLAUDE.md, README.md, .env.example НЕ удалять и не перезаписывать (дополнять можно).
+
+ЗАДАЧА:
+1. Создай SvelteKit-проект в корне репозитория (TypeScript, Svelte 5) официальным CLI: npx sv create (сначала изучи npx sv create --help и используй неинтерактивные флаги), с add-on'ами: tailwindcss, vitest, playwright, eslint, prettier, sveltekit-adapter (static). Если инициализация в непустой директории не поддерживается, создай во временной папке и перенеси файлы, не затрагивая существующие.
+2. SPA-режим по ADR-0002: export const ssr = false в src/routes/+layout.ts; adapter-static с fallback на index.html (точное имя опции сверь по документации через Svelte MCP).
+3. Инициализируй shadcn-svelte (npx shadcn-svelte@latest init), тёмная тема по умолчанию. Добавь компоненты: button, input, label, dialog, sonner, tooltip, badge, scroll-area, slider, switch, dropdown-menu, separator.
+4. Создай каталоги из AGENTS.md §3 (src/lib/protocol, sync, ports, transport, rooms, players, files, chat, supabase, i18n, ui, testing) с index.ts-заглушками, а также supabase/ (пока пусто), tests/e2e/, scripts/.
+5. src/lib/i18n/ru.ts — минимальный объект строк (название приложения, кнопки «Создать комнату», «Присоединиться»).
+6. Страницы-заглушки: / и /r/[token] с пометкой TODO(T4.1).
+7. .nvmrc и engines в package.json (актуальный LTS Node); .npmrc с save-exact=true; .gitignore: дополни .env*, !.env.example, test-results/, playwright-report/, supabase/.temp/, .svelte-kit/, build/.
+8. Установи @supabase/supabase-js и zod (точные версии). Video.js пока НЕ устанавливай.
+9. Убедись, что в package.json есть скрипты check, lint, test:unit, test:e2e, build, format (из шаблона sv).
+
+КРИТЕРИИ ПРИЁМКИ (DoD):
+- npm run dev стартует; / открывается.
+- npm run build создаёт статический сайт; npm run preview отдаёт / и /r/test без 404 (если vite preview не умеет fallback — отметь в PR; боевая проверка будет в T6.1).
+- npm run check, npm run lint, npm run test:unit — зелёные. Шаблонные тесты допустимы.
+- Структура каталогов соответствует AGENTS.md §3; все версии зафиксированы, lockfile закоммичен.
+- В README.md статус «Каркас» остаётся ☐ до T0.2 (T0.1 не закрывает quality gates).
+
+САМОПРОВЕРКА (цикл до зелёного): npm run check && npm run lint && npm run test:unit && npm run build. При ошибке читай вывод целиком, чини причину, повторяй. Для каждого .svelte файла запусти svelte-autofixer (Svelte MCP). Не более 3 одинаковых неудачных итераций.
+
+ЭСКАЛАЦИЯ: остановись и верни блок ESCALATION (формат в AGENTS.md §10) только если: (а) официальный шаблон принципиально конфликтует с ADR-0002; (б) требуется платный сервис или секрет. Во всех остальных случаях решай сам по AGENTS.md и опиши решение в PR.
+
+РЕЗУЛЬТАТ: ветка agent/t0-1-scaffold, PR с описанием: что создано, вывод команд самопроверки, принятые решения.
+```
+
+### T0.2 Quality gates, границы модулей, CI
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T0.2: настроить автоматические проверки качества и CI, чтобы дальнейшие агенты могли сами валидировать свою работу.
+
+КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md (особенно §2, §3, §5, §9), docs/05-testing.md, docs/tooling-and-setup.md (§1–§2), package.json, eslint.config.*, tsconfig.json, vite.config.*, playwright.config.*.
+
+ЗАДАЧА:
+1. package.json scripts: verify = check + lint + test:unit + build (последовательно, остановка при ошибке); verify:full = verify + test:db + test:integration + test:e2e; test:db = supabase test db; test:integration = vitest по отдельной конфигурации/проекту для tests/integration/** (пока допускается отсутствие тестов — команда не должна падать на пустом наборе); test:soak = заглушка с понятным сообщением «T5.2»; docs:links = node scripts/check-docs-links.mjs.
+2. scripts/check-docs-links.mjs: проверяет, что все относительные ссылки и якоря в *.md (корень и docs/**) указывают на существующие файлы; ненулевой код выхода при ошибках; вывод — список битых ссылок.
+3. tsconfig: strict + noUncheckedIndexedAccess.
+4. ESLint (flat config):
+   - no-restricted-imports по таблице границ из AGENTS.md §3 (overrides по глобам src/lib/protocol/**, sync/**, ports/**, transport/**, players/**, rooms/**). Файлы *.test.ts и src/lib/testing/** освобождены от ограничений.
+   - в src/lib/sync/** запрещены Date.now, setTimeout, setInterval, new Date() (no-restricted-globals / no-restricted-properties / no-restricted-syntax); разрешён только Clock из ports.
+   - @typescript-eslint/no-explicit-any: error; svelte/no-at-html-tags: error; запрет test.skip/it.skip без TODO(T...) (через no-restricted-syntax или плагин).
+   - Правила, запрещающие legacy-синтаксис Svelte (export let, $:, on:event, createEventDispatcher, slot): используй доступные правила eslint-plugin-svelte; чего не хватает — закрой no-restricted-syntax/кастомным правилом или проверочным скриптом, запускаемым в lint.
+5. Vitest: окружение node для src/lib/**; pattern src/**/*.test.ts. Добавь по одному примерному тесту в protocol и sync (например, тривиальный), чтобы цепочка была проверена.
+6. .github/workflows/ci.yml: job verify (checkout, setup-node по .nvmrc, npm ci, npm run verify, npm run docs:links) на push и pull_request; job full (запускается, если существуют supabase/migrations/*.sql): ставит Supabase CLI (официальный action), npx supabase start, npm run test:db, npm run test:integration, npx playwright install --with-deps, apt-get install ffmpeg, npm run test:e2e; кэш npm. Не требуй секретов.
+7. .github/pull_request_template.md по AGENTS.md §7 (что сделано, как проверено, допущения, обновлённые документы).
+8. Обнови README.md: статус «Каркас, CI, quality gates» → ✅.
+
+КРИТЕРИИ ПРИЁМКИ:
+- npm run verify зелёный; npm run docs:links зелёный.
+- Демонстрация границ: временно добавь в src/lib/sync/tmp.ts импорт 'svelte' и вызов Date.now() — npm run lint должен упасть с понятными сообщениями; затем удали файл (опиши эксперимент в PR).
+- CI-workflow синтаксически валиден (проверь через npx actionlint или аналог, если доступен; иначе тщательной самопроверкой).
+
+САМОПРОВЕРКА: npm run verify && npm run docs:links. До 3 одинаковых провалов, затем эскалация.
+
+ЭСКАЛАЦИЯ: только если для проверок нужен платный сервис/секрет либо правило границ из AGENTS.md невозможно выразить средствами ESLint (тогда предложи альтернативу в блоке ESCALATION).
+
+РЕЗУЛЬТАТ: ветка agent/t0-2-quality-gates, PR с выводом команд и описанием эксперимента с границами.
+```
+
+### T0.3 Агентская среда
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T0.3: подготовить репозиторий к работе агентов (конфигурация MCP, фикстуры, защита секретов).
+
+КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md (§5, §6), docs/tooling-and-setup.md (§2.5, §3–§4), docs/05-testing.md (§5), .env.example, .gitignore.
+
+ЗАДАЧА:
+1. Создай opencode.json по образцу из docs/tooling-and-setup.md §2.5 с подключениями Svelte MCP, Supabase MCP (read_only=true, project_ref — плейсхолдер <DEV_PROJECT_REF>) и Playwright MCP. Выполни npx sv add mcp --help; если add-on подходит — используй его для генерации конфигурации под нужные клиенты и согласуй результат с opencode.json (без дублирования противоречивых настроек).
+2. .gitignore: убедись, что .env*, кроме .env.example, исключены; добавь .opencode/ локальные кеши, если они есть.
+3. scripts/make-fixture.sh: генерирует tests/e2e/fixtures/sample.mp4 (120 с, ffmpeg testsrc 640x360 30fps + sine 440 Hz, H.264 yuv420p + AAC, +faststart); idempotent; если ffmpeg нет — понятная ошибка. Добавь tests/e2e/fixtures/*.mp4 в .gitignore. Скрипт вызывается из playwright.config (globalSetup) и из npm run fixtures.
+4. Создай docs/design/.gitkeep (место для DESIGN.md из Stitch) и пустой docs/decisions/TEMPLATE.md с шаблоном ADR (статус, контекст, решение, альтернативы, последствия).
+5. В AGENTS.md ничего не меняй, кроме явных расхождений с реальностью (опиши в PR).
+6. Прогон: npm run docs:links, npm run verify.
+
+КРИТЕРИИ ПРИЁМКИ: opencode.json валиден (JSON); fixtures-скрипт создаёт воспроизводимый MP4 (проверь ffprobe: h264+aac, ~120 с); verify и docs:links зелёные; в репозитории нет секретов (grep по service_role/secret/password не находит значений).
+
+САМОПРОВЕРКА: bash scripts/make-fixture.sh && ffprobe tests/e2e/fixtures/sample.mp4 && npm run verify && npm run docs:links.
+
+ЭСКАЛАЦИЯ: если ffmpeg недоступен в среде и поставить нельзя — эскалация с предложением (человек ставит ffmpeg). Остальное решай сам.
+
+РЕЗУЛЬТАТ: ветка agent/t0-3-agent-env, PR.
+```
+
+---
+
+## Фаза 1. База данных и безопасность
+
+### T1.1 Схема и RPC
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T1.1: реализовать схему БД и RPC в локальном Supabase.
+
+КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md; docs/03-data-and-security.md (целиком); docs/02-protocol.md (§3 типы, §5 RPC); docs/decisions/0003-server-authoritative-state.md, 0004-access-model.md, 0005-control-model-host.md, 0006-mvp-scope-and-no-wait.md. Если подключён Supabase MCP (dev, read_only) — используй search_docs для сверки синтаксиса.
+
+ЗАДАЧА:
+1. npx supabase init (если ещё нет supabase/config.toml). В config.toml включи анонимные входы (enable_anonymous_sign_ins). CAPTCHA локально не обязательна.
+2. Миграция supabase/migrations/<timestamp>_schema.sql: таблицы rooms, room_members, room_state, индексы, хелпер is_room_member, RLS включён на всех таблицах, политики select для участников, отзыв прав DML у anon/authenticated (docs/03 §2).
+3. Миграция <timestamp>_rpc.sql: функции server_time_ms, create_room, join_room (с блокировкой строки комнаты и проверкой лимита активных участников), get_room_snapshot, apply_room_command, claim_host, leave_room и room_state_json — по docs/03 §4 и docs/02 §5. Все RPC: security definer, set search_path = '', auth.uid() обязательна, серверная валидация по docs/03 §5, права execute только authenticated (исключение server_time_ms: ещё anon).
+4. Рассылка состояния: внутри apply_room_command и claim_host вызывай realtime.send(...) в топик room:{id}:state с payload {v:1,state}. ПЕРЕД использованием сверь сигнатуру и права realtime.send по актуальной документации Supabase. Если функция недоступна/отличается принципиально — НЕ заменяй рассылку клиентским Broadcast (это нарушит ADR-0003): эскалируй.
+5. pgTAP-тесты supabase/tests/rpc_happy_path.test.sql: создание комнаты, вход второго участника, play/pause/seek/set_source от хоста, рост version, snapshot, transfer_host, leave_room, claim_host при «исчезнувшем» хосте (сдвигай last_seen_at вручную).
+6. package.json: test:db = supabase test db. README: статус БД — «в работе».
+
+КРИТЕРИИ ПРИЁМКИ:
+- npx supabase db reset применяет все миграции без ошибок.
+- npm run test:db зелёный.
+- Сигнатуры и коды ошибок RPC совпадают с docs/02-protocol.md §5 (если пришлось отступить — обнови документ в этом же PR и опиши причину).
+- Ни одна таблица public не доступна клиенту на запись; RLS включён везде.
+- Токен комнаты — 32 hex, генерируется на сервере.
+
+САМОПРОВЕРКА: npx supabase db reset && npm run test:db && npm run verify. Если Supabase MCP подключён: get_advisors (security) на локальной/dev базе — критичных замечаний нет.
+
+ЭСКАЛАЦИЯ: (1) realtime.send недоступен или несовместим (см. п.4); (2) требуется изменить контракт RPC так, что это ломает docs/02 §5 для клиента; (3) нужны секреты/доступ к prod. Иное решай сам и фиксируй в PR.
+
+РЕЗУЛЬТАТ: ветка agent/t1-1-schema-rpc, PR (вывод db reset, test:db, advisors).
+```
+
+### T1.2 RLS, политики Realtime, тесты безопасности
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T1.2: политики Realtime-авторизации и полный набор тестов безопасности.
+
+КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md; docs/03-data-and-security.md (§3 политики Realtime, §7 модель угроз, §9 тесты); docs/02-protocol.md (§2 топики); supabase/migrations/*; docs/decisions/0004-access-model.md.
+
+ЗАДАЧА:
+1. Миграция с политиками на realtime.messages (docs/03 §3): чтение broadcast/presence для участников обоих топиков комнаты; запись — только в room:{id}:live; хелпер realtime_topic_room_id (null для некорректных топиков). Сверь синтаксис с документацией Realtime Authorization (realtime.topic(), поле extension).
+2. pgTAP supabase/tests/security.test.sql — все пункты docs/03 §9, в том числе: не-участник не читает rooms/room_members/room_state; прямой insert/update/delete запрещён; not_host; version_conflict; invalid_command для невалидных source/position (по каждому правилу docs/03 §5); room_full и гонка последнего места (последовательные вызовы допустимы); claim_host только для допустимого участника; политики realtime.messages (имитируй JWT разных пользователей через set_config('request.jwt.claims', ...)).
+3. Интеграционный тест tests/integration/realtime-auth.test.ts (Vitest, использует supabase-js против локального стека, anon sign-in): (а) участник подписывается на private-канал room:{id}:state и :live — SUBSCRIBED; (б) не-участник — отказ/не получает сообщений; (в) участник не может отправить broadcast в :state (сообщение не доходит); (г) команда хоста через RPC доставляет событие state участнику; (д) чужие топики/некорректные имена недоступны. Тест сам поднимает пользователей и комнаты, подключается к URL/ключу из переменных окружения локального Supabase (npx supabase status -o env) и пропускается с понятным сообщением, если стек не запущен.
+4. Выполни Supabase MCP get_advisors (security) и исправь/задокументируй замечания.
+
+КРИТЕРИИ ПРИЁМКИ:
+- npm run test:db и npm run test:integration зелёные при запущенном локальном Supabase.
+- Каждая угроза из docs/03 §7, помеченная мерой «RLS/политика/проверка в RPC», покрыта хотя бы одним тестом (сопоставление таблицей в описании PR).
+- В Realtime-настройках локального конфига включён режим только private, если это поддерживается config.toml (иначе отметь в docs/06-deployment.md ручной шаг).
+
+САМОПРОВЕРКА: npx supabase db reset && npm run test:db && npm run test:integration && npm run verify.
+
+ЭСКАЛАЦИЯ: если тест показывает дыру, исправление которой требует изменения ADR-0003/0004 или контракта протокола — остановись и эскалируй с вариантами. Не ослабляй тесты. Иное решай сам.
+
+РЕЗУЛЬТАТ: ветка agent/t1-2-realtime-security, PR с таблицей «угроза → тест».
+```
+
+### T1.3 TTL, cron, типы, keep-alive
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T1.3: фоновая очистка, генерация типов и поддержка Free-тарифа.
+
+КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md; docs/03-data-and-security.md (§6); docs/00-product.md (§6.1 жизненный цикл); docs/06-deployment.md (§4–§5); supabase/migrations/*.
+
+ЗАДАЧА:
+1. Функция prune_stale(): удаляет комнаты с last_active_at старше 1 часа и участников с last_seen_at старше 15 минут (docs/03 §6). security definer, search_path = '', выполнение не доступно клиентам (revoke execute).
+2. Миграция с расписанием pg_cron каждые 5 минут (extension pg_cron: проверь доступность в локальном стеке; если локально недоступен — миграция должна быть безопасной: создавать расписание условно, а тесты вызывать prune_stale() напрямую).
+3. pgTAP: простаивающая комната удаляется (сдвигай last_active_at), активная — нет; старые участники удаляются; клиент не может вызвать prune_stale.
+4. Решение по очистке старых анонимных пользователей auth.users (>30 дней без активности): оцени допустимость и права по документации; реализуй, если безопасно, иначе зафиксируй решение и причину в docs/03 §6.
+5. Генерация типов: npm-скрипт types = npx supabase gen types typescript --local > src/lib/supabase/database.types.ts; закоммить результат; добавь src/lib/supabase/client.ts (типизированный createClient, URL/ключ из $env/static/public, без сессионной логики — она в T4.1).
+6. .github/workflows/keepalive.yml (по расписанию раз в 2 дня): вызывает server_time_ms через REST с публичным ключом; URL и ключ из GitHub Secrets (SUPABASE_URL, SUPABASE_KEY); без секретов workflow просто завершается успешно. Опиши в docs/06-deployment.md §5, что эффективность нужно проверить.
+
+КРИТЕРИИ ПРИЁМКИ: npm run test:db зелёный; npm run types воспроизводим (повторный запуск не даёт диффа); npm run verify зелёный; README статус БД → ✅.
+
+САМОПРОВЕРКА: npx supabase db reset && npm run test:db && npm run types && git diff --exit-code src/lib/supabase/database.types.ts && npm run verify.
+
+ЭСКАЛАЦИЯ: если очистка auth.users требует прав/действий в консоли Supabase, недоступных миграциям — отметь в PR как ручной шаг для человека (это не блокер, эскалации не требуется). Эскалация только при необходимости секретов/прод-доступа.
+
+РЕЗУЛЬТАТ: ветка agent/t1-3-ttl-types, PR.
+```
+
+---
+
+## Фаза 2. Ядро синхронизации (чистый TypeScript)
+
+### T2.1 Протокол и порты
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T2.1: реализовать модуль protocol и интерфейсы-порты.
+
+КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md (§3 границы, §4 стандарты); docs/02-protocol.md (целиком); docs/04-players.md (§1 контракт Player); docs/03-data-and-security.md (§5 валидация); docs/05-testing.md (§3).
+
+ЗАДАЧА:
+1. src/lib/protocol/constants.ts — все константы из docs/02 §1 (PROTOCOL_VERSION, пороги, интервалы, лимиты).
+2. src/lib/protocol/schemas.ts — Zod-схемы (strict, без лишних ключей): VideoSource (с правилами docs/03 §5: regexp, диапазоны), RoomState, RoomCommand, StateEvent, PresenceMeta, ChatEvent, результаты RPC (дискриминируемый union по ok / code). Типы — через z.infer, наружу экспортируются и схемы, и типы.
+3. src/lib/protocol/position.ts — positionAt(state, serverNowMs, durationSec?) по формуле docs/02 §3 с клампом [0, duration].
+4. src/lib/protocol/parse.ts — безопасные парсеры входящих данных (parseStateEvent и т.п.), возвращающие Result: неизвестная мажорная версия v и неизвестные типы → ok:false с кодом, без исключений.
+5. src/lib/ports/ — только интерфейсы и типы, без реализации и зависимостей: clock.ts (Clock: mono(): number — миллисекунды монотонного времени; setInterval-подобный планировщик schedule/cancel, управляемый в тестах), player.ts (Player, PlayerStatus, PlayerCapabilities, PlayerEventMap — точно по docs/04 §1), transport.ts (Transport: статус соединения и подписка на него; connect(roomId)/disconnect(); подписки onState/onPresence/onChat; trackPresence(meta); sendChat(msg); rpc-методы serverTimeMs, createRoom, joinRoom, getSnapshot, applyCommand, claimHost, leaveRoom — типы входов/выходов из protocol).
+6. Обнови docs/01-architecture.md §3 и AGENTS.md §3, если пришлось уточнить границы ports (опиши в PR).
+7. Unit-тесты рядом с кодом: все пункты docs/05 §3 для protocol (валидные/невалидные события, неизвестная версия, positionAt для playing/paused/rate/кламп, граничные значения регулярных выражений, враждебные строки).
+
+КРИТЕРИИ ПРИЁМКИ: модуль protocol зависит только от zod; ports — ни от чего; lint-правила границ (T0.2) проходят; покрытие тестами перечисленных случаев; verify зелёный; README статус protocol → ✅.
+
+САМОПРОВЕРКА: npm run verify (цикл до зелёного).
+
+ЭСКАЛАЦИЯ: если обнаружено противоречие внутри docs/02 или между docs/02 и docs/03, мешающее реализации, — сначала попробуй разрешить по ADR-0003 и обнови документы; эскалируй, только если выбор меняет контракт, уже зафиксированный в ADR/RPC.
+
+РЕЗУЛЬТАТ: ветка agent/t2-1-protocol, PR.
+```
+
+### T2.2 ClockSync
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T2.2: реализовать ClockSync.
+
+КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md; docs/02-protocol.md (§6.2); docs/05-testing.md (§3 ClockSync); src/lib/ports/clock.ts; src/lib/protocol/*.
+
+ЗАДАЧА:
+1. src/lib/testing/fake-clock.ts — FakeClock (реализует Clock): ручное продвижение времени, детерминированные таймеры; используется всеми unit-тестами.
+2. src/lib/sync/clock.ts — класс ClockSync: addSample(t0, t1, serverNowMs) считает offset и rtt; хранит последние 8 замеров; выбирает замер с минимальным RTT; отбрасывает RTT > 2000 мс; serverNow() = clock.mono() + offset; методы hasEstimate(), currentRttMs(). Обёртка measure(rpcFn) для получения замера из ответа RPC.
+3. Тесты (Vitest, FakeClock): выбор минимального RTT; отбрасывание выбросов; смена смещения (скачок часов сервера); сходимость при случайном шуме задержек (псевдослучайный генератор с фиксированным seed); поведение до первого замера (serverNow выбрасывает понятную ошибку или возвращает null — выбери и задокументируй в JSDoc).
+
+КРИТЕРИИ ПРИЁМКИ: код в sync/ не использует Date.now/setTimeout (lint); тесты зелёные; погрешность оценки смещения в тесте с шумом ≤ половины минимального RTT.
+
+САМОПРОВЕРКА: npm run verify.
+
+ЭСКАЛАЦИЯ: только при противоречии спецификации (docs/02 §6.2) — иначе решай сам.
+
+РЕЗУЛЬТАТ: ветка agent/t2-2-clock-sync, PR.
+```
+
+### T2.3 SyncEngine и тестовые двойники
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T2.3: реализовать SyncEngine — центральную логику синхронизации.
+
+КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md (§3–§5); docs/02-protocol.md (особенно §6 целиком); docs/01-architecture.md (§5.3–§5.5); docs/04-players.md (§1–§2); docs/05-testing.md (§3 SyncEngine); docs/decisions/0003, 0005, 0006; src/lib/protocol/*, src/lib/ports/*, src/lib/sync/clock.ts, src/lib/testing/fake-clock.ts.
+
+ЗАДАЧА:
+1. src/lib/testing/fake-player.ts — FakePlayer (реализует Player из ports): управляемое время (идёт по FakeClock при playing), статусы, ошибки, эмуляция буферизации/рекламы, настраиваемые capabilities (три пресета: MP4, YouTube, VK), счётчики вызовов, возможность «пользовательских» действий (имитация клика в плеере).
+2. src/lib/testing/fake-transport.ts — FakeTransport (реализует Transport): in-memory «сервер» с логикой apply_room_command (version, anchor, хост), несколько клиентов, настраиваемые задержка/потери/дубли/перестановки, разрывы соединения; рассылка state всем клиентам.
+3. src/lib/sync/config.ts — вычисление порогов (ignoreBelow, hardAbove, softRate) по capabilities (таблица docs/02 §6.3).
+4. src/lib/sync/echo-guard.ts — EchoGuard: окно подавления эха ECHO_WINDOW_MS.
+5. src/lib/sync/engine.ts — SyncEngine (зависимости передаются в конструктор: Clock, Player (может подменяться при смене источника), Transport/командный канал, ClockSync, getRole/isHost). Реализует: принятие состояния по version; цикл коррекции (TICK_INTERVAL_MS) по алгоритму docs/02 §6.4; cooldown; немедленный ресинк при возврате плеера в playing; «не ждём» (статусы buffering/ad/loading не блокируют других); очередь команд хоста (одна в полёте, объединение, дебаунс seek, обработка version_conflict); EchoGuard для событий плеера (хост → команды, не-хост → откат с уведомлением «Управляет хост»); конец видео (хост → pause(duration)); публикация реактивных данных (простые колбэки/EventTarget — без Svelte).
+6. Unit/simulation-тесты (FakeClock + FakeTransport + FakePlayer) по ВСЕМУ списку docs/05 §3 «SyncEngine»: порядок и дубли событий, вход с буфером, три набора порогов, мягкая коррекция и возврат к 1, cooldown, не-ожидание при буферизации/рекламе, EchoGuard, очередь команд, шторм seek, переподключение, ended, автопередача хоста.
+7. Добавь простой симуляционный тест «сходимости»: 3 клиента, задержки 20–300 мс, потери 2 %, дрейф часов ±200 ppm, 10 минут виртуального времени, p95 расхождения ≤ порога NFR.
+
+КРИТЕРИИ ПРИЁМКИ: sync/ не зависит от Svelte/DOM/Supabase/players (lint); без Date.now/setTimeout в sync/; все тесты детерминированы (повтор 5 раз подряд даёт одинаковый результат); покрытие ветвлений алгоритма §6.4; verify зелёный; README статус sync → ✅.
+
+САМОПРОВЕРКА: npm run verify, затем 5 повторных прогонов npx vitest run src/lib/sync.
+
+ЭСКАЛАЦИЯ: если симуляция показывает, что NFR по точности (docs/00 §6) недостижим при заданных порогах протокола — НЕ меняй пороги молча: подготовь данные и эскалируй с предложением изменений docs/02 §6.3. Иные решения принимай сам.
+
+РЕЗУЛЬТАТ: ветка agent/t2-3-sync-engine, PR с отчётом симуляции (p50/p95/p99).
+```
+
+### T2.4 SupabaseTransport и RoomSession
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T2.4: реализовать Transport на Supabase и RoomSession — склейку сессии комнаты.
+
+КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md; docs/01-architecture.md (§3, §5.1–§5.5, §6, §7); docs/02-protocol.md (§2, §4, §5, §6.6–§6.7); docs/03-data-and-security.md (§3); docs/decisions/0003, 0004; src/lib/ports/*, src/lib/protocol/*, src/lib/sync/*, src/lib/supabase/client.ts, tests/integration/realtime-auth.test.ts. Для API supabase-js Realtime используй документацию (Supabase MCP search_docs), не память.
+
+ЗАДАЧА:
+1. src/lib/transport/supabase.ts — SupabaseTransport (реализует ports/transport): setAuth перед подпиской; два private-канала room:{id}:state и room:{id}:live; приём state/chat/presence с валидацией Zod (parse* из protocol); отслеживание статуса канала; RPC-обёртки с типизацией и разбором результатов; trackPresence с объединением обновлений и минимальным интервалом PRESENCE_MIN_INTERVAL_MS; sendChat.
+2. src/lib/rooms/session.svelte.ts — RoomSession (Svelte 5 runes, экземпляры клиента/канала/плеера — в $state.raw): автомат состояний docs/01 §6; вход «подписка → буфер → снимок → применение → буфер по version» (docs/01 §5.2); опрос снимка каждые SNAPSHOT_POLL_MS; повторный вход при CLOSED/ERROR/TIMED_OUT, online, visibilitychange; остановка таймеров/подписок при destroy; автопередача хоста (claim_host после HOST_ABSENT_CLAIM_MS отсутствия хоста; not_eligible — не ошибка); обработка room_not_found → состояние closed; leave_room на pagehide (best effort); производные данные для UI (участники с presence, роль, статусы).
+3. src/lib/testing: подключи RoomSession к FakeTransport в unit-тестах: порядок «подписка → буфер → снимок», потеря сообщений и догон снимком, переподключение, закрытие комнаты, автопередача хоста.
+4. Интеграционные тесты (Vitest, tests/integration/room-session.test.ts, против локального Supabase): два клиента входят в комнату, хост шлёт play/pause/seek, второй клиент получает состояние и вычисляет позицию; обрыв/повторное подключение (закрой канал вручную) → восстановление ≤ 5 с.
+5. При PUBLIC_E2E=1 экспонируй window.__cft с методами из docs/05 §5 (только в этом режиме; убедись, что в production-сборке кода нет).
+
+КРИТЕРИИ ПРИЁМКИ: verify:full зелёный (при запущенном локальном Supabase); в production-сборке нет window.__cft и кода FakePlayer/FakeTransport (проверь поиском по build/); никакие токены комнаты не логируются; README статус transport/rooms → ✅.
+
+САМОПРОВЕРКА: npx supabase start && npm run verify:full.
+
+ЭСКАЛАЦИЯ: если поведение Realtime (private-каналы, presence, setAuth) противоречит docs/01–03 так, что нужно менять ADR-0003/0004 — эскалируй с данными. Иное решай сам.
+
+РЕЗУЛЬТАТ: ветка agent/t2-4-transport-session, PR.
+```
+
+---
+
+## Фаза 3. Плееры
+
+### T3.1 Локальный MP4, отпечаток файла, фабрика
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T3.1: адаптер локального MP4 на Video.js 10, отпечаток файла и фабрика плееров.
+
+КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md; docs/04-players.md (§1–§3, §6–§8); docs/decisions/0001-player-library.md; docs/05-testing.md; src/lib/ports/player.ts; src/lib/testing/fake-player.ts. API Video.js 10 молодой: перед кодом подключи skill Video.js (npx @videojs/cli agents init — изучи --help; режим для Svelte) и официальную документацию videojs.org; не полагайся на память.
+
+ЗАДАЧА:
+1. Установи Video.js 10 (точные версии, без диапазонов) и необходимые пакеты для Svelte.
+2. src/lib/players/videojs-local.ts — адаптер, реализующий ports/player: load(source, {file}) через blob URL; capabilities {softRate:true, timePrecisionSec≈0.01, hideNativeControls:true, reliableSeekEvent:true}; статусы и события (play/pause/seeked/duration/error) из событий медиа-элемента; проверки после loadedmetadata (videoWidth>0, конечная duration); destroy() освобождает blob URL и слушатели. Нативные контролы скрыты (свои контролы делаются в T4.2).
+3. src/lib/files/fingerprint.ts — computeFingerprint(file) по docs/04 §3 (SHA-256 через Web Crypto; size + до 8 фрагментов по 1 МиБ; ≤ 8 МиБ — файл целиком; hex нижнего регистра) + matchFingerprint(source, fingerprint, durationSec) с допуском 0.5 с. Unit-тесты по docs/05 §3 «Отпечаток».
+4. src/lib/players/factory.ts — createPlayer(source): выбор адаптера по source.type; при PUBLIC_E2E=1 для youtube/vk — FakePlayer через динамический import (в production-бандл не попадает). Для youtube/vk пока бросай понятную ошибку «TODO(T3.2/T3.3)» (вне режима E2E).
+5. Dev-страница проверки src/routes/dev/player/+page.svelte (доступна только при import.meta.env.DEV или PUBLIC_E2E=1; иначе 404) + Playwright-тест tests/e2e/mp4-adapter.spec.ts на фикстуре sample.mp4: play/pause/seek/ошибка неподдерживаемого файла/события; проверка корректного освобождения ресурсов.
+6. Правило обработки не-MP4 файла: понятное сообщение (строки в i18n/ru.ts) с подсказкой ffmpeg из docs/04 §3.
+
+КРИТЕРИИ ПРИЁМКИ: verify:full зелёный; адаптер проходит общий набор «контрактных» тестов (создай переиспользуемый набор src/lib/players/contract.test-suite.ts, который в дальнейшем гоняется для каждого адаптера и FakePlayer); production-сборка не содержит FakePlayer; README статус players → «MP4 ✅».
+
+САМОПРОВЕРКА: bash scripts/make-fixture.sh && npm run verify:full; поиск по build/ на строку FakePlayer.
+
+ЭСКАЛАЦИЯ: если Video.js 10 принципиально не позволяет получить нужные события/контроль (ADR-0001) — используй запасной вариант (чистый <video>) за тем же контрактом, запиши решение в ADR-0001 и продолжай; эскалация не нужна, пока контракт Player не меняется.
+
+РЕЗУЛЬТАТ: ветка agent/t3-1-mp4-player, PR.
+```
+
+### T3.2 YouTube
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T3.2: источник YouTube.
+
+КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md; docs/04-players.md (§1–§2, §4, §7); docs/decisions/0001-player-library.md; docs/06-deployment.md (§3 Referrer-Policy); src/lib/players/*; контрактный набор тестов src/lib/players/contract.test-suite.ts. Для Video.js <youtube-video> и IFrame API используй официальную документацию/skill Video.js.
+
+ЗАДАЧА:
+1. src/lib/players/parse-url.ts — parseYouTubeUrl по docs/04 §4 (все формы ссылок, белый список доменов, только videoId из 11 символов, параметры отбрасываются). Тесты: валидные формы, враждебные строки (javascript:, youtube.com.evil.test, userinfo@, юникод-омографы, слишком длинные, пустые).
+2. src/lib/players/youtube.ts — адаптер по контракту Player (Video.js <youtube-video>; при нехватке API — прямой IFrame API с записью в ADR-0001): embed собирается из videoId; controls=0, playsinline=1, rel=0, origin; capabilities {softRate:false, timePrecisionSec≈0.01, hideNativeControls:true, reliableSeekEvent:false}; детектирование seek по скачку времени; обработка ошибок плеера (101/150/100/2) → error с понятным сообщением; прямые эфиры (duration не конечна/0) → error «не поддерживаются»; эвристика рекламы → статус ad и немедленный ресинк по возврату в playing; onAutoplayBlocked (если доступно) → понятный сигнал для UI.
+3. Подключи адаптер в factory.ts. Адаптер обязан пройти контрактный набор тестов.
+4. Предпроверка oEmbed — опциональна: реализуй, только если CORS позволяет; иначе пропусти и задокументируй в docs/04 §4.
+5. Ручная проверка с реальной сетью (если доступна через Playwright MCP): обычное видео, видео с запретом встраивания, несуществующий ID — результаты в PR. Автоматические тесты не должны зависеть от сети (используй FakePlayer и юнит-тесты парсера).
+
+КРИТЕРИИ ПРИЁМКИ: verify:full зелёный; контрактный набор проходит; парсер покрыт тестами; нигде в коде нет подстановки сырой строки пользователя в iframe src; docs/04 §2–§4 обновлены под фактическое поведение; README статус players → «MP4, YouTube ✅».
+
+САМОПРОВЕРКА: npm run verify:full; поиск по src/ на iframe src/innerHTML с пользовательскими данными.
+
+ЭСКАЛАЦИЯ: если для надёжной работы YouTube необходим перехват кликов поверх iframe и это противоречит условиям встраивания (документ docs/04 §4) — реализуй откат действий не-хоста без перекрытия плеера и опиши в PR; эскалация не нужна.
+
+РЕЗУЛЬТАТ: ветка agent/t3-2-youtube, PR.
+```
+
+### T3.3 VK Видео (за флагом)
+
+```text
+Ты — агент-исполнитель проекта Cinema for Two. Задача T3.3: источник VK Видео за feature flag PUBLIC_FEATURE_VK.
+
+КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md; docs/04-players.md (§1–§2, §5); docs/02-protocol.md (§6.3 — пороги для timePrecisionSec ≥ 1); docs/06-deployment.md (§3 CSP); src/lib/players/*. ОБЯЗАТЕЛЬНО прочитай актуальную документацию VK виджета видео (dev.vk.ru/en/widgets/video): домены, URL скрипта videoplayer.js, список методов и событий. Документация меняется — доверяй ей больше, чем docs/04, и при расхождении обнови docs/04.
+
+ЗАДАЧА:
+1. parseVkUrl в src/lib/players/parse-url.ts по docs/04 §5 (все формы, hash, белый список доменов) + тесты (валидные, с hash, враждебные, чужие домены).
+2. src/lib/players/vk.ts — адаптер: iframe video_ext.php с js_api=1, собранный из ownerId/videoId/hash; динамическая загрузка videoplayer.js только при выборе VK-источника; capabilities {softRate:false, timePrecisionSec:1, hideNativeControls:false, reliableSeekEvent:false}; маппинг событий VK (старт/пауза/продолжение/конец/timeupdate/реклама/ошибка) на события контракта; статус ad по событиям рекламы; таймаут инициализации ≈10 с → error с подсказкой про браузеры (Firefox/Safari могут блокировать виджет); уничтожение iframe и слушателей в destroy().
+3. Флаг: при PUBLIC_FEATURE_VK != "1" источник VK не предлагается в UI и отклоняется в фабрике понятной ошибкой. Серверная валидация VK-источника остаётся включённой всегда.
+4. FakePlayer-пресет VK уже существует (T2.3): добавь тесты SyncEngine «VK-профиль» с целыми секундами, если их ещё нет.
+5. Обнови CSP-черновик в docs/06-deployment.md §3 фактическими доменами VK.
+
+КРИТЕРИИ ПРИЁМКИ: verify:full зелёный; контрактный набор тестов проходит (с учётом точности 1 с); парсер покрыт; docs/04 §5 соответствует действительности; README статус players → «MP4, YouTube, VK (флаг) ✅».
+
+САМОПРОВЕРКА: npm run verify:full; ручная проверка (если сеть доступна через Playwright MCP) с публичным VK-видео в Chromium; результат и ограничения — в PR.
+
+ЭСКАЛАЦИЯ: если VK-виджет технически недоступен для встраивания (изменение API/политик, обязательная авторизация) — остановись и эскалируй с вариантами: оставить за флагом выключенным / убрать из MVP. Иное решай сам.
+
+РЕЗУЛЬТАТ: ветка agent/t3-3-vk, PR.
+```

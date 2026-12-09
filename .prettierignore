@@ -1,0 +1,18 @@
+# Package Managers
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+bun.lock
+bun.lockb
+
+# Miscellaneous
+/static/
+
+# Hand-written project documentation and generated assets.
+# They are reviewed as prose, not reformatted by Prettier.
+AGENTS.md
+README.md
+/docs/
+/.agents/
+skills-lock.json
+PROJECT.code-workspace

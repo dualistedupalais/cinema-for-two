@@ -1,0 +1,129 @@
+# 01. Архитектура
+
+> Целевая архитектура. Реализация начинается с задач фаз 0–2 из [autonomous-roadmap.md](autonomous-roadmap.md).
+
+## 1. Принципы
+
+1. **Сервер авторитетен.** Состояние комнаты хранится в Postgres и меняется только RPC-командой хоста. Broadcast — уведомление о подтверждённом состоянии, а не источник правды.
+2. **Хранить якорь, а не «текущее время».** Позиция вычисляется: `anchorPosition + (serverNow − anchorAt) × rate` в состоянии `playing`.
+3. **Не ждём.** Каждый клиент самостоятельно догоняет ожидаемую позицию (ADR-0006).
+4. **Ядро чистое.** `protocol` и `sync` — TypeScript без Svelte/DOM/Supabase. Внешний мир — через `Transport`, `Clock`, `Player`.
+5. **Адаптеры за контрактом.** Video.js, YouTube, VK, Supabase заменяемы, не просачиваются в ядро.
+6. **Всё входящее — недоверенное.** Валидация Zod на границе, версия протокола в каждом событии.
+
+## 2. Контейнерная схема
+
+```
+┌────────────────────────── Браузер ───────────────────────────┐
+│  routes (/, /r/[token])                                       │
+│     │                                                          │
+│  ui (shadcn-svelte, компоненты)                               │
+│     │ читает реактивное состояние                              │
+│  rooms/RoomSession (.svelte.ts)  ← склейка                    │
+│     ├── sync/SyncEngine + ClockSync   (чистый TS)             │
+│     ├── transport/Transport ──────────┐                       │
+│     ├── players/Player (адаптеры)     │                       │
+│     ├── files/fingerprint             │                       │
+│     └── chat                          │                       │
+└───────────────────────────────────────┼───────────────────────┘
+                                        │ HTTPS (RPC) + WebSocket (Realtime)
+┌───────────────────────────────────────▼───────────────────────┐
+│ Supabase                                                       │
+│  Auth (anonymous) · Postgres (rooms, room_members, room_state) │
+│  RPC: create_room, join_room, get_room_snapshot,              │
+│       apply_room_command, claim_host, leave_room, server_time_ms│
+│  Realtime: room:{id}:state (сервер→клиент), room:{id}:live     │
+│  pg_cron: prune_stale()                                        │
+└────────────────────────────────────────────────────────────────┘
+Внешние источники видео: YouTube IFrame / Video.js, VK iframe + JS API, локальный файл (blob URL)
+```
+
+## 3. Модули и ответственность
+
+| Модуль | Ответственность | Ключевые типы |
+|---|---|---|
+| `protocol` | Типы и Zod-схемы `RoomState`, `RoomCommand`, событий, presence; `positionAt()`; константы | `RoomState`, `RoomCommand`, `VideoSource` |
+| `sync/clock` | Оценка смещения серверных часов по RPC-ответам (минимальный RTT) | `ClockSync` |
+| `sync/engine` | Применение состояния к плееру, коррекция дрейфа, защита от эха, постановка команд хоста в очередь | `SyncEngine`, `SyncConfig` |
+| `transport` | Подписка на каналы, вызовы RPC, статусы соединения; реализации Supabase и Fake | `Transport` |
+| `rooms` | Жизненный цикл сессии: join → подписка → снимок → буфер событий → живой режим; переподключение; опрос снимка раз в 30 с; автопередача хоста; реактивные данные для UI | `RoomSession` |
+| `players` | Единый контракт `Player`, адаптеры, парсеры URL, фабрика | `Player`, `PlayerCapabilities` |
+| `files` | Отпечаток локального MP4 | `computeFingerprint()` |
+| `chat` | Отправка/приём/ограничение частоты, буфер в памяти | `ChatStore` |
+| `supabase` | Клиент, анонимный вход с Turnstile, хранение сессии | `getClient()`, `ensureSession()` |
+
+## 4. Источники правды
+
+| Данные | Источник правды | Копии |
+|---|---|---|
+| Состояние воспроизведения (`RoomState`) | Postgres `room_state` | Broadcast `state`, локальная копия в `SyncEngine` |
+| Состав комнаты, хост | Postgres `room_members`, `rooms.host_id` | Presence (онлайн-статус) |
+| Онлайн-статус и состояние плеера/файла | Presence (эфемерно) | — |
+| Чат | Никто (эфемерно) | Память клиентов |
+| Время | Серверные часы (`server_time_ms`) | `ClockSync` на клиенте |
+| Локальный файл | Файловая система пользователя | blob URL в памяти страницы |
+
+## 5. Ключевые потоки
+
+### 5.1 Создание и вход
+1. Клиент: `ensureSession()` (анонимный вход + Turnstile, сессия в `localStorage`).
+2. `create_room(title, nickname, max_participants)` → `{roomId, joinToken}`; хост автоматически участник.
+3. Другой участник открывает `/r/<token>` → экран «Присоединиться» (жест пользователя; нужен и для автозапуска медиа) → `join_room(token, nickname)` → `{roomId, snapshot}` либо ошибка (`room_not_found`, `room_full`).
+
+### 5.2 Вход в живой режим (порядок обязателен)
+1. Установить авторизацию Realtime (`setAuth`) → подписаться на `room:{id}:state` и `room:{id}:live` (private).
+2. **Буферизовать** входящие `state`-события.
+3. Запросить `get_room_snapshot`.
+4. Применить снимок; затем применить буфер, оставив только события с `version` > версии снимка.
+5. Перейти в режим `online`; включить опрос снимка (30 с) и тик коррекции.
+
+### 5.3 Команда хоста
+```
+UI хоста ─► SyncEngine.enqueue(cmd) ─► Transport.rpc apply_room_command(roomId, expectedVersion, cmd)
+                                         │ сервер: проверка хоста, валидация, version+1, anchor
+                                         │         + realtime.send(room:{id}:state, {state})
+                                         ▼
+Все клиенты (и хост) ◄─ Broadcast state ─ SyncEngine.applyState(state) если state.version > текущей
+```
+Хост применяет оптимистично, но окончательным считается состояние от сервера. Одна команда «в полёте» за раз; при `version_conflict` берётся возвращённое состояние, действие пользователя отбрасывается.
+
+### 5.4 Цикл коррекции (каждый клиент)
+Каждые 500 мс (и по событиям плеера): `expected = positionAt(state, serverNow)`, `drift = player.position − expected`; далее правила из [02-protocol.md](02-protocol.md) §6: игнор / мягкая коррекция скоростью / жёсткий seek. Буферизация и реклама не блокируют других: по возвращении плеера в `playing` выполняется немедленный ресинк.
+
+### 5.5 Переподключение
+Статус канала `CLOSED/ERROR/TIMED_OUT`, событие `online` или возврат вкладки (`visibilitychange`) → повторить §5.2 с шага 1 (повторная подписка, повторный `track()` presence, снимок, сверка версии). Broadcast не доставляется повторно: единственный способ догнать — снимок.
+
+### 5.6 Локальный MP4
+Хост выбирает файл → считается отпечаток → `set_source({type:'local_mp4', fingerprint, name, size, durationSec})`. Остальные видят запрос «Выберите файл», выбирают свой, считают отпечаток, сравнивают (`fingerprint` и длительность ±0.5 с). Состояния файла: `none → hashing → mismatch | loading → ready | error`. Участник без файла просто не видит видео; остальных это не задерживает.
+
+## 6. Конечные автоматы
+
+**RoomSession:** `idle → authenticating → joining → syncing (подписка/снимок) → online ⇄ reconnecting → closed` (`closed` — комната удалена или участник покинул).
+
+**Player (общий):** `idle → loading → ready → playing ⇄ paused`, плюс `buffering`, `ad`, `ended`, `error`. Подробно — в [04-players.md](04-players.md).
+
+**Файл (только `local_mp4`):** см. §5.6.
+
+## 7. Обработка ошибок
+
+| Класс | Примеры | Поведение |
+|---|---|---|
+| Ожидаемые (результат) | `version_conflict`, `not_host`, `room_full`, `room_not_found`, `invalid_command` | Типизированный результат; понятное сообщение в UI |
+| Сетевые | Обрыв WebSocket, 429 анонимного входа | Повтор с экспоненциальной задержкой; статус `reconnecting`; сообщение пользователю |
+| Плеер | Видео недоступно для встраивания, неподдерживаемый файл, эфир | Статус `error` у этого участника, остальных не затрагивает; подсказка в UI |
+| Программные | Нарушение инварианта | Исключение → Sentry (без токена комнаты) |
+
+## 8. Тестовые «швы»
+
+`Transport`, `Clock`, `Player` внедряются в `SyncEngine`/`RoomSession`; в тестах — `FakeTransport` (с задержками, потерями, дублями, перестановками), `FakeClock`, `FakePlayer`. В e2e при `PUBLIC_E2E=1` для YouTube/VK подставляется `FakePlayer`, а `window.__cft` отдаёт состояние для проверок. Подробно — [05-testing.md](05-testing.md).
+
+## 9. Каталог ADR
+
+| ADR | Решение |
+|---|---|
+| [0001](decisions/0001-player-library.md) | Video.js 10 вместо Vidstack; VK — собственный адаптер |
+| [0002](decisions/0002-sveltekit-spa.md) | SvelteKit в SPA-режиме |
+| [0003](decisions/0003-server-authoritative-state.md) | Состояние через RPC + якорь + серверная рассылка |
+| [0004](decisions/0004-access-model.md) | Токен в URL, членство через RPC, private-каналы |
+| [0005](decisions/0005-control-model-host.md) | Управляет хост; автопередача |
+| [0006](decisions/0006-mvp-scope-and-no-wait.md) | Границы MVP, «не ждём», эфемерный чат, TTL |

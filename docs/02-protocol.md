@@ -1,0 +1,162 @@
+# 02. Протокол синхронизации
+
+Нормативный документ. Изменение типов, событий, порогов или правил применения — только вместе с правкой этого файла и повышением `PROTOCOL_VERSION`, если изменение несовместимо. Реализация: `src/lib/protocol/*` (типы, схемы, константы) и `src/lib/sync/*` (логика).
+
+## 1. Константы
+
+| Имя | Значение | Где |
+|---|---|---|
+| `PROTOCOL_VERSION` | `1` | `protocol/constants.ts`; в каждом событии поле `v` |
+| `MAX_PARTICIPANTS_DEFAULT` / `_MAX` | `8` / `20` | `protocol/constants.ts` (допущение A1) |
+| `TICK_INTERVAL_MS` | `500` | период цикла коррекции |
+| `SNAPSHOT_POLL_MS` | `30000` | опрос снимка (страховка + `last_seen`/`last_active`) |
+| `SEEK_DEBOUNCE_MS` | `250` | задержка отправки seek хоста |
+| `SEEK_COOLDOWN_MS` | `3000` | пауза коррекции после нашего seek |
+| `ECHO_WINDOW_MS` | `1000` | окно подавления эха событий плеера |
+| `HOST_ABSENT_CLAIM_MS` | `150000` | через сколько клиенты пытаются `claim_host` |
+| `HOST_ABSENT_SERVER_MS` | `180000` | серверное условие `claim_host` (хост не виден) |
+| `CHAT_MAX_LEN` | `500` | символов |
+| `CHAT_RATE` | `5 / 10 с` | клиентский лимит отправки |
+| `PRESENCE_MIN_INTERVAL_MS` | `6000` | минимум между `track()` (лимит Free: 5 вызовов за 30 с) |
+
+## 2. Топики Realtime (все private)
+
+| Топик | Кто пишет | Кто читает | Содержимое |
+|---|---|---|---|
+| `room:{roomId}:state` | **только сервер** (`realtime.send` внутри RPC) | члены комнаты | событие `state` |
+| `room:{roomId}:live` | члены комнаты (клиенты) | члены комнаты | presence + broadcast `chat` |
+
+`roomId` — внутренний UUID, известен только членам (возвращается из `join_room`). Токен из URL в топиках не используется. Клиенты **не имеют права** писать в `:state` (политика RLS), поэтому подделать состояние нельзя.
+
+## 3. Типы
+
+```ts
+type VideoSource =
+  | { type: 'youtube';   videoId: string }                       // 11 символов [A-Za-z0-9_-]
+  | { type: 'vk';        ownerId: string; videoId: string; hash?: string }
+  | { type: 'local_mp4'; fingerprint: string; name: string; size: number; durationSec: number };
+
+type RoomState = {
+  version: number;          // монотонно растёт на 1 при каждой подтверждённой команде
+  hostId: string;           // auth.uid() хоста
+  source: VideoSource | null;
+  status: 'playing' | 'paused';
+  anchorPosition: number;   // секунды в момент anchorAtMs
+  anchorAtMs: number;       // epoch-миллисекунды по СЕРВЕРНЫМ часам
+  rate: number;             // в MVP всегда 1
+  updatedAtMs: number;
+};
+
+type RoomCommand =
+  | { type: 'play';  position: number }
+  | { type: 'pause'; position: number }
+  | { type: 'seek';  position: number }            // статус сохраняется
+  | { type: 'set_source'; source: VideoSource }    // → status 'paused', anchorPosition 0
+  | { type: 'transfer_host'; userId: string };
+```
+
+Позиция в любой момент:
+
+```
+positionAt(state, serverNowMs) =
+  state.status === 'playing'
+    ? state.anchorPosition + (serverNowMs − state.anchorAtMs) / 1000 × state.rate
+    : state.anchorPosition
+// затем ограничить [0, duration], если длительность известна
+```
+
+## 4. Сообщения
+
+Все события несут `v` (версия протокола). Получатель отбрасывает события с неизвестной мажорной версией и неизвестными типами (логирует один раз, без падения).
+
+**`:state` → событие `state`**
+```ts
+{ v: 1, state: RoomState }
+```
+
+**`:live` → presence** (`track()` только при смене значимых полей, не чаще `PRESENCE_MIN_INTERVAL_MS`, с объединением обновлений)
+```ts
+type PresenceMeta = {
+  v: 1;
+  nickname: string;                         // ≤ 32 символов
+  joinedAtMs: number;
+  fileStatus: 'n/a' | 'none' | 'hashing' | 'mismatch' | 'loading' | 'ready' | 'error';
+  playerStatus: 'idle' | 'loading' | 'ready' | 'playing' | 'paused' | 'buffering' | 'ad' | 'ended' | 'error' | 'catching_up';
+};
+```
+Ключ presence — `userId`. Никакого таймкода в presence.
+
+**`:live` → broadcast `chat`**
+```ts
+{ v: 1, id: string /* uuid */, nickname: string, text: string /* ≤ 500 */, ts: number /* локальное время отправителя, только для отображения */ }
+```
+Идентичность отправителя в payload **не проверяется** (ограничение модели угроз, см. `03-data-and-security.md` §7). Получатель: рендерит только как текст; отбрасывает сообщения длиннее лимита; игнорирует отправителя, приславшего > 10 сообщений за 10 с.
+
+## 5. RPC (контракт; SQL — в `03-data-and-security.md`)
+
+| RPC | Вход | Ответ | Ошибки |
+|---|---|---|---|
+| `server_time_ms()` | — | `number` | — |
+| `create_room(title, nickname, max_participants)` | `title ≤ 80`, `nickname ≤ 32`, `2..20` | `{ roomId, joinToken, state, serverNowMs }` | `invalid_input` |
+| `join_room(token, nickname)` | токен, ник | `{ roomId, state, serverNowMs }` | `room_not_found`, `room_full`, `invalid_input` |
+| `get_room_snapshot(roomId)` | — | `{ state, members, serverNowMs }` | `room_not_found`, `not_member` |
+| `apply_room_command(roomId, expectedVersion, command)` | см. §3 | `{ ok: true, state, serverNowMs }` либо `{ ok: false, code, state?, serverNowMs }` | `not_host`, `version_conflict`, `invalid_command`, `room_not_found`, `not_member` |
+| `claim_host(roomId)` | — | как `apply_room_command` | `not_eligible`, `room_not_found`, `not_member` |
+| `leave_room(roomId)` | — | `{ ok: true }` | — |
+
+Каждый ответ с `serverNowMs` — это ещё и замер для `ClockSync`. `get_room_snapshot`, `join_room`, `apply_room_command` обновляют `rooms.last_active_at` и `room_members.last_seen_at`.
+
+## 6. Правила применения и коррекции (SyncEngine)
+
+### 6.1 Принятие состояния
+- Локальное состояние заменяется, только если `incoming.version > local.version`. Дубликаты и «старые» события игнорируются.
+- Если после снимка/переподключения `incoming.version > local.version + 1` для события — это нормально (события могли потеряться): просто применяем последнее, снимок уже сверен.
+- При смене `source` (по `version`) плеер пересоздаётся/перезагружается; последующие правила действуют после статуса `ready`.
+
+### 6.2 Часы (ClockSync)
+- Замер: `t0 = clock.mono()` перед RPC, `t1` после, `s = serverNowMs` из ответа; `offset = s − (t0 + t1)/2`, `rtt = t1 − t0`.
+- Храним последние 8 замеров; используем `offset` замера с минимальным `rtt`. Замеры с `rtt > 2000 мс` отбрасываем.
+- `serverNow() = clock.mono() + offset`. `Date.now()` клиента не используется.
+- Источники замеров: каждый ответ RPC, плюс 3 замера подряд при входе (`server_time_ms`).
+
+### 6.3 Конфигурация порогов (зависит от `capabilities` плеера)
+
+| Параметр | Если `softRate` | Если нет `softRate` | Для `timePrecisionSec ≥ 1` (VK) |
+|---|---|---|---|
+| `ignoreBelow` | 0.3 с | 0.3 с | `max(0.3, timePrecisionSec)` = 1 с |
+| `hardAbove` | 2.0 с | 1.0 с | `max(1.0, 2 × timePrecisionSec)` = 2 с |
+| Мягкая коррекция | `rate = 1 ± 0.05` в зоне `[ignoreBelow, hardAbove]`; возврат к `1` при `|drift| < 0.15` | не применяется | не применяется |
+
+`softRate = true` только если плеер подтверждённо поддерживает дробную скорость (локальный `<video>` через Video.js — да; YouTube — нет, т.к. доступны дискретные значения; VK — нет).
+
+### 6.4 Алгоритм тика (каждые `TICK_INTERVAL_MS`, если плеер `ready`)
+1. `expected = positionAt(state, serverNow())`; `drift = player.getPosition() − expected` (плюс — плеер впереди).
+2. Если `state.status === 'paused'`: плеер должен быть на паузе; если `|drift| > 0.5` → `seek(expected)`; если плеер играет → `pause()`.
+3. Если `playing`:
+   - плеер на паузе (не по причине буферизации/рекламы) → `play()` (при `NotAllowedError` — показать кнопку «Нажмите, чтобы продолжить»);
+   - если идёт `SEEK_COOLDOWN` — пропустить коррекцию;
+   - `|drift| < ignoreBelow` → при активной мягкой коррекции вернуть `rate = 1`;
+   - `ignoreBelow ≤ |drift| ≤ hardAbove` и `softRate` → `setRate(drift > 0 ? 0.95 : 1.05)`;
+   - `|drift| > hardAbove` → `seek(expected)`, запустить cooldown.
+4. Статусы `buffering`/`ad`/`loading` — коррекция не выполняется, присутствие помечается `catching_up`/`ad`; **остальных участников это не затрагивает**.
+5. При возврате плеера в `playing` (после буферизации/рекламы/загрузки) — немедленный внеочередной тик без cooldown.
+
+### 6.5 Защита от эха и действия не-хоста
+`EchoGuard`: перед каждым вызовом `play/pause/seek` движок регистрирует «ожидаемое событие» на `ECHO_WINDOW_MS`. Событие плеера, совпавшее с ожиданием, — эхо (игнорируется). Остальные — действия пользователя:
+- **хост:** `pause` → команда `pause(position)`; `play` → `play(position)`; `seeked` → `seek(position)` с дебаунсом `SEEK_DEBOUNCE_MS`. Одна команда в полёте; следующие объединяются (берётся последняя актуальная).
+- **не хост:** действие откатывается (повторное применение состояния), показывается подсказка «Управляет хост». Для плееров без возможности скрыть нативные контролы (VK) это основной механизм.
+
+### 6.5.1 Конец видео
+Если у хоста плеер перешёл в `ended` — хост отправляет `pause(duration)`. Не-хосты клампят позицию по длительности и ждут команды.
+
+### 6.6 Вход и повторный вход
+Порядок строго как в `01-architecture.md` §5.2: подписка → буфер → снимок → применение → буфер с `version` > снимка.
+
+### 6.7 Автопередача хоста
+Если в presence/снимке хост отсутствует дольше `HOST_ABSENT_CLAIM_MS`, **каждый** клиент вызывает `claim_host`. Сервер выдаёт управление, только если: хост не виден ≥ `HOST_ABSENT_SERVER_MS` (по `last_seen_at`) и вызывающий — участник с самым ранним `joined_at` среди недавно активных. Остальные получают `not_eligible` (не ошибка).
+
+## 7. Что не делает протокол
+Heartbeat-рассылки; передача таймкода через Presence; синхронизация скорости, громкости, полноэкранного режима, субтитров (всё локально у каждого).
+
+## 8. Совместимость и эволюция
+Клиенты разных версий сосуществуют после деплоя. Правила: новые необязательные поля — без смены версии; новые типы событий — клиенты игнорируют неизвестные; несовместимое изменение → `PROTOCOL_VERSION + 1` и период поддержки двух версий; миграции БД — только «расширить → мигрировать → сжать» (см. `06-deployment.md`).

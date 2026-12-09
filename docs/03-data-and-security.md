@@ -1,0 +1,193 @@
+# 03. Данные и безопасность
+
+> Целевая схема. SQL ниже — **эскиз**, фиксирующий структуру и правила. Точный синтаксис (особенно `realtime.send`, `realtime.topic()`, `cron.schedule`, права на функции) агент обязан сверить с актуальной документацией Supabase через Supabase MCP (`search_docs`) до написания миграции. Миграции живут в `supabase/migrations/`.
+
+## 1. Принципы
+
+1. RLS включён на **каждой** таблице схемы `public`. Прямых `insert/update/delete` для клиента нет — только RPC.
+2. Все RPC: `security definer`, `set search_path = ''`, полностью квалифицированные имена, первая проверка — `auth.uid() is not null`. `revoke all … from public, anon; grant execute … to authenticated` (единственное исключение — `server_time_ms`: доступна и роли `anon` для keep-alive, см. `06-deployment.md` §5).
+3. Все входные данные RPC валидируются на сервере независимо от клиентской Zod-схемы (defence in depth).
+4. Realtime — только private-каналы; политики на `realtime.messages`; в настройках проекта включён режим «только private».
+5. Анонимные пользователи в Supabase получают роль `authenticated`. Сейчас других пользователей нет, поэтому политики `to authenticated` достаточны. **Если появятся постоянные аккаунты** — различать по `auth.jwt() ->> 'is_anonymous'` и пересмотреть политики.
+
+## 2. Схема
+
+```sql
+-- Комнаты
+create table public.rooms (
+  id               uuid primary key default gen_random_uuid(),
+  join_token       text not null unique,                       -- 32 hex (replace(gen_random_uuid()::text,'-','')), секрет доступа
+  title            text not null default '' check (char_length(title) <= 80),
+  host_id          uuid not null,                              -- auth.uid(); без FK, чтобы очистка анонимов не ломала комнаты
+  max_participants int  not null default 8 check (max_participants between 2 and 20),
+  created_at       timestamptz not null default now(),
+  last_active_at   timestamptz not null default now()
+);
+create index rooms_last_active_idx on public.rooms (last_active_at);
+
+-- Участники
+create table public.room_members (
+  room_id      uuid not null references public.rooms(id) on delete cascade,
+  user_id      uuid not null,
+  nickname     text not null check (char_length(nickname) between 1 and 32),
+  joined_at    timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  primary key (room_id, user_id)
+);
+create index room_members_user_idx on public.room_members (user_id);
+
+-- Состояние воспроизведения (одна строка на комнату)
+create table public.room_state (
+  room_id         uuid primary key references public.rooms(id) on delete cascade,
+  version         bigint not null default 0,
+  source          jsonb,                                       -- валидируется в RPC
+  status          text not null default 'paused' check (status in ('playing','paused')),
+  anchor_position double precision not null default 0 check (anchor_position >= 0),
+  anchor_at       timestamptz not null default now(),
+  rate            real not null default 1,
+  updated_at      timestamptz not null default now()
+);
+
+alter table public.rooms        enable row level security;
+alter table public.room_members enable row level security;
+alter table public.room_state   enable row level security;
+```
+
+**Хелперы** (во избежание рекурсии RLS и для политик Realtime):
+
+```sql
+create function public.is_room_member(p_room_id uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.room_members m
+                 where m.room_id = p_room_id and m.user_id = (select auth.uid()));
+$$;
+
+create function public.realtime_topic_room_id(p_topic text) returns uuid
+language sql immutable set search_path = '' as $$
+  select case
+    when p_topic ~ '^room:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(state|live)$'
+    then split_part(p_topic, ':', 2)::uuid
+  end;   -- null для чужих/некорректных топиков → доступ запрещён
+$$;
+```
+
+**Политики таблиц** (только `select`; остальное запрещено отсутствием политик):
+
+```sql
+create policy rooms_select_members on public.rooms
+  for select to authenticated using (public.is_room_member(id));
+create policy members_select_members on public.room_members
+  for select to authenticated using (public.is_room_member(room_id));
+create policy state_select_members on public.room_state
+  for select to authenticated using (public.is_room_member(room_id));
+
+revoke all on public.rooms, public.room_members, public.room_state from anon, authenticated;
+grant select on public.rooms, public.room_members, public.room_state to authenticated;
+```
+
+## 3. Политики Realtime (`realtime.messages`)
+
+```sql
+-- Читать (broadcast и presence) любой из двух топиков комнаты может только её участник
+create policy "room members read" on realtime.messages
+  for select to authenticated
+  using (
+    realtime.messages.extension in ('broadcast','presence')
+    and public.is_room_member(public.realtime_topic_room_id((select realtime.topic())))
+  );
+
+-- Писать клиенты могут ТОЛЬКО в :live (чат и presence). В :state пишет сервер из RPC.
+create policy "room members write live" on realtime.messages
+  for insert to authenticated
+  with check (
+    realtime.messages.extension in ('broadcast','presence')
+    and (select realtime.topic()) like 'room:%:live'
+    and public.is_room_member(public.realtime_topic_room_id((select realtime.topic())))
+  );
+```
+
+Клиентская сторона: `supabase.realtime.setAuth()` до подписки; `channel(topic, { config: { private: true } })`. В настройках проекта: Realtime → «Allow public access» выключено.
+
+## 4. RPC (контракты — в `02-protocol.md` §5)
+
+| Функция | Ключевая логика |
+|---|---|
+| `server_time_ms() → bigint` | `floor(extract(epoch from clock_timestamp()) * 1000)` |
+| `create_room(title, nickname, max)` | Валидация; `join_token` = 32 hex; вставка `rooms`, `room_members` (хост), `room_state`; возврат `roomId`, `joinToken`, состояние |
+| `join_room(token, nickname)` | Найти комнату по токену; `select … for update` по строке комнаты (защита от гонки за последнее место); посчитать **активных** участников (`last_seen_at > now() − 5 мин`, исключая себя); `room_full` при достижении лимита; upsert участника; обновить `last_active_at`, `last_seen_at` |
+| `get_room_snapshot(roomId)` | Проверка членства; обновить `last_seen_at` / `last_active_at`; вернуть состояние + список участников |
+| `apply_room_command(roomId, expectedVersion, cmd)` | См. §4.1 |
+| `claim_host(roomId)` | Проверки: членство; хоста нет среди участников **или** его `last_seen_at < now() − 3 мин`; вызывающий — активный участник (`last_seen_at > now() − 90 с`) с минимальным `joined_at`. Затем `host_id := auth.uid()`, `version+1`, рассылка состояния |
+| `leave_room(roomId)` | Удалить свою строку из `room_members` (best effort из `pagehide`) |
+| `prune_stale()` | см. §6 |
+
+### 4.1 `apply_room_command` — порядок проверок
+1. `auth.uid()` не null; `select … from rooms for update` (сериализация команд комнаты); нет комнаты → `room_not_found`.
+2. Вызывающий — участник → иначе `not_member`.
+3. `rooms.host_id = auth.uid()` → иначе `not_host`.
+4. `expectedVersion = room_state.version` → иначе `{ ok:false, code:'version_conflict', state }`.
+5. Валидация команды (§5). Некорректно → `invalid_command`.
+6. Применение: `play/pause/seek` → `anchor_position := position`, `anchor_at := clock_timestamp()`, `status` по команде (для `seek` — прежний); `set_source` → валидный `source`, `status := 'paused'`, `anchor_position := 0`; `transfer_host` → целевой пользователь должен быть участником, `host_id := target`.
+7. `version := version + 1`, `updated_at := now()`; обновить `rooms.last_active_at`.
+8. `perform realtime.send(jsonb_build_object('v',1,'state',<RoomState json>), 'state', 'room:'||room_id||':state', true)`; вернуть `{ ok:true, state, serverNowMs }`.
+
+Формат JSON состояния (camelCase, `anchorAtMs` = миллисекунды epoch от `anchor_at`) строится одной функцией `public.room_state_json(roomId)`, чтобы RPC-ответ и Broadcast были идентичны.
+
+## 5. Серверная валидация ввода
+
+| Поле | Правило |
+|---|---|
+| `nickname` | 1–32 символов после `btrim`; без управляющих символов |
+| `title` | 0–80 символов |
+| `max_participants` | целое 2–20 |
+| `position` | конечное число, `0 ≤ p ≤ 43200` (12 ч) |
+| `youtube.videoId` | `^[A-Za-z0-9_-]{11}$` |
+| `vk.ownerId` / `vk.videoId` | `^-?[0-9]{1,20}$` / `^[0-9]{1,20}$` |
+| `vk.hash` (опц.) | `^[A-Za-z0-9]{6,64}$` |
+| `local_mp4.fingerprint` | `^[0-9a-f]{64}$` |
+| `local_mp4.name` | ≤ 255 символов |
+| `local_mp4.size` | целое, `0 < size ≤ 2^40` |
+| `local_mp4.durationSec` | `0 < d ≤ 86400` |
+| `source` целиком | только поля из схемы; лишние ключи отбрасываются; размер JSON ≤ 1 КБ |
+
+## 6. Фоновые задачи (`pg_cron`)
+
+`prune_stale()` каждые 5 минут (расписание задаётся в миграции):
+- `delete from public.rooms where last_active_at < now() - interval '1 hour'` (каскадом уйдут участники и состояние) — реализует «живёт час после ухода» (D3).
+- `delete from public.room_members where last_seen_at < now() - interval '15 minutes'` — освобождает места.
+- (Опционально, решение в T1.3) очистка старых анонимных пользователей `auth.users` с `is_anonymous = true` без активности > 30 дней; проверить допустимость и права по документации.
+
+Клиент, получивший `room_not_found` при очередном снимке, показывает «Комната закрыта».
+
+## 7. Модель угроз
+
+| Угроза | Вектор | Мера | Остаточный риск |
+|---|---|---|---|
+| Чужой вход в комнату | Перебор токена | 122 бита случайности; токен не светится в топиках; `Referrer-Policy: strict-origin-when-cross-origin` (токен не уходит в Referer на YouTube/VK) | Утечка ссылки самим пользователем (приемлемо) |
+| Чтение/запись канала посторонним | Подписка на топик | private-каналы + RLS `realtime.messages`; `roomId` неизвестен посторонним | — |
+| Подделка состояния | Клиент шлёт `state` | Клиенты не имеют права писать в `:state` (политика); применение только по возрастанию `version` | — |
+| Захват управления | Не-хост вызывает RPC | Проверка `host_id = auth.uid()` в `apply_room_command` | — |
+| Подделка отправителя чата | Свой payload `chat` | Не защищено (Broadcast не аутентифицирует поле `nickname`) | **Принято для MVP**: участники комнаты — доверенный круг; UI не выдаёт ник за подтверждённую личность |
+| Флуд чата | Много сообщений | Клиентский лимит; приёмник игнорирует флудера | Прямой флуд из консоли возможен (принято) |
+| Флуд командами хоста | Много RPC | Сериализация по комнате, дебаунс на клиенте | Серверного rate limit в MVP нет (риск R1) |
+| XSS | Ник, название, чат, названия файлов | Только текстовый вывод (`{text}`), без `{@html}`; CSP | — |
+| Инъекция источника | Вредоносный `source` | Серверная и клиентская валидация; embed-URL собирается из ID по белому списку доменов | — |
+| Спам анонимными аккаунтами | Массовый `signInAnonymously` | Turnstile; лимит Supabase (30 в час на IP); очистка старых анонимов | Честные пользователи за общим NAT могут получить 429 → UI повторяет попытку и объясняет |
+| Утечка токена в телеметрию | Sentry, консоль | `beforeSend`/`beforeBreadcrumb` вырезают `/r/<token>`; Replay выключен | — |
+| Утечка секретов агентом | `service_role`, пароль БД | Правила `AGENTS.md`; Supabase MCP только dev + read-only; секреты не в репозитории | — |
+| Clickjacking | Встраивание сайта | CSP `frame-ancestors 'none'` | — |
+| Потеря роли хоста | Очистка браузера | Автопередача хоста (A2) | Вернуть роль нельзя (ограничение MVP) |
+
+## 8. Секреты и ключи
+
+| Значение | Публично? | Где хранится | Кто использует |
+|---|---|---|---|
+| `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY` (anon/publishable) | да | `.env.local`, Vercel env | клиент |
+| `PUBLIC_TURNSTILE_SITE_KEY` | да | `.env.local`, Vercel env | клиент |
+| Turnstile **secret** | **нет** | Настройки Supabase Auth (панель) | Supabase |
+| `service_role` / secret key / пароль БД | **нет** | Не использовать в проекте; не передавать агентам | никто |
+| `PUBLIC_SENTRY_DSN` | да | env | клиент |
+| `SENTRY_AUTH_TOKEN` | **нет** | Vercel/GitHub secrets | сборка (sourcemaps) |
+
+## 9. Тесты безопасности (pgTAP, см. T1.2)
+Минимальный набор: не-участник не читает `rooms/room_members/room_state`; клиент не может `insert/update/delete` напрямую; не-хост получает `not_host`; устаревшая версия → `version_conflict`; невалидные `source`/`position` → `invalid_command`; `room_full` при превышении; не-участник не может подписаться на топик (политика `realtime.messages`); клиент не может писать в `:state`; `prune_stale` удаляет простаивающие комнаты и не трогает активные; `claim_host` выдаёт управление только допустимому участнику.
