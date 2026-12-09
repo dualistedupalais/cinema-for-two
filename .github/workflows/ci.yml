@@ -52,11 +52,25 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
+  migration-check:
+    runs-on: ubuntu-latest
+    outputs:
+      has-migrations: ${{ steps.detect.outputs.has-migrations }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: detect
+        run: |
+          if compgen -G 'supabase/migrations/*.sql' >/dev/null; then
+            echo 'has-migrations=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'has-migrations=false' >> "$GITHUB_OUTPUT"
+          fi
+
   full:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    needs: verify
-    if: ${{ hashFiles('supabase/migrations/*.sql') != '' }}
+    needs: [verify, migration-check]
+    if: needs.migration-check.outputs.has-migrations == 'true'
     steps:
       - uses: actions/checkout@v4
 
