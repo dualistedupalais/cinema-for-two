@@ -128,7 +128,7 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 - [ ] **H6. (Позже)** prod-проект Supabase с теми же настройками; решение по тарифам (`06-deployment.md` §9).
 
 **Локальная машина**
-- [ ] **H7.** Установить Node LTS, Git, `gh`, Docker, ffmpeg.
+- [x] **H7.** Установить Node LTS, Git, `gh`, Docker, ffmpeg.
 - [ ] **H8.** Установить выбранного агента (OpenCode / Cline / …), авторизовать провайдеров; добавить MCP из §2.5 (Svelte, Supabase dev read-only, Playwright).
 - [ ] **H9.** Клонировать репозиторий, создать `.env.local` из `.env.example` (URL и публичный ключ dev-проекта, Turnstile site key).
 - [ ] **H10.** (Опционально) сделать макет в Google Stitch (`docs/autonomous-roadmap.md`, T4.4), экспортировать `DESIGN.md` в `docs/design/`.
