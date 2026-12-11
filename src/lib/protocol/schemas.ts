@@ -1,0 +1,234 @@
+import { z } from 'zod';
+import {
+	CHAT_MAX_LEN,
+	JOIN_TOKEN_PATTERN,
+	LOCAL_MP4_DURATION_MAX_SEC,
+	LOCAL_MP4_NAME_MAX_LEN,
+	LOCAL_MP4_SIZE_MAX_BYTES,
+	MAX_PARTICIPANTS_MAX,
+	MIN_PARTICIPANTS,
+	NICKNAME_MAX_LEN,
+	POSITION_MAX_SEC,
+	PROTOCOL_VERSION,
+	TITLE_MAX_LEN
+} from './constants';
+
+function hasControlCharacters(value: string): boolean {
+	for (const char of value) {
+		const code = char.codePointAt(0) ?? 0;
+		// POSIX [[:cntrl:]] covers ASCII controls and (in UTF-8 locales) C1 controls.
+		if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return true;
+	}
+	return false;
+}
+
+/** Mirrors PostgreSQL `btrim(nickname)`: only ASCII spaces at the edges, not all whitespace. */
+function trimAsciiSpaces(value: string): string {
+	let start = 0;
+	let end = value.length;
+	while (start < end && value.charCodeAt(start) === 0x20) start += 1;
+	while (end > start && value.charCodeAt(end - 1) === 0x20) end -= 1;
+	return value.slice(start, end);
+}
+
+const protocolVersionSchema = z.literal(PROTOCOL_VERSION);
+const serverNowMsSchema = z.number().int().nonnegative();
+const positionSchema = z.number().min(0).max(POSITION_MAX_SEC);
+const nicknameSchema = z
+	.string()
+	.transform(trimAsciiSpaces)
+	.pipe(
+		z
+			.string()
+			.min(1)
+			.max(NICKNAME_MAX_LEN)
+			.refine(
+				(value) => !hasControlCharacters(value),
+				'nickname must not contain control characters'
+			)
+	);
+
+/** Validated on both client and server; server copy lives in docs/03-data-and-security.md §5. */
+export const videoSourceSchema = z.discriminatedUnion('type', [
+	z.strictObject({
+		type: z.literal('youtube'),
+		videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/)
+	}),
+	z.strictObject({
+		type: z.literal('vk'),
+		ownerId: z.string().regex(/^-?[0-9]{1,20}$/),
+		videoId: z.string().regex(/^[0-9]{1,20}$/),
+		hash: z
+			.string()
+			.regex(/^[A-Za-z0-9]{6,64}$/)
+			.optional()
+	}),
+	z.strictObject({
+		type: z.literal('local_mp4'),
+		fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+		name: z.string().max(LOCAL_MP4_NAME_MAX_LEN),
+		size: z.number().int().positive().max(LOCAL_MP4_SIZE_MAX_BYTES),
+		durationSec: z.number().positive().max(LOCAL_MP4_DURATION_MAX_SEC)
+	})
+]);
+
+export const roomStateSchema = z.strictObject({
+	version: z.number().int().nonnegative(),
+	hostId: z.uuid(),
+	source: videoSourceSchema.nullable(),
+	status: z.enum(['playing', 'paused']),
+	anchorPosition: positionSchema,
+	anchorAtMs: z.number().int().nonnegative(),
+	rate: z.number().positive(),
+	updatedAtMs: z.number().int().nonnegative()
+});
+
+export const roomCommandSchema = z.discriminatedUnion('type', [
+	z.strictObject({ type: z.literal('play'), position: positionSchema }),
+	z.strictObject({ type: z.literal('pause'), position: positionSchema }),
+	z.strictObject({ type: z.literal('seek'), position: positionSchema }),
+	z.strictObject({ type: z.literal('set_source'), source: videoSourceSchema }),
+	z.strictObject({ type: z.literal('transfer_host'), userId: z.uuid() })
+]);
+
+export const fileStatusSchema = z.enum([
+	'n/a',
+	'none',
+	'hashing',
+	'mismatch',
+	'loading',
+	'ready',
+	'error'
+]);
+
+export const presencePlayerStatusSchema = z.enum([
+	'idle',
+	'loading',
+	'ready',
+	'playing',
+	'paused',
+	'buffering',
+	'ad',
+	'ended',
+	'error',
+	'catching_up'
+]);
+
+export const stateEventSchema = z.strictObject({
+	v: protocolVersionSchema,
+	state: roomStateSchema
+});
+
+export const presenceMetaSchema = z.strictObject({
+	v: protocolVersionSchema,
+	nickname: nicknameSchema,
+	joinedAtMs: z.number().int().nonnegative(),
+	fileStatus: fileStatusSchema,
+	playerStatus: presencePlayerStatusSchema
+});
+
+export const chatEventSchema = z.strictObject({
+	v: protocolVersionSchema,
+	id: z.uuid(),
+	nickname: nicknameSchema,
+	text: z.string().min(1).max(CHAT_MAX_LEN),
+	ts: z.number().int().nonnegative()
+});
+
+export const createRoomInputSchema = z.strictObject({
+	title: z.string().max(TITLE_MAX_LEN),
+	nickname: nicknameSchema,
+	maxParticipants: z.number().int().min(MIN_PARTICIPANTS).max(MAX_PARTICIPANTS_MAX).optional()
+});
+
+export const joinRoomInputSchema = z.strictObject({
+	token: z.string().regex(JOIN_TOKEN_PATTERN),
+	nickname: nicknameSchema
+});
+
+export const roomMemberSchema = z.strictObject({
+	userId: z.uuid(),
+	nickname: nicknameSchema,
+	joinedAtMs: z.number().int().nonnegative(),
+	lastSeenAtMs: z.number().int().nonnegative(),
+	isHost: z.boolean()
+});
+
+export const rpcErrorCodeSchema = z.enum([
+	'invalid_input',
+	'not_member',
+	'room_not_found',
+	'room_full',
+	'not_host',
+	'version_conflict',
+	'invalid_command',
+	'not_eligible'
+]);
+
+const failureSchema = z.strictObject({
+	ok: z.literal(false),
+	code: rpcErrorCodeSchema,
+	state: roomStateSchema.optional(),
+	serverNowMs: serverNowMsSchema
+});
+
+export const createRoomResultSchema = z.union([
+	z.strictObject({
+		roomId: z.uuid(),
+		joinToken: z.string().regex(JOIN_TOKEN_PATTERN),
+		state: roomStateSchema,
+		serverNowMs: serverNowMsSchema
+	}),
+	failureSchema
+]);
+
+export const joinRoomResultSchema = z.union([
+	z.strictObject({
+		roomId: z.uuid(),
+		state: roomStateSchema,
+		serverNowMs: serverNowMsSchema
+	}),
+	failureSchema
+]);
+
+export const snapshotResultSchema = z.union([
+	z.strictObject({
+		state: roomStateSchema,
+		members: z.array(roomMemberSchema),
+		serverNowMs: serverNowMsSchema
+	}),
+	failureSchema
+]);
+
+const commandSuccessSchema = z.strictObject({
+	ok: z.literal(true),
+	state: roomStateSchema,
+	serverNowMs: serverNowMsSchema
+});
+
+export const commandResultSchema = z.discriminatedUnion('ok', [
+	commandSuccessSchema,
+	failureSchema
+]);
+
+export const leaveRoomResultSchema = z.strictObject({ ok: z.literal(true) });
+
+export const serverTimeMsSchema = serverNowMsSchema;
+
+export type VideoSource = z.infer<typeof videoSourceSchema>;
+export type RoomState = z.infer<typeof roomStateSchema>;
+export type RoomCommand = z.infer<typeof roomCommandSchema>;
+export type FileStatus = z.infer<typeof fileStatusSchema>;
+export type PresencePlayerStatus = z.infer<typeof presencePlayerStatusSchema>;
+export type StateEvent = z.infer<typeof stateEventSchema>;
+export type PresenceMeta = z.infer<typeof presenceMetaSchema>;
+export type ChatEvent = z.infer<typeof chatEventSchema>;
+export type CreateRoomInput = z.infer<typeof createRoomInputSchema>;
+export type JoinRoomInput = z.infer<typeof joinRoomInputSchema>;
+export type RoomMember = z.infer<typeof roomMemberSchema>;
+export type RpcErrorCode = z.infer<typeof rpcErrorCodeSchema>;
+export type CreateRoomResult = z.infer<typeof createRoomResultSchema>;
+export type JoinRoomResult = z.infer<typeof joinRoomResultSchema>;
+export type SnapshotResult = z.infer<typeof snapshotResultSchema>;
+export type CommandResult = z.infer<typeof commandResultSchema>;
+export type LeaveRoomResult = z.infer<typeof leaveRoomResultSchema>;

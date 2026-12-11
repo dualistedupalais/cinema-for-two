@@ -1,6 +1,6 @@
 # 01. Архитектура
 
-> Целевая архитектура. Каркас и БД-фундамент (фазы 0–1) готовы; остальное реализуется задачами из [autonomous-roadmap.md](autonomous-roadmap.md). Фактический статус — в [README.md](../README.md); при расхождении побеждают текущий код, тесты и нормативные документы `AGENTS.md` / `docs/`.
+> Целевая архитектура. Каркас, БД-фундамент и протокол/порты (фазы 0–1 + T2.1) готовы; остальное реализуется задачами из [autonomous-roadmap.md](autonomous-roadmap.md). Фактический статус — в [README.md](../README.md); при расхождении побеждают текущий код, тесты и нормативные документы `AGENTS.md` / `docs/`.
 
 ## 1. Принципы
 
@@ -42,7 +42,8 @@
 
 | Модуль | Ответственность | Ключевые типы |
 |---|---|---|
-| `protocol` | Типы и Zod-схемы `RoomState`, `RoomCommand`, событий, presence; `positionAt()`; константы | `RoomState`, `RoomCommand`, `VideoSource` |
+| `protocol` | Типы и Zod-схемы `RoomState`, `RoomCommand`, событий, presence, ответов RPC; безопасные парсеры; `positionAt()`; константы | `RoomState`, `RoomCommand`, `VideoSource`, `PresenceMeta`, `ChatEvent` |
+| `ports` | Только интерфейсы и типы, без реализации: время/планировщик, плеер, транспорт | `Clock`, `Player`, `Transport` |
 | `sync/clock` | Оценка смещения серверных часов по RPC-ответам (минимальный RTT) | `ClockSync` |
 | `sync/engine` | Применение состояния к плееру, коррекция дрейфа, защита от эха, постановка команд хоста в очередь | `SyncEngine`, `SyncConfig` |
 | `transport` | Подписка на каналы, вызовы RPC, статусы соединения; реализации Supabase и Fake | `Transport` |
