@@ -665,7 +665,7 @@ Review protocol/schema changes against docs/02-protocol.md + docs/03-data-and-se
 | T1.1 Схема и RPC | ✅ | #1 | — |
 | T1.2 RLS, Realtime, тесты безопасности | ✅ | #1 | — |
 | T1.3 TTL, cron, типы, keep-alive | ✅ | #1 | — |
-| T2.1 Протокол и порты | ☐ | — | — |
+| T2.1 Протокол и порты | ✅ | #2 | — |
 | T2.2 ClockSync | ☐ | — | — |
 | T2.3 SyncEngine и тестовые двойники | ☐ | — | — |
 | T2.4 SupabaseTransport и RoomSession | ☐ | — | — |
