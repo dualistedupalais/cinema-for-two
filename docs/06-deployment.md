@@ -7,10 +7,10 @@
 | Окружение | Frontend | Supabase | Назначение |
 |---|---|---|---|
 | local | `npm run dev` | локальный стек (`npx supabase start`, Docker) | разработка, e2e, pgTAP |
-| preview | Vercel Preview (на каждый PR) | **dev-проект** Supabase | ручная проверка PR |
+| preview | Vercel Preview (на каждый PR) | **dev-проект** Supabase | автотесты PR + smoke агента по preview |
 | production | Vercel Production (`main`) | **отдельный prod-проект** Supabase | пользователи |
 
-Dev и prod — разные проекты Supabase. **Доступ к консолям Supabase/Vercel (dev и prod) через MCP владельцем разрешён** (`AGENTS.md` §10). Схема prod меняется только миграциями из репозитория; разрушающие/необратимые действия в prod — только по явному подтверждению человека.
+Dev и prod — разные проекты Supabase. **Доступ к консолям Supabase/Vercel (dev и prod) через MCP владельцем разрешён** (`AGENTS.md` §10). Схема prod меняется только миграциями из репозитория после зелёного CI; удаление пользовательских данных, удаление проекта, тарифы и платежи — только через `AGENTS.md` §10.
 
 ## 2. Frontend на Vercel
 
@@ -60,7 +60,7 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
 
 ## 4. Supabase
 
-Настройки проекта (через Supabase MCP — доступ разрешён, `AGENTS.md` §10; разрушающие/необратимые действия в prod — по подтверждению человека):
+Настройки проекта (через Supabase MCP — доступ разрешён, `AGENTS.md` §10; удаление данных/проекта, тарифы и платежи — через §10):
 - Auth → **Anonymous Sign-Ins: включено**; **CAPTCHA выключена**; rate limits Anonymous Sign-Ins оставлены защитными.
 - Realtime → **Allow public access to channels: выключено** (server-side `private_only=true`; только private-каналы).
 - Database → Extensions → `pg_cron` включён.
@@ -69,7 +69,7 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
 Миграции (`supabase/migrations/*.sql`):
 - Применение: dev — `npx supabase db push` (после `supabase link`); prod — то же после ревью и зелёного CI (может выполнить агент; раздел §1).
 - Политика: **только вперёд**, обратно-совместимые («расширить → мигрировать → сжать»), т.к. клиент и БД выкатываются независимо, а в комнатах одновременно живут клиенты разных версий.
-- После каждой миграции с RLS: `npm run test:db`, затем Supabase MCP `get_advisors` (security) на dev.
+- После каждой миграции с RLS: `npm run test:db`, затем Supabase MCP `get_advisors` (security) для затронутого проекта (dev или prod; по умолчанию read-only).
 - Типы: `npx supabase gen types typescript --local > src/lib/supabase/database.types.ts` (коммитятся).
 
 ## 5. Лимиты и ёмкость (Free, ориентиры)
@@ -93,13 +93,13 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
 ## 7. Релизный процесс
 
 1. PR из ветки `agent/...` → CI (`verify:full`) зелёный → ревью R1–R4 в отдельном контексте (человек — по желанию, не блокирует) → merge в `main` по гейту `AGENTS.md` §7.
-2. Vercel автоматически деплоит Production. Для изменений БД: сначала миграция в prod (агент, после зелёного CI; необратимые действия — по подтверждению человека), затем merge фронтенда, если фронтенд зависит от новой функции.
+2. Vercel автоматически деплоит Production. Для изменений БД: сначала миграция в prod (агент, после зелёного CI; удаление данных/проекта — через `AGENTS.md` §10), затем merge фронтенда, если фронтенд зависит от новой функции.
 3. Smoke на проде (2 вкладки: создать комнату, войти, play/pause, чат).
 4. Откат: фронтенд — «Instant Rollback» в Vercel; БД — только вперёд (исправляющая миграция).
 
-## 8. Ручная матрица (R-5)
+## 8. Ручная матрица (R-5; перед анонсом, не блокирует merge)
 
-Для каждой строки проверить: создание/вход, MP4, YouTube, чат, переподключение (выключить Wi-Fi на 20 с), полноэкранный режим, возврат из фона.
+Для каждой строки проверить: создание/вход, MP4, YouTube, чат, переподключение (выключить Wi-Fi на 20 с), полноэкранный режим, возврат из фона. Проверка на реальных устройствах — по желанию владельца перед анонсом; merge, деплой и автоматические проверки она не блокирует. Агент фиксирует в PR, что проверено, а что осталось за автоматикой.
 
 | Платформа | Особенности для проверки |
 |---|---|
@@ -116,5 +116,5 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
 - [ ] Заголовки (Referrer-Policy и др.) видны в ответе; CSP включён без нарушений.
 - [ ] `PUBLIC_E2E=0`, `PUBLIC_FEATURE_VK` выставлен осознанно.
 - [ ] Console/error scan: `/r/<token>`, room token и secrets не видны; no external telemetry.
-- [ ] Критерии R-1…R-8 (`05-testing.md` §6) выполнены.
+- [ ] Критерии R-1…R-4, R-6…R-8 (`05-testing.md` §6) выполнены; R-5 — проверено на физических устройствах или residual risk принят владельцем (не блокирует деплой).
 - [ ] Принято решение по тарифам (Hobby vs Pro, Supabase Free vs Pro).

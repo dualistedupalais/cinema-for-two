@@ -55,7 +55,7 @@ git worktree add <path> -b agent/t1-1-schema-rpc <base>
 ```
 
 Пример ветки `agent/t1-1-schema-rpc`. Ветку из `РЕЗУЛЬТАТ` использовать, если она указана и безопасна. Не перезаписывать существующую ветку.
-- Установить зависимости `npm ci`, Node по `.nvmrc`, Docker и Playwright/ffmpeg только если нужны по `docs/05-testing.md`. Локальный Supabase: `npx supabase start`. `npx supabase db reset` допустим **только** для локальной/dev БД по задаче, не для prod. Нет Docker, ffmpeg, auth или сети — это среда, а не задача: эскалация по `AGENTS.md` §10 (одноразовые шаги человека — `tooling-and-setup.md` §3.1).
+- Установить зависимости `npm ci`, Node по `.nvmrc`, Docker и Playwright/ffmpeg только если нужны по `docs/05-testing.md`. Локальный Supabase: `npx supabase start`. `npx supabase db reset` допустим **только** для локальной/dev БД по задаче, не для prod. Нет Docker, ffmpeg или сети — это среда, а не задача: вернуть отчёт о блокере и остановиться (одноразовая подготовка — `tooling-and-setup.md` §3.4). Если для продолжения нужен секрет или доступ — эскалация `AGENTS.md` §10 п. 1.
 - Проверить `.env.local` / `.env.example` **по именам ключей**, не печатать значения. Не просить секреты в чате. `service_role`, DB password, API keys, room tokens и `.env*` не коммитить. Разрешено коммитить только `.env.example`. `PUBLIC_SUPABASE_KEY` для клиента должен быть публичным anon/publishable key, а не `service_role`.
 - Не ослаблять, удалять, пропускать или менять тесты, чтобы получить зелёный результат. Если тест неверен — исправить открыто и обосновать, либо эскалировать. Критерии приёмки задачи не менять; невозможность выполнить критерий — эскалация (`AGENTS.md` §10).
 
@@ -97,7 +97,7 @@ gh pr merge <n> --squash
 ```
 
 - `<branch>` — `agent/<task-id>-<slug>`, например `agent/t1-1-schema-rpc`; **не `main`**.
-- Первый push устанавливает upstream. Если remote не настроен, нет auth, branch policy не даёт push или push rejected — прочитать вывод; это среда (`tooling-and-setup.md` §3.1), значит эскалация по `AGENTS.md` §10; **не force-push**, не обходить hooks, не отключать branch protection.
+- Первый push устанавливает upstream. Если remote не настроен, нет auth, branch policy не даёт push или push rejected — прочитать вывод; это среда (`tooling-and-setup.md` §3.4): вернуть отчёт о блокере; при нехватке доступа/секрета — эскалация `AGENTS.md` §10 п. 1; **не force-push**, не обходить hooks, не отключать branch protection.
 - Если remote branch уже существует, сначала посмотреть `git status`, `git log`, remote state; не перезаписывать чужую работу.
 - Merge — только по гейту `AGENTS.md` §7 (все пять пунктов). Отдельного разрешения не нужно: это постоянное разрешение владельца. Необратимые действия из `AGENTS.md` §10 — только через эскалацию.
 

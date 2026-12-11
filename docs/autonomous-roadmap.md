@@ -8,12 +8,12 @@
 
 | Что | Кто |
 |---|---|
-| Одноразовая подготовка среды (инструментарий, `gh auth login`, OAuth-авторизация MCP) | человек — [tooling-and-setup.md](tooling-and-setup.md) §3.1 |
+| Одноразовая подготовка среды (инструментарий, `gh auth login`, OAuth-авторизация MCP) | человек — [tooling-and-setup.md](tooling-and-setup.md) §3.4 |
 | Разработка, проверки, ревью, commit, push, PR, merge, dev/preview-окружения, миграции, деплой | агент |
 | Ответ на эскалацию (комментарий в GitHub Issue) | человек — только когда агент создал issue `ESCALATION` |
 | Проверка на физических устройствах перед анонсом | человек, по желанию; merge и деплой не блокирует |
 
-1. Среда подготовлена по [tooling-and-setup.md](tooling-and-setup.md) §3.1.
+1. Среда подготовлена по [tooling-and-setup.md](tooling-and-setup.md) §3.4.
 2. Запуск — команда «Продолжай роадмап» (вручную или планировщиком); что она делает — раздел «Автономный проход» ниже.
 3. Одна задача = одна сессия = одна ветка `agent/<id>-<slug>` = один PR. Промпт задачи из блока ```` ```text ```` самодостаточен; агент обязан прочитать `AGENTS.md` и документы из `КОНТЕКСТ`.
 4. Если агент создал issue `ESCALATION` — ответить комментарием; следующий запуск продолжит сам.
@@ -211,7 +211,7 @@ T0.0 в таблице зависимостей не участвует: это 
 
 САМОПРОВЕРКА: bash scripts/make-fixture.sh && ffprobe tests/e2e/fixtures/sample.mp4 && npm run verify && npm run docs:links.
 
-ЭСКАЛАЦИЯ: если ffmpeg недоступен в среде и поставить нельзя — эскалация с предложением (человек ставит ffmpeg). Остальное решай сам.
+ЭСКАЛАЦИЯ: если ffmpeg недоступен в среде и поставить нельзя — это блокер среды: вернуть отчёт и остановиться (человек ставит ffmpeg по `tooling-and-setup.md` §3.4). Остальное решай сам.
 
 РЕЗУЛЬТАТ: ветка agent/t0-3-agent-env, PR.
 ```
@@ -513,7 +513,7 @@ T0.0 в таблице зависимостей не участвует: это 
 ```text
 Ты — агент-исполнитель проекта Cinema for Two. Задача T4.3: ephemeral chat + presence + participants.
 
-КОНТЕКСТ: AGENTS.md; docs/02-protocol.md §4 §2; docs/03-data-and-security.md §3 §7; docs/01-architecture.md §4; docs/00-product.md S6; src/lib/chat; src/lib/rooms; i18n.
+КОНТЕКСТ: AGENTS.md; docs/02-protocol.md §4 §2; docs/03-data-and-security.md §3 §7; docs/01-architecture.md §4; docs/00-product.md §6; src/lib/chat; src/lib/rooms; i18n.
 
 ЗАДАЧА:
 1. `ChatStore`: ephemeral only; id uuid; nickname ≤32; text ≤500; timestamp only display; no history; render text only; **no `{@html}`**; reject/truncate server+client invalid; sender identity spoofing documented accepted risk; nicknames/titles not HTML.
@@ -617,7 +617,7 @@ T0.0 в таблице зависимостей не участвует: это 
 
 КОНТЕКСТ: docs/06-deployment.md §8 §9; docs/00-product.md §6; docs/05-testing.md R-1…R-8; outputs T6.1.
 
-ЗАДАЧА: Chrome/Edge/Firefox/Safari desktop, iOS Safari, Android Chrome; create/join; MP4; YouTube; VK if flag + explicit limitation; chat; reconnect; fullscreen; background return; autoplay; keyboard; mobile; `playsinline`; iOS user gesture; Firefox/Safari VK fallback; live checks where network/accounts permit. Checklist public launch; CI Chromium + Firefox/WebKit smoke; production smoke; screenshots; no skipped tests; verify + verify:full + manual human checklist; summarize what was checked vs not checked. Tariff/prod environment decisions (см. docs/tooling-and-setup.md §3).
+ЗАДАЧА: Chrome/Edge/Firefox/Safari desktop, iOS Safari, Android Chrome; create/join; MP4; YouTube; VK if flag + explicit limitation; chat; reconnect; fullscreen; background return; autoplay; keyboard; mobile; `playsinline`; iOS user gesture; Firefox/Safari VK fallback; live checks where network/accounts permit. Checklist public launch; CI Chromium + Firefox/WebKit smoke; production smoke; screenshots; no skipped tests; verify + verify:full + manual checklist на физических устройствах (по желанию владельца, merge не блокирует); summarize what was checked vs not checked. Tariff/prod environment decisions (см. docs/tooling-and-setup.md §3).
 
 РЕЗУЛЬТАТ: ветка agent/t6-2-release-matrix, PR + manual checklist + residual risks.
 ```

@@ -11,7 +11,7 @@
 | Компоненты (по необходимости) | Vitest Browser + `vitest-browser-svelte` (Playwright/Chromium) | Критичные интерактивные компоненты | `npm run test:unit` | `src/**/*.svelte.{test,spec}.ts`, `src/**/*.svelte.{test,spec}.js` |
 | E2E | Playwright | Сценарии из `00-product.md` с несколькими контекстами | `npm run test:e2e` | `tests/e2e/*.spec.ts` |
 | Soak | скрипт (`scripts/test-soak.mjs`; целевое расширение — `scripts/soak.ts`, см. T5.2) | Дрейф за 10+ минут с эмулируемыми помехами. **Сейчас — заглушка `TODO(T5.2)`** | `npm run test:soak` (вручную/по расписанию; пока не proof) | `scripts/` |
-| Ручная матрица | чек-лист | Реальные браузеры и устройства | — | `docs/06-deployment.md` §8 |
+| Ручная матрица | чек-лист | Реальные браузеры и устройства; по желанию перед анонсом, merge не блокирует | — | `docs/06-deployment.md` §8 |
 
 `npm run verify` = `check` + `lint` + `test:unit` + `build`. `npm run verify:full` = `verify` + `test:db` + `test:integration` + `test:e2e`. `npm run docs:links` checks relative links and anchors in repository Markdown.
 
@@ -82,7 +82,7 @@
 | R-2 | Восстановление после обрыва ≤ 5 с | e2e №6 |
 | R-3 | Все сценарии e2e зелёные в CI (Chromium); smoke на Firefox и WebKit | CI |
 | R-4 | pgTAP зелёный; `get_advisors` (security) без критичных замечаний | CI + Supabase MCP |
-| R-5 | Ручная матрица браузеров пройдена | `06-deployment.md` §8 |
+| R-5 | Ручная матрица физических устройств проверена или residual risk принят владельцем перед анонсом (merge не блокирует) | `06-deployment.md` §8 |
 | R-6 | Токен комнаты не попадает в console/logs/telemetry (проверено аудитом); no external telemetry | T5.4 |
 | R-7 | CSP без нарушений на основных сценариях | консоль + Report-Only |
 | R-8 | Lighthouse (a11y) ≥ 90 на главной и в комнате | ручной/CI запуск |

@@ -17,7 +17,7 @@
 └─► [если менялись docs/**]        npm run docs:links
 ошибка? → читать вывод → чинить причину → повторить (максимум 3 одинаковых итерации, затем эскалация)
 Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до отсутствия замечаний
-БД-миграции дополнительно: get_advisors (Supabase MCP, dev, read-only)
+БД-миграции дополнительно: get_advisors (Supabase MCP; dev и prod, read-only по умолчанию)
 ```
 
 Что ловит каждая проверка:
@@ -90,7 +90,7 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 |---|---|---|---|
 | **Svelte MCP** | всегда при работе с `.svelte` | удалённый `https://mcp.svelte.dev/mcp` или локальный `@sveltejs/mcp`; также `sv add mcp` | Инструменты: документация, `svelte-autofixer`, playground |
 | **Playwright MCP** + агенты Playwright (planner / generator / healer) | задачи T5.x, отладка UI | локально: `npx @playwright/mcp@latest`; агенты: `npx playwright init-agents --loop=<клиент>` | Healer чинит **тесты**, а не баги: любые его правки тестов ревьюить |
-| **Supabase MCP** | фазы 1–2, аудит, prod-настройка | `https://mcp.supabase.com/mcp?project_ref=<PROJECT_REF>&read_only=true&features=database,docs` (OAuth) | Доступ к dev **и prod разрешён** (`AGENTS.md` §10). По умолчанию `read_only=true`; схему менять миграциями в репозитории, не вручную. Разрушающие действия в prod — по явному подтверждению. Риск prompt injection через данные |
+| **Supabase MCP** | фазы 1–2, аудит, prod-настройка | `https://mcp.supabase.com/mcp?project_ref=<PROJECT_REF>&read_only=true&features=database,docs` (OAuth) | Доступ к dev **и prod разрешён** (`AGENTS.md` §10). По умолчанию `read_only=true`; схему менять миграциями в репозитории, не вручную. Удаление данных/проекта, тарифы и платежи — через §10. Риск prompt injection через данные |
 | **shadcn-svelte MCP** (сообщество) | фаза 4 | хостинговый вариант или `npx` (`shadcn-svelte-mcp`), либо `@jpisnice/shadcn-ui-mcp-server --framework svelte` | Неофициальные; код проглядеть до подключения |
 | **Skill Video.js** | фаза 3 | `npx @videojs/cli agents init …` (см. `--help`; есть режим для Svelte) | API молодой — сверять с docs |
 | **Vercel MCP** | фаза 6 | `https://mcp.vercel.com` | Импорт, env, деплой и откат — в рамках задачи; платёж, тариф, удаление проекта — через `AGENTS.md` §10 |
@@ -148,17 +148,19 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 - [ ] Preview: переменные `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY` (dev-проект), `PUBLIC_FEATURE_VK`. `PUBLIC_E2E` не задавать.
 - [ ] Production — задать позже (переменные те же, но от prod-проекта Supabase; см. `06-deployment.md` §2).
 
-### 3.3 Supabase — prod-проект (агент, MCP; разрушающие действия — по подтверждению человека)
+### 3.3 Supabase — prod-проект (агент, MCP; удаление данных/проекта и тарифы — через `AGENTS.md` §10)
 
 - [ ] Отдельный prod-проект с настройками 3.1 (Anonymous, private-only, `pg_cron`).
 - [ ] Миграции применяются только `supabase db push` из репозитория после ревью и зелёного CI (`06-deployment.md` §4).
-- [ ] Решение по тарифам: Supabase Free vs Pro, Vercel Hobby (некоммерческое) vs Pro — ориентир `06-deployment.md` §5.
+- [ ] Решение по тарифам: Supabase Free vs Pro, Vercel Hobby (некоммерческое) vs Pro — принимает владелец (`06-deployment.md` §5, `AGENTS.md` §10).
 
 ### 3.4 Локальная машина (человек, один раз)
 
 - [ ] Node LTS, Git, `gh`, Docker, ffmpeg.
-- [ ] Выбранный ИИ-агент (OpenCode / Cline / …), авторизация провайдеров; MCP из §2.5 (Svelte, Supabase, Playwright).
+- [ ] Выбранный ИИ-агент (OpenCode / Cline / …), авторизация провайдеров; MCP из §2.5 (Svelte, Supabase, Playwright); OAuth-авторизация MCP через `/mcps`.
+- [ ] `gh auth login` (GitHub CLI) — без него нет push/PR/merge.
 - [ ] Клонировать repo, создать `.env.local` из `.env.example`.
+- [ ] Для `npx supabase db push --linked`: `supabase login` и `supabase link --project-ref <PROJECT_REF>` (или применять миграции через Supabase MCP).
 - [ ] (Опционально) макет в Google Stitch → `design/design.md` и HTML-макеты в `design/` (T4.4).
 
 **Запуск конвейера:** команда «Продолжай роадмап» по [autonomous-roadmap.md](autonomous-roadmap.md) (раздел «Автономный проход»).
