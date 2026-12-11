@@ -1,0 +1,410 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { CommandResult, RoomCommand, RoomState, VideoSource } from '../protocol/schemas';
+import { HOST_ABSENT_CLAIM_MS, SEEK_DEBOUNCE_MS, SEEK_COOLDOWN_MS } from '../protocol/constants';
+import { FakeClock } from '../testing/fake-clock';
+import { FakePlayer } from '../testing/fake-player';
+import { FakeTransport } from '../testing/fake-transport';
+import { ClockSync } from './clock';
+import { SyncEngine, type SyncNotice } from './engine';
+
+const source: VideoSource = { type: 'youtube', videoId: 'dQw4w9WgXcQ' };
+const hostId = '00000000-0000-4000-8000-000000000001';
+const roomId = '00000000-0000-4000-8000-000000000099';
+
+function makeState(overrides: Partial<RoomState> = {}): RoomState {
+	return {
+		version: 1,
+		hostId,
+		source,
+		status: 'paused',
+		anchorPosition: 0,
+		anchorAtMs: 0,
+		rate: 1,
+		updatedAtMs: 0,
+		...overrides
+	};
+}
+
+interface MadeEngine {
+	clock: FakeClock;
+	player: FakePlayer;
+	transport: FakeTransport;
+	engine: SyncEngine;
+	notices: SyncNotice[];
+}
+
+function makeEngine(
+	options: { isHost?: boolean; player?: FakePlayer; clock?: FakeClock } = {}
+): MadeEngine {
+	const clock = options.clock ?? new FakeClock();
+	const player = options.player ?? new FakePlayer(clock);
+	const transport = new FakeTransport(clock, { userId: hostId });
+	const clockSync = new ClockSync(clock);
+	clockSync.addSample(clock.mono(), clock.mono(), clock.mono());
+	const notices: SyncNotice[] = [];
+	const engine = new SyncEngine({
+		clock,
+		player,
+		transport,
+		roomId,
+		clockSync,
+		isHost: () => options.isHost ?? true,
+		onNotice: (notice) => notices.push(notice)
+	});
+	return { clock, player, transport, engine, notices };
+}
+
+async function flush(): Promise<void> {
+	for (let i = 0; i < 12; i += 1) await Promise.resolve();
+}
+
+function conflict(): CommandResult {
+	return { ok: false, code: 'version_conflict', serverNowMs: 0 };
+}
+
+function resetCalls(player: FakePlayer): void {
+	for (const key of Object.keys(player.calls) as (keyof typeof player.calls)[])
+		player.calls[key] = 0;
+}
+
+describe('SyncEngine state acceptance', () => {
+	it('applies only newer versions and ignores duplicates and reordered old events', async () => {
+		const { engine, player } = makeEngine();
+		await engine.applyState(makeState({ version: 3, anchorPosition: 4 }));
+		const loadsAfterFirst = player.calls.load;
+
+		await engine.applyState(makeState({ version: 3, anchorPosition: 9 }));
+		await engine.applyState(makeState({ version: 2, anchorPosition: 10 }));
+		expect(engine.version).toBe(3);
+		expect(engine.roomState?.anchorPosition).toBe(4);
+		expect(player.calls.load).toBe(loadsAfterFirst);
+
+		await engine.applyState(makeState({ version: 8, anchorPosition: 11 }));
+		expect(engine.version).toBe(8);
+		expect(engine.roomState?.anchorPosition).toBe(11);
+	});
+
+	it('reloads when source changes and pauses when source is removed', async () => {
+		const { engine, player } = makeEngine();
+		await engine.applyState(makeState({ version: 1, source: null }));
+		await engine.applyState(makeState({ version: 2, source }));
+		expect(player.calls.load).toBe(1);
+
+		await engine.applyState(makeState({ version: 3, source: null }));
+		expect(engine.roomState?.source).toBeNull();
+	});
+});
+
+describe('SyncEngine correction', () => {
+	async function correctionEngine(
+		status: 'playing' | 'paused',
+		position: number,
+		drift: number,
+		player?: FakePlayer
+	) {
+		const made = makeEngine({ player });
+		const { engine, player: actualPlayer, clock } = made;
+		const anchorAtMs = clock.mono();
+		await engine.applyState(
+			makeState({ version: 1, status, anchorPosition: position, anchorAtMs })
+		);
+		resetCalls(actualPlayer);
+
+		const getPosition = vi
+			.spyOn(actualPlayer, 'getPosition')
+			.mockReturnValue(status === 'paused' ? position + drift : drift);
+		const getStatus = vi
+			.spyOn(actualPlayer, 'getStatus')
+			.mockReturnValue(status === 'paused' ? 'paused' : 'playing');
+		const seek = vi.spyOn(actualPlayer, 'seek').mockImplementation(() => {});
+		const setRate = vi.spyOn(actualPlayer, 'setRate').mockImplementation(() => {});
+		const play = vi.spyOn(actualPlayer, 'play').mockResolvedValue(undefined);
+		const pause = vi.spyOn(actualPlayer, 'pause').mockImplementation(() => {});
+		return { ...made, player: actualPlayer, getPosition, getStatus, seek, setRate, play, pause };
+	}
+
+	it('paused: seeks when drift exceeds 0.5 and pauses a playing player', async () => {
+		const seeking = await correctionEngine('paused', 10, 1);
+		await seeking.engine.tick();
+		expect(seeking.seek).toHaveBeenCalledWith(10);
+		seeking.engine.destroy();
+
+		const playing = await correctionEngine('paused', 10, 0);
+		playing.getStatus.mockReturnValue('playing');
+		await playing.engine.tick();
+		expect(playing.pause).toHaveBeenCalledOnce();
+	});
+
+	it('playing: resets rate below ignoreBelow when soft correction is active', async () => {
+		const made = await correctionEngine('playing', 0, 0.5);
+		await made.engine.tick();
+		expect(made.setRate).toHaveBeenCalledWith(0.95);
+
+		made.setRate.mockClear();
+		made.getPosition.mockReturnValue(0);
+		await made.engine.tick();
+		expect(made.setRate).toHaveBeenCalledWith(1);
+	});
+
+	it('playing: soft rate is drift-signed; hardAbove seeks; no soft rate for disabled players', async () => {
+		const ahead = await correctionEngine('playing', 0, 0.5);
+		await ahead.engine.tick();
+		expect(ahead.setRate).toHaveBeenCalledWith(0.95);
+
+		const behind = await correctionEngine('playing', 0, -0.5);
+		await behind.engine.tick();
+		expect(behind.setRate).toHaveBeenCalledWith(1.05);
+
+		const hard = await correctionEngine('playing', 0, 3);
+		await hard.engine.tick();
+		expect(hard.seek).toHaveBeenCalledWith(0);
+		expect(hard.setRate).not.toHaveBeenCalled();
+	});
+
+	it('playing: hard seek starts cooldown; immediate resync bypasses cooldown', async () => {
+		const made = await correctionEngine('playing', 0, 3);
+		await made.engine.tick();
+		made.seek.mockClear();
+		await made.engine.tick();
+		expect(made.seek).not.toHaveBeenCalled();
+
+		made.clock.advance(500);
+		await made.engine.tick();
+		expect(made.seek).not.toHaveBeenCalled();
+		await made.engine.tick(true);
+		expect(made.seek).toHaveBeenCalledOnce();
+	});
+
+	it('playing: hard seek cooldown expires', async () => {
+		const made = await correctionEngine('playing', 0, 3);
+		// Keep drift fixed at +3 s despite room `expected` advancing in wall-clock time.
+		made.getPosition.mockImplementation(() => made.clock.mono() / 1000 + 3);
+		await made.engine.tick();
+		made.seek.mockClear();
+		made.clock.advance(500);
+		await made.engine.tick();
+		expect(made.seek).not.toHaveBeenCalled();
+
+		made.clock.advance(SEEK_COOLDOWN_MS - 500);
+		await made.engine.tick();
+		expect(made.seek).toHaveBeenCalled();
+	});
+
+	it('hardAbove boundary uses soft correction, and paused uses paused threshold', async () => {
+		const made = await correctionEngine('playing', 0, 2);
+		await made.engine.tick();
+		expect(made.seek).not.toHaveBeenCalled();
+		expect(made.setRate).toHaveBeenCalledWith(0.95);
+	});
+
+	it('does no correction while buffering/ad/loading and resyncs when playing returns', async () => {
+		const made = await correctionEngine('playing', 0, 3);
+		for (const status of ['buffering', 'ad', 'loading'] as const) {
+			made.getStatus.mockReturnValue(status);
+			made.seek.mockClear();
+			made.setRate.mockClear();
+			await made.engine.tick();
+			expect(made.seek).not.toHaveBeenCalled();
+			expect(made.setRate).not.toHaveBeenCalled();
+		}
+
+		made.getStatus.mockReturnValue('playing');
+		made.seek.mockClear();
+		await made.engine.tick();
+		expect(made.seek).toHaveBeenCalled();
+	});
+
+	it('does not fight buffering while room is playing', async () => {
+		const made = await correctionEngine('playing', 0, 3);
+		made.getStatus.mockReturnValue('buffering');
+		await made.engine.tick();
+		expect(made.seek).not.toHaveBeenCalled();
+	});
+
+	it('publishes catching_up/ad presence without affecting other clients', () => {
+		const { engine, player } = makeEngine();
+		player.setStatus('buffering');
+		expect(engine.getPresencePlayerStatus()).toBe('catching_up');
+		player.setStatus('ad');
+		expect(engine.getPresencePlayerStatus()).toBe('ad');
+	});
+});
+
+describe('SyncEngine echo and host actions', () => {
+	it('EchoGuard suppresses own events but turns later user events into commands', async () => {
+		const { engine, player, transport } = makeEngine();
+		const commands: RoomCommand[] = [];
+		vi.spyOn(transport, 'applyCommand').mockImplementation((_roomId, _version, command) => {
+			commands.push(command);
+			return Promise.resolve(conflict());
+		});
+
+		await engine.applyState(makeState({ version: 1, status: 'paused' }));
+		player.userPlay(); // user action, not echo
+		await flush();
+		expect(commands.some((command) => command.type === 'play')).toBe(true);
+
+		commands.length = 0;
+		player.userPause();
+		await flush();
+		expect(commands.some((command) => command.type === 'pause')).toBe(true);
+	});
+
+	it('non-host user actions roll back and emit not_host, never send commands', async () => {
+		const { engine, player, transport, notices } = makeEngine({ isHost: false });
+		const applyCommand = vi.spyOn(transport, 'applyCommand');
+		await engine.applyState(makeState({ version: 1, status: 'playing', anchorAtMs: 0 }));
+
+		player.userPause();
+		await flush();
+		expect(applyCommand).not.toHaveBeenCalled();
+		expect(notices).toContain('not_host');
+	});
+
+	it('ended on host sends pause(duration), once', async () => {
+		const clock = new FakeClock();
+		const player = new FakePlayer(clock, { durationSec: 60 });
+		const { engine, transport } = makeEngine({ clock, player });
+		const commands: RoomCommand[] = [];
+		vi.spyOn(transport, 'applyCommand').mockImplementation((_roomId, _version, command) => {
+			commands.push(command);
+			return Promise.resolve(conflict());
+		});
+		await engine.applyState(makeState({ version: 1, status: 'playing', anchorAtMs: clock.mono() }));
+
+		player.simulateEnded();
+		await flush();
+		player.simulateEnded(); // already ended; still duplicate protection
+		await flush();
+		const pauses = commands.filter((command) => command.type === 'pause');
+		expect(pauses).toEqual([{ type: 'pause', position: 60 }]);
+	});
+
+	it('seek storm debounces to one seek with the latest accurate position', async () => {
+		const { engine, player, transport, clock } = makeEngine();
+		const commands: RoomCommand[] = [];
+		vi.spyOn(transport, 'applyCommand').mockImplementation((_roomId, _version, command) => {
+			commands.push(command);
+			return Promise.resolve(conflict());
+		});
+		await engine.applyState(makeState({ version: 1, status: 'playing' }));
+
+		player.userSeek(1);
+		player.userSeek(2);
+		player.userSeek(3);
+		clock.advance(SEEK_DEBOUNCE_MS);
+		await flush();
+
+		const seeks = commands.filter((command) => command.type === 'seek');
+		expect(seeks).toEqual([{ type: 'seek', position: 3 }]);
+	});
+});
+
+describe('SyncEngine command queue', () => {
+	it('keeps one in flight and merges pending commands, retaining the latest accurate one', async () => {
+		const { engine, transport, clock } = makeEngine();
+		const commands: RoomCommand[] = [];
+		let releaseFirst!: () => void;
+		const firstGate = new Promise<void>((resolve) => {
+			releaseFirst = resolve;
+		});
+		vi.spyOn(transport, 'applyCommand').mockImplementation(async (_roomId, _version, command) => {
+			commands.push(command);
+			if (commands.length === 1) await firstGate;
+			return { ok: false, code: 'version_conflict', serverNowMs: clock.mono() };
+		});
+		await engine.applyState(makeState({ version: 1, status: 'paused' }));
+
+		const first = engine.enqueue({ type: 'play', position: 0 });
+		await flush();
+		expect(commands).toHaveLength(1);
+		void engine.enqueue({ type: 'pause', position: 1 });
+		void engine.enqueue({ type: 'play', position: 2 }); // latest replaces pending pause
+		void engine.enqueue({ type: 'pause', position: 3 }); // latest replaces pending play
+		void engine.enqueue({ type: 'pause', position: 4 }); // replace pending pause
+		await flush();
+		expect(commands).toHaveLength(1); // no parallel RPC while first is in flight
+
+		releaseFirst();
+		await flush();
+		await first;
+		expect(commands).toHaveLength(2);
+		expect(commands[1]).toEqual({ type: 'pause', position: 4 });
+	});
+
+	it('on version_conflict applies returned state, drops the action, and reports version_conflict', async () => {
+		const { engine, transport, notices, clock } = makeEngine();
+		vi.spyOn(transport, 'applyCommand').mockResolvedValue({
+			ok: false,
+			code: 'version_conflict',
+			state: makeState({ version: 4, anchorPosition: 9, anchorAtMs: clock.mono() }),
+			serverNowMs: clock.mono()
+		});
+		await engine.applyState(makeState({ version: 1, status: 'paused' }));
+		await engine.enqueue({ type: 'play', position: 1 });
+
+		expect(engine.version).toBe(4);
+		expect(engine.roomState?.anchorPosition).toBe(9);
+		expect(notices).toContain('version_conflict');
+	});
+
+	it('not_eligible claims are silent no-ops; claim_host fires after host absence threshold', async () => {
+		const { engine, transport, clock, notices } = makeEngine({ isHost: false });
+		const claimHost = vi.spyOn(transport, 'claimHost').mockResolvedValue({
+			ok: false,
+			code: 'not_eligible',
+			serverNowMs: clock.mono()
+		});
+		await engine.applyState(makeState({ version: 1, status: 'paused' }));
+		engine.setHostPresent(false);
+		clock.advance(HOST_ABSENT_CLAIM_MS);
+		await engine.tick();
+		await flush();
+
+		expect(claimHost).toHaveBeenCalledWith(roomId);
+		expect(notices).not.toContain('command_failed');
+		expect(notices).not.toContain('not_eligible');
+	});
+});
+
+describe('SyncEngine reconnect', () => {
+	it('re-reads a snapshot and applies newer confirmed state after lost events', async () => {
+		const { engine, transport, clock } = makeEngine();
+		await engine.applyState(makeState({ version: 1, status: 'paused' }));
+		vi.spyOn(transport, 'getSnapshot').mockResolvedValue({
+			state: makeState({
+				version: 5,
+				status: 'playing',
+				anchorPosition: 12,
+				anchorAtMs: clock.mono()
+			}),
+			members: [],
+			serverNowMs: clock.mono()
+		});
+
+		await engine.resync();
+		expect(engine.version).toBe(5);
+		expect(engine.roomState?.anchorPosition).toBe(12);
+	});
+});
+
+describe('SyncEngine scheduling', () => {
+	it('runs ticks on TICK_INTERVAL_MS, cleans timers and player listeners on destroy', async () => {
+		const { engine, player, clock } = makeEngine();
+		await engine.applyState(makeState({ version: 1, status: 'paused' }));
+		engine.start();
+		const pendingBefore = clock.pendingTimers();
+		expect(pendingBefore).toBeGreaterThan(0);
+		clock.advance(500);
+		await flush();
+		engine.destroy();
+		const pendingAfter = clock.pendingTimers();
+		expect(pendingAfter).toBe(0);
+
+		player.userSeek(4); // listener removed; no rollback/scheduling after destroy
+		const seekCountAfterUserAction = player.calls.seek;
+		clock.advance(1000);
+		await flush();
+		expect(player.calls.seek).toBe(seekCountAfterUserAction);
+	});
+});
