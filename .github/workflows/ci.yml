@@ -86,10 +86,6 @@ jobs:
 
       - run: npm ci
       - run: npx supabase start
-      - run: npm run test:db
-      - run: npm run test:integration
-      - run: npx playwright install --with-deps chromium
-      - run: sudo apt-get update -y && sudo apt-get install -y ffmpeg
 
       - name: Export local Supabase public test configuration
         run: |
@@ -104,4 +100,8 @@ jobs:
           if [ -n "$api_url" ]; then printf 'PUBLIC_SUPABASE_URL=%s\n' "$api_url" >> "$GITHUB_ENV"; fi
           if [ -n "$anon_key" ]; then printf 'PUBLIC_SUPABASE_KEY=%s\n' "$anon_key" >> "$GITHUB_ENV"; fi
 
+      - run: npm run test:db
+      - run: npm run test:integration
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get update -y && sudo apt-get install -y ffmpeg
       - run: npm run test:e2e
