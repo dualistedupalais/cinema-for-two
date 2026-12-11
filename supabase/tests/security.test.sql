@@ -191,7 +191,7 @@ select 'mp4_duration', public.apply_room_command(
   (select room_id from ctx), 0,
   jsonb_build_object(
     'type', 'set_source',
-    'source', jsonb_build_object('type', 'local_mp4', 'fingerprint', repeat('a', 64), 'name', 'a.mp4', 'size', 1, 'durationSec', 86401)
+    'source', jsonb_build_object('type', 'local_mp4', 'fingerprint', repeat('a', 64), 'name', 'a.mp4', 'size', 1, 'durationSec', 43201)
   )
 );
 insert into invalid_results
