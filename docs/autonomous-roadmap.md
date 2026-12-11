@@ -1,37 +1,125 @@
 # Автономный роадмап и библиотека промптов
 
-Репозиторий содержит подготовленный **SvelteKit scaffold**, инструментальные проверки и документацию; бизнес-логики ещё нет. Роадмап ведёт от текущего каркаса до релиза. Каждая задача — атомарная, с готовым промптом, который копируется агенту целиком. Не пересоздавать scaffold; проверять фактические файлы и дополнять их.
+Каркас, CI и БД-фундамент (фазы 0–1) готовы; дальше — ядро синхронизации, плееры, UI, полная проверка и релиз. Роадмап ведёт от текущего состояния до публичного запуска. Каждая задача — атомарная, с готовым промптом. Сделанное не пересоздавать: проверять фактические файлы и дополнять их.
 
 ## Как пользоваться
 
-**Готовый launch protocol:** пользователь может писать `сделай пункт T1.1 по roadmap и го`, `закоммить`, `сделай первый git push`; `1.1` нормализуется в `T1.1`. Точные правила выбора задачи, dirty checkout, commit, `git push -u origin <branch>`, MCP, проверки и финальный отчёт — в [agent-launch.md](agent-launch.md). Для развёртывания короткой команды не нужно повторять требования из этого файла.
+**Основной режим — автономный.** Человек один раз готовит среду и запускает конвейер; дальше агент сам берёт задачи по порядку, доводит каждую до merge в `main` и переходит к следующей (`AGENTS.md`, шапка и §7). Разработку человек не ведёт.
 
-1. Подготовьте среду по `docs/tooling-and-setup.md` §3 (шаги человека H1–H9).
-2. Берите задачи **строго по порядку зависимостей** (граф ниже). Одна задача = одна сессия агента = одна ветка `agent/<id>-<slug>` = один PR.
-3. Скопируйте промпт задачи из блока ```` ```text ```` и вставьте агенту. Промпты самодостаточны, но обязательно отсылают к `AGENTS.md` и документам — агент должен их прочитать.
-4. После задачи: CI зелёный → ревью (промпт R1) → merge → отметить задачу в таблице статуса внизу и в `README.md`.
-5. Если агент вернул блок `ESCALATION` — ответьте по существу и перезапустите задачу с вашим решением.
+| Что | Кто |
+|---|---|
+| Одноразовая подготовка среды (инструментарий, `gh auth login`, OAuth-авторизация MCP) | человек — [tooling-and-setup.md](tooling-and-setup.md) §3.1 |
+| Разработка, проверки, ревью, commit, push, PR, merge, dev/preview-окружения, миграции, деплой | агент |
+| Ответ на эскалацию (комментарий в GitHub Issue) | человек — только когда агент создал issue `ESCALATION` |
+| Проверка на физических устройствах перед анонсом | человек, по желанию; merge и деплой не блокирует |
+
+1. Среда подготовлена по [tooling-and-setup.md](tooling-and-setup.md) §3.1.
+2. Запуск — команда «Продолжай роадмап» (вручную или планировщиком); что она делает — раздел «Автономный проход» ниже.
+3. Одна задача = одна сессия = одна ветка `agent/<id>-<slug>` = один PR. Промпт задачи из блока ```` ```text ```` самодостаточен; агент обязан прочитать `AGENTS.md` и документы из `КОНТЕКСТ`.
+4. Если агент создал issue `ESCALATION` — ответить комментарием; следующий запуск продолжит сам.
+5. Конкретную задачу по номеру запускает команда «Сделай пункт T1.1 по roadmap и го» — правила в [agent-launch.md](agent-launch.md).
 
 Условные обозначения в промптах: «verify» = `npm run verify`; «verify:full» = `npm run verify:full`.
 
-## Граф зависимостей
+**Общее для всех промптов задач.** После блока `РЕЗУЛЬТАТ` агент доводит задачу до merge по циклу ниже (commit → push → PR → CI → merge → статус) — отдельно просить коммит или push не нужно. Секции `ЭСКАЛАЦИЯ` в промптах не расширяют список `AGENTS.md` §10: если их условие подпадает там под «Не требует эскалации», действует `AGENTS.md`.
 
-```
-T0.1 → T0.2 → T0.3
-          └──► T1.1 → T1.2 → T1.3
-T0.2 → T2.1 → T2.2 → T2.3 → T2.4 (нужны T1.1–T1.3)
-T2.1 → T3.1 → T3.2 → T3.3        (T3.x можно вести параллельно с T2.3–T2.4)
-T2.4 + T3.1 → T4.1 → T4.2 → T4.3 → T4.4
-T4.2 → T5.1 → T5.2 ; T4.x → T5.3 → T5.4
-T5.4 → T6.1 → T6.2
-R1–R4 — по мере необходимости на любом этапе
+## Автономный проход
+
+Состояние прохода хранится **только в репозитории и GitHub** — в «Таблице статуса», `README.md`, ветках, PR и issue. Поэтому каждый запуск может начинаться с чистой сессией и продолжать с того же места.
+
+### Шаг 1. Выбор работы — строго по порядку, первый непустой пункт
+
+| № | Проверка | Действие |
+|---|---|---|
+| 1 | `gh issue list --state open --search "ESCALATION in:title"` | Есть issue **без ответа человека** — ничего не начинать: вернуть текст issue и остановиться. Есть **ответ человека** — применить решение, `gh issue close <n>`, перейти к п. 2 |
+| 2 | `gh pr list --state open` (ветки `agent/*`) | Красный CI — исправить причину в ветке этого PR и дождаться зелёного. Гейт `AGENTS.md` §7 выполнен — смержить. Перейти к п. 3 |
+| 3 | Текущая ветка `agent/<task-id>-*` с незакоммиченными изменениями либо локальная ветка задачи без PR | Завершить именно эту задачу: изменения принадлежат ей |
+| 4 | «Таблица статуса» внизу | Первая по порядку нумерации задача со статусом ☐ или 🟡. Для 🟡 сделать только то, что перечислено в «Примечание», и не переделывать сделанное |
+| 5 | Незакрытых задач нет | Вернуть отчёт «роадмап исчерпан» и остановиться |
+
+**Ответ человека** в issue эскалации — комментарий, начинающийся со строки `РАЗРЕШЕНИЕ:`. Агент никогда не создаёт комментарии с этой меткой; пока такого комментария нет, issue считается ждущим ответа.
+
+### Шаг 2. Цикл одной задачи
+
+1. **Ветка.** `git fetch origin && git switch main && git pull --ff-only && git switch -c agent/<task-id>-<slug>`. Изоляция dirty checkout — [agent-launch.md](agent-launch.md) §2.
+2. **Выполнение.** Прочитать `AGENTS.md`, `КОНТЕКСТ` задачи и промпт целиком. Реализовать только scope задачи.
+3. **Самопроверка.** `npm run verify`, затем профильные проверки по `AGENTS.md` §2 (`verify:full`, `docs:links`, `svelte-autofixer`, `get_advisors`). Цикл до зелёного; одна и та же ошибка 3 итерации — эскалация.
+4. **Ревью.** R1–R4 по применимости в отдельном контексте (раздел «Ревью»); Critical и High исправить до merge.
+5. **Гит.** `git diff --stat` (нет постороннего, секретов, отладки) → commit → `git push -u origin <branch>` → `gh pr create` → `gh pr checks <n> --watch --required` → merge по гейту `AGENTS.md` §7.
+6. **Статус** — в том же PR, до merge: строка задачи в «Таблице статуса» получает ✅ и номер PR; `README.md` (статус модуля) и затронутые документы обновлены.
+7. **Отчёт.** Описание PR и финальный отчёт по [agent-launch.md](agent-launch.md) §6. Следующая задача — новый запуск; с «и дальше без остановок» — сразу шаг 1.
+
+### Шаг 3. Эскалация
+
+Сработал пункт `AGENTS.md` §10 → `gh issue create --title "ESCALATION <task-id>: <суть>"` с телом в формате §10. Работу оставить в ветке (WIP-commit + push, PR — `--draft`), ничего не мержить. Открытый issue без комментария `РАЗРЕШЕНИЕ:` останавливает проход (шаг 1, п. 1).
+
+### Шаг 4. Непрерывный режим — без человека между задачами
+
+Один запуск = одна задача. Чтобы задачи шли подряд, планировщик повторяет запуск, пока не появится эскалация или очередь не опустеет:
+
+```bash
+cd <абсолютный-путь-к-репозиторию> && mkdir -p .agent && flock -n /tmp/cinema-for-two-agent.lock \
+  opencode run --auto --title "roadmap" "Продолжай роадмап." >> .agent/roadmap.log 2>&1
 ```
 
-**Первый вертикальный срез** (проверка самой рискованной части): T0.1–T0.3 → T1.1–T1.3 → T2.1–T2.4 → T3.1 → минимальный UI из T4.1/T4.2 с MP4. После него подключаются YouTube и VK.
+- `flock -n` не даёт запустить второго агента, пока работает первый: повторный запуск сразу завершается.
+- Запуск при пустой очереди или открытой эскалации ничего не меняет, поэтому интервал можно ставить с запасом — например cron каждые 30 минут (команда одной строкой): `*/30 * * * * cd <репозиторий> && mkdir -p .agent && flock -n /tmp/cinema-for-two-agent.lock opencode run --auto --title roadmap "Продолжай роадмап." >> .agent/roadmap.log 2>&1`
+- Журнал — `.agent/roadmap.log`; каталог `.agent/` в `.gitignore`.
+- Другой агент-клиент — та же строка с его неинтерактивной командой запуска и промптом «Продолжай роадмап.». Обязательны: чтение `AGENTS.md`, доступ к `gh`, авто-подтверждение действий агента.
+
+### Промпт запуска — копируется целиком
+
+```text
+Продолжай роадмап Cinema for Two. Прочитай AGENTS.md, затем docs/autonomous-roadmap.md (разделы «Автономный проход», «Порядок задач», «Таблица статуса») и docs/agent-launch.md.
+
+Выбери работу строго по таблице раздела «Шаг 1. Выбор работы»: первый непустой пункт — и есть работа этого запуска. Затем выполни ровно одну задачу до конца по «Шаг 2. Цикл одной задачи». Следующую задачу в этом запуске не начинай.
+
+Если сработал пункт AGENTS.md §10 — создай issue ESCALATION по «Шаг 3. Эскалация» и остановись.
+
+Финальный отчёт по agent-launch.md §6: задача, PR, результат CI, смержено или нет, что осталось на человека (если есть).
+```
+
+## Порядок задач
+
+Последовательный порядок — нумерация: T0.0 → T0.1 → … → T6.2. Он совместим с зависимостями, поэтому одиночному агенту достаточно брать первую незакрытую задачу по порядку. Таблица зависимостей нужна только при параллельной работе нескольких агентов.
+
+| Задача | Зависит от |
+|---|---|
+| T0.1 | — |
+| T0.2 | T0.1 |
+| T0.3 | T0.2 |
+| T1.1 | T0.2 |
+| T1.2 | T1.1 |
+| T1.3 | T1.2 |
+| T2.1 | T0.2 |
+| T2.2 | T2.1 |
+| T2.3 | T2.2, T1.3 |
+| T2.4 | T2.3 |
+| T3.1 | T2.1 |
+| T3.2 | T3.1 |
+| T3.3 | T3.2 |
+| T4.1 | T2.4, T3.1 |
+| T4.2 | T4.1 |
+| T4.3 | T4.2 |
+| T4.4 | T4.3 |
+| T5.1 | T4.4 |
+| T5.2 | T5.1 |
+| T5.3 | T5.1 |
+| T5.4 | T5.2, T5.3 |
+| T6.1 | T5.4 |
+| T6.2 | T6.1 |
+
+R1–R4 — не задачи, а промпты ревью, которые агент прогоняет перед merge каждой задачи (раздел «Ревью»). Порядок фаз уже отвечает принципу «сначала самое рискованное»: ядро синхронизации (фаза 2) и плееры (фаза 3) идут до UI и до финальных проверок.
+
+T0.0 в таблице зависимостей не участвует: это разовая сверка документации, а не этап конвейера.
 
 ---
 
 ## Фаза 0. Фундамент
+
+### T0.0 Сверка документации и готовности
+
+Задача без промпта: аудит `docs/**`, `AGENTS.md`, `README.md`, CI, roadmap и фактического состояния репозитория; найденные расхождения исправляются в том же PR (правила `AGENTS.md`). Ветка `agent/t0-0-project-readiness`. Статус — в таблице внизу. Команда «сделай T0.0» означает повторный прогон этой сверки.
 
 ### T0.1 Каркас проекта
 
@@ -112,10 +200,10 @@ R1–R4 — по мере необходимости на любом этапе
 КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md (§5, §6), docs/tooling-and-setup.md (§2.5, §3–§4), docs/05-testing.md (§5), .env.example, .gitignore.
 
 ЗАДАЧА:
-1. Создай opencode.json по образцу из docs/tooling-and-setup.md §2.5 с подключениями Svelte MCP, Supabase MCP (read_only=true, project_ref — плейсхолдер <DEV_PROJECT_REF>) и Playwright MCP. Выполни npx sv add mcp --help; если add-on подходит — используй его для генерации конфигурации под нужные клиенты и согласуй результат с opencode.json (без дублирования противоречивых настроек).
+1. Создай opencode.json по образцу из docs/tooling-and-setup.md §2.5 с подключениями Svelte MCP, Supabase MCP (read_only=true, project_ref — плейсхолдер `<PROJECT_REF>`) и Playwright MCP. Выполни npx sv add mcp --help; если add-on подходит — используй его для генерации конфигурации под нужные клиенты и согласуй результат с opencode.json (без дублирования противоречивых настроек).
 2. .gitignore: убедись, что .env*, кроме .env.example, исключены; добавь .opencode/ локальные кеши, если они есть.
 3. scripts/make-fixture.sh: генерирует tests/e2e/fixtures/sample.mp4 (120 с, ffmpeg testsrc 640x360 30fps + sine 440 Hz, H.264 yuv420p + AAC, +faststart); idempotent; если ffmpeg нет — понятная ошибка. Добавь tests/e2e/fixtures/*.mp4 в .gitignore. Скрипт вызывается из playwright.config (globalSetup) и из npm run fixtures.
-4. Создай docs/design/.gitkeep (место для DESIGN.md из Stitch) и пустой docs/decisions/TEMPLATE.md с шаблоном ADR (статус, контекст, решение, альтернативы, последствия).
+4. Убедись, что каталог `design/` существует (он уже есть в репозитории; там живут `design.md` и HTML-макеты), и создай пустой `docs/decisions/TEMPLATE.md` с шаблоном ADR (статус, контекст, решение, альтернативы, последствия).
 5. В AGENTS.md ничего не меняй, кроме явных расхождений с реальностью (опиши в PR).
 6. Прогон: npm run docs:links, npm run verify.
 
@@ -440,7 +528,7 @@ R1–R4 — по мере необходимости на любом этапе
 ```text
 Ты — агент-исполнитель проекта Cinema for Two. Задача T4.4: production UI polish + a11y + responsive.
 
-КОНТЕКСТ: AGENTS.md; docs/00-product.md; docs/04-players.md §8; docs/05-testing.md R-8; optional docs/design/DESIGN.md; shadcn-svelte components; current `src/lib/components/ui`; i18n/ru.ts.
+КОНТЕКСТ: AGENTS.md; docs/00-product.md; docs/04-players.md §8; docs/05-testing.md R-8; design/design.md + HTML-макеты в design/ (тёмная тема, бордовые акценты, типографика Inter — «WatchTG» в макетах: прежнее рабочее имя проекта «Cinema for Two»; hex из макетов переносить только в CSS-токены темы, не в разметку — AGENTS.md §4); shadcn-svelte components; current `src/lib/components/ui`; i18n/ru.ts.
 
 ЗАДАЧА:
 1. Responsive desktop/tablet/mobile; one-column mobile + chat; safe-area; usable player; no hover-only; no `{@html}`. Dark default; only theme tokens; no arbitrary hex in markup. Russian UI strings; visible focus; keyboard; contrast WCAG AA; ARIA labels; `scroll-area`; `sonner`; reduced motion.
@@ -497,7 +585,7 @@ R1–R4 — по мере необходимости на любом этапе
 
 КОНТЕКСТ: AGENTS.md §0 §5; docs/03-data-and-security.md §1 §3 §5 §7 §8 §9; docs/02-protocol.md; docs/06-deployment.md; migrations; RPC; Realtime; outputs T1.x + T4.x + T5.x.
 
-ЗАДАЧА: RLS + client DML denial + membership + host + version + invalid source/position + injection + schemas + private channels + `:state` write denial + `:live` only + claim_host + prune_stale + TTL + server_time permission; pgTAP + integration; Supabase MCP `get_advisors(security)` **dev read-only only**; console/telemetry token scan; no external telemetry; no service_role/db password in repo/context/logs; no secrets in `.env*`; no `{@html}`; no raw `iframe src` / `video src`; embed IDs whitelisted; source/render XSS; CSP audit; rate limits + accepted risks documented. `npm run test:db`, `test:integration`, verify:full. Any required ADR/protocol/schema change → update docs/02 + docs/03 + escalate if incompatible.
+ЗАДАЧА: RLS + client DML denial + membership + host + version + invalid source/position + injection + schemas + private channels + `:state` write denial + `:live` only + claim_host + prune_stale + TTL + server_time permission; pgTAP + integration; Supabase MCP `get_advisors(security)` (read-only; доступ к dev и prod разрешён, prod — без изменяющих действий в рамках аудита); console/telemetry token scan; no external telemetry; no service_role/db password in repo/context/logs; no secrets in `.env*`; no `{@html}`; no raw `iframe src` / `video src`; embed IDs whitelisted; source/render XSS; CSP audit; rate limits + accepted risks documented. `npm run test:db`, `test:integration`, verify:full. Any required ADR/protocol/schema change → update docs/02 + docs/03 + escalate if incompatible.
 
 РЕЗУЛЬТАТ: ветка agent/t5-4-security-audit, PR threat→test matrix + findings/fixes.
 ```
@@ -517,7 +605,7 @@ R1–R4 — по мере необходимости на любом этапе
 1. `vercel.json`: SPA rewrite `/(.*) → /index.html`, headers Referrer-Policy strict-origin-when-cross-origin, X-Content-Type-Options nosniff, Permissions-Policy camera=(),microphone=(),geolocation=(), frame-ancestors 'none' header (not meta); preserve existing files; `PUBLIC_E2E=0`, `PUBLIC_FEATURE_VK` explicit; PUBLIC_SUPABASE_URL/KEY + PUBLIC_FEATURE_VK per Preview/Production; no service_role/db password; no Sentry keys; commercial tariff decision.
 2. CSP Report-Only first: SvelteKit v3 `sveltekit({ csp })`, real violations, YouTube/VK only if enabled, Video.js, Supabase ws/wss, CSP `script-src`, `frame-src`, `connect-src`, `media-src blob`, `img-src`, `style`, `object-src none`, `base-uri`, `form-action`, `frame-ancestors`, inline hash/nonce; then enforce; no `{@html}`. No Sentry domains.
 3. Observability without external services: sanitized local `reportError`; no console/log leakage of `/r/<token>`, room token, secrets, chat, nicknames; no Sentry SDK/sourcemaps/Replay; optional `?debug=1` panel remains local; verify console scan. Future telemetry requires separate ADR + human decision.
-4. Separate prod Supabase; apply repo migrations in order before frontend; human only prod; Anonymous + private-only + pg_cron + extensions; CAPTCHA disabled; anti-spam rate limits verified; Realtime limits; verify types; backups; keepalive optional; rollback forward migrations + Vercel rollback; smoke 2 tabs create/join/play/pause/chat. R-1…R-8; verify:full; checklist docs/06 §9.
+4. Separate prod Supabase (MCP access allowed per AGENTS.md §10; irreversible prod actions need human confirmation); apply repo migrations in order before frontend; Anonymous + private-only + pg_cron + extensions; CAPTCHA disabled; anti-spam rate limits verified; Realtime limits; verify types; backups; keepalive optional; rollback forward migrations + Vercel rollback; smoke 2 tabs create/join/play/pause/chat. R-1…R-8; verify:full; checklist docs/06 §9.
 
 РЕЗУЛЬТАТ: ветка agent/t6-1-production-release, PR.
 ```
@@ -529,7 +617,7 @@ R1–R4 — по мере необходимости на любом этапе
 
 КОНТЕКСТ: docs/06-deployment.md §8 §9; docs/00-product.md §6; docs/05-testing.md R-1…R-8; outputs T6.1.
 
-ЗАДАЧА: Chrome/Edge/Firefox/Safari desktop, iOS Safari, Android Chrome; create/join; MP4; YouTube; VK if flag + explicit limitation; chat; reconnect; fullscreen; background return; autoplay; keyboard; mobile; `playsinline`; iOS user gesture; Firefox/Safari VK fallback; live checks where network/accounts permit. Checklist public launch; CI Chromium + Firefox/WebKit smoke; production smoke; screenshots; no skipped tests; verify + verify:full + manual human checklist; summarize what was checked vs not checked. License/tariff/prod environment human decisions.
+ЗАДАЧА: Chrome/Edge/Firefox/Safari desktop, iOS Safari, Android Chrome; create/join; MP4; YouTube; VK if flag + explicit limitation; chat; reconnect; fullscreen; background return; autoplay; keyboard; mobile; `playsinline`; iOS user gesture; Firefox/Safari VK fallback; live checks where network/accounts permit. Checklist public launch; CI Chromium + Firefox/WebKit smoke; production smoke; screenshots; no skipped tests; verify + verify:full + manual human checklist; summarize what was checked vs not checked. Tariff/prod environment decisions (см. docs/tooling-and-setup.md §3).
 
 РЕЗУЛЬТАТ: ветка agent/t6-2-release-matrix, PR + manual checklist + residual risks.
 ```
@@ -541,43 +629,58 @@ R1–R4 — по мере необходимости на любом этапе
 ### R1 Код-ревью
 
 ```text
-Review current diff against AGENTS.md + task acceptance. Verify correctness, Svelte 5 runes, TypeScript strict + no any, pure protocol/sync, module boundaries, test integrity, no test weakening, no secrets, cleanup effects, docs + README updates, verify + verify:full output, formatting, unrelated changes. Do not edit; return findings severity + file/line + suggested fix + checks not run. Run svelte-autofixer inspection if Svelte changed. Escalate contradictions. Branch agent/r1-review or reviewer on current PR.
+Review current diff against AGENTS.md + task acceptance. Verify correctness, Svelte 5 runes, TypeScript strict + no any, pure protocol/sync, module boundaries, test integrity, no test weakening, no secrets, cleanup effects, docs + README updates, verify + verify:full output, formatting, unrelated changes. Do not edit; return findings severity + file/line + suggested fix + checks not run. Run svelte-autofixer inspection if Svelte changed. Escalate contradictions. Выполняй в отдельном контексте (субагент или новая сессия); отдельную ветку/PR для ревью не создавай.
 ```
 
 ### R2 Security review
 
 ```text
-Review security diff: RLS + server validation + RPC grants + search_path + private Realtime + topic validation + version + host + injection + XSS + embed URL construction + token screcy + secrets + CSP + console/telemetry token scan + protocol compatibility + accepted risks. Require pgTAP + integration + get_advisors evidence. No prod MCP; no secrets. Findings block merge unless explicitly accepted documented residual risk. Branch agent/r2-security-review.
+Review security diff: RLS + server validation + RPC grants + search_path + private Realtime + topic validation + version + host + injection + XSS + embed URL construction + token secrecy + secrets + CSP + console/telemetry token scan + protocol compatibility + accepted risks. Require pgTAP + integration + get_advisors evidence. Supabase/Vercel MCP — read-only по умолчанию, prod-доступ разрешён, но без секретов и изменяющих действий вне задачи. No secrets. Findings block merge unless explicitly accepted documented residual risk. Выполняй в отдельном контексте; отдельную ветку/PR для ревью не создавай.
 ```
 
 ### R3 Test review
 
 ```text
-Review test quality, not just green. Reject skipped/weakened/deleted tests, testing implementation not behavior, vacuous assertions, sleep/waitForTimeout, real time, nondeterminism, missing negative/failure tests, missing verification. Check every acceptance criterion. Confirm tests can fail and test bugs not app. Require verify:full where mandated. Branch agent/r3-test-review.
+Review test quality, not just green. Reject skipped/weakened/deleted tests, testing implementation not behavior, vacuous assertions, sleep/waitForTimeout, real time, nondeterminism, missing negative/failure tests, missing verification. Check every acceptance criterion. Confirm tests can fail and test bugs not app. Require verify:full where mandated. Выполняй в отдельном контексте; отдельную ветку/PR для ревью не создавай.
 ```
 
 ### R4 Protocol + docs review
 
 ```text
-Review protocol/schema changes against docs/02-protocol.md + docs/03-data-and-security.md + ADRs + version evolution + backwards compatibility + migration expand→migrate→contract + RPC contracts + realtime policies + source validation + i18n + README + roadmap + status. Require docs in same PR. Flag contradictions, stale claims, unverified assumptions. Branch agent/r4-protocol-docs-review.
+Review protocol/schema changes against docs/02-protocol.md + docs/03-data-and-security.md + ADRs + version evolution + backwards compatibility + migration expand→migrate→contract + RPC contracts + realtime policies + source validation + i18n + README + roadmap + status. Require docs in same PR. Flag contradictions, stale claims, unverified assumptions. Выполняй в отдельном контексте; отдельную ветку/PR для ревью не создавай.
 ```
 
 ---
 
 ## Таблица статуса
 
+Легенда: ☐ — не начата; 🟡 — начата, в «Примечание» перечислено, **что осталось** (агент делает только это); ✅ — смержена в `main`. Статус меняется в PR самой задачи, поэтому ✅ в ветке становится истинным ровно в момент merge.
+
 | Задача | Статус | PR | Примечание |
 |---|---|---|---|
-| T0.0 Doc consistency + readiness reconciliation | 🟡 | — | Не путать с T0.1; сверить docs↔repo↔CI↔roadmap |
-| T0.1 Scaffold | 🟡 | — | SvelteKit, shadcn, dirs, routes, i18n, dark, versions; verify green; Full external checks pending |
-| T0.2 Quality gates + CI | 🟡 | — | verify + test:integration + test:soak stub + docs:links + boundaries + PR template; remote branch protection verified (`verify`, `e2e`, `full`, PR, enforce admins) |
-| T0.3 Agent env | 🟡 | — | MCP partial; make-fixture; `.opencode`; Supabase + external secrets pending |
-| T1.1–T1.3 | 🟡 | — | schema + RPC + RLS + realtime + TTL + pgTAP + integration + types + pg_cron + keepalive; local `verify:full` green; remote CI + prod checks pending |
-| T2.1–T2.4 | ☐ | — | protocol + sync + transport + RoomSession |
-| T3.1–T3.3 | ☐ | — | MP4 + YouTube + VK (flag) |
-| T4.1–T4.4 | ☐ | — | UI + session + player + chat + presence + a11y |
-| T5.1–T5.4 | ☐ | — | e2e + soak + resilience + security |
-| T6.1–T6.2 | ☐ | — | production + CSP + sanitized observability + release + matrix |
-| R1–R4 | ☐ | — | code / security / tests / protocol+docs review |
+| T0.0 Сверка документации и готовности | ✅ | #1 | Выполнена вместе с фазой 1 |
+| T0.1 Каркас проекта | ✅ | #1 | — |
+| T0.2 Quality gates и CI | ✅ | #1 | — |
+| T0.3 Агентская среда | ✅ | #1 | — |
+| T1.1 Схема и RPC | ✅ | #1 | — |
+| T1.2 RLS, Realtime, тесты безопасности | ✅ | #1 | — |
+| T1.3 TTL, cron, типы, keep-alive | ✅ | #1 | — |
+| T2.1 Протокол и порты | ☐ | — | — |
+| T2.2 ClockSync | ☐ | — | — |
+| T2.3 SyncEngine и тестовые двойники | ☐ | — | — |
+| T2.4 SupabaseTransport и RoomSession | ☐ | — | — |
+| T3.1 Локальный MP4, отпечаток, фабрика | ☐ | — | — |
+| T3.2 YouTube | ☐ | — | — |
+| T3.3 VK Видео (за флагом) | ☐ | — | — |
+| T4.1 Сессия комнаты, вход и создание | ☐ | — | — |
+| T4.2 Плеер, управление, MP4 | ☐ | — | — |
+| T4.3 Чат, presence, участники | ☐ | — | — |
+| T4.4 Дизайн, responsive, accessibility | ☐ | — | — |
+| T5.1 E2E всех сценариев | ☐ | — | — |
+| T5.2 Soak, точность, производительность | ☐ | — | — |
+| T5.3 Устойчивость, переподключение | ☐ | — | — |
+| T5.4 Аудит безопасности и протокола | ☐ | — | — |
+| T6.1 Production, CSP, наблюдаемость | ☐ | — | — |
+| T6.2 Матрица браузеров, чек-лист запуска | ☐ | — | — |
 
-**README status sync rule:** every merged task updates this table + `README.md` module status + docs touched.
+**Синхронизация статуса:** каждый merge обновляет эту таблицу, статус модуля в `README.md` и затронутые документы. У Medium/Low замечаний ревью, перенесённых на потом, получатель — «Примечание» зависимой следующей задачи.

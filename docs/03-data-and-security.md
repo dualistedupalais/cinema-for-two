@@ -108,7 +108,7 @@ create policy "room members write live" on realtime.messages
 
 Клиентская сторона: `supabase.realtime.setAuth()` до подписки; `channel(topic, { config: { private: true } })`. В настройках проекта: Realtime → «Allow public access to channels» выключено (server-side `private_only=true`).
 
-**Supabase CLI / local:** в проверенном Supabase CLI 2.122.1 `[realtime]` **не содержит ключа private-only**. `[realtime] enabled = true` в `supabase/config.toml` не доказывает private-only. Для hosted/linked project применить Realtime Settings или CLI `config push`, где поддерживается; иначе отдельным human step выставить `PATCH /v1/projects/{ref}/config/realtime` с `{"private_only": true}`. Не добавлять несуществующий `[realtime].private_only`. Local private-only проверяется интеграционным тестом публичного отказа + успеха private-члена.
+**Supabase CLI / local:** в проверенном Supabase CLI 2.122.1 `[realtime]` **не содержит ключа private-only**. `[realtime] enabled = true` в `supabase/config.toml` не доказывает private-only. Для hosted/linked project применить Realtime Settings или CLI `config push`, где поддерживается; иначе отдельным шагом через MCP/API (агент; `PATCH /v1/projects/{ref}/config/realtime` с `{"private_only": true}`, доступ разрешён `AGENTS.md` §10). Не добавлять несуществующий `[realtime].private_only`. Local private-only проверяется интеграционным тестом публичного отказа + успеха private-члена.
 
 ## 4. RPC (клиентские контракты — в `02-protocol.md` §5; server-only — ниже)
 
@@ -149,7 +149,7 @@ create policy "room members write live" on realtime.messages
 | `local_mp4.fingerprint` | `^[0-9a-f]{64}$` |
 | `local_mp4.name` | ≤ 255 символов |
 | `local_mp4.size` | целое, `0 < size ≤ 2^40` |
-| `local_mp4.durationSec` | `0 < d ≤ 86400` |
+| `local_mp4.durationSec` | `0 < d ≤ 43200` (12 ч; тот же потолок, что у `position` — иначе seek в конец файла был бы невозможен) |
 | `source` целиком | только поля из схемы; лишние ключи отбрасываются; размер JSON ≤ 1 КБ |
 
 ## 6. Фоновые задачи (`pg_cron`)
@@ -176,7 +176,7 @@ end;
 $$;
 ```
 
-Если pg_cron локально недоступен, migration безопасно пропускает создание schedule; pgTAP вызывает `prune_stale()` напрямую. Если pg_cron обязателен в production, human step — включить extension до migration. Не ставить `schedule` дважды: проверять `cron.job`.
+Если pg_cron локально недоступен, migration безопасно пропускает создание schedule; pgTAP вызывает `prune_stale()` напрямую. Если pg_cron обязателен в production, extension включается до migration — через MCP (агент; `AGENTS.md` §10). Не ставить `schedule` дважды: проверять `cron.job`.
 
 Клиент, получивший `room_not_found` при очередном снимке, показывает «Комната закрыта».
 
@@ -195,7 +195,7 @@ $$;
 | Инъекция источника | Вредоносный `source` | Серверная и клиентская валидация; embed-URL собирается из ID по белому списку доменов | — |
 | Спам анонимными аккаунтами | Массовый `signInAnonymously` | **No CAPTCHA**; Supabase rate limits (30/hour per IP); server rate limits before prod; очистка старых анонимов; app backoff | Честные пользователи за общим NAT могут получить 429 → UI повторяет попытку и объясняет |
 | Утечка токена в телеметрию | Console / logs | **No external telemetry**; sanitized logs; `/r/<token>`, room token, secrets, chat, nicknames not logged | — |
-| Утечка секретов агентом | `service_role`, пароль БД | Правила `AGENTS.md`; Supabase MCP только dev + read-only; секреты не в репозитории | — |
+| Утечка секретов агентом | `service_role`, пароль БД | Правила `AGENTS.md`; секреты не в репозитории; MCP-подключения к Supabase/Vercel разрешены владельцем (dev и prod), но без чтения/вывода секретов | — |
 | Clickjacking | Встраивание сайта | CSP `frame-ancestors 'none'` | — |
 | Потеря роли хоста | Очистка браузера | Автопередача хоста (A2) | Вернуть роль нельзя (ограничение MVP) |
 

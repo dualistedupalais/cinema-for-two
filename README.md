@@ -4,6 +4,8 @@
 
 > **Статус: каркас + БД-фундамент.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, `sync`, `transport`, `players`, UI и остальная бизнес-логика ещё не реализованы. Остальные документы фиксируют **целевое состояние** и нормативные правила. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
 
+**Публичный запуск: не выполнен.**
+
 ## Возможности MVP
 
 - Комната по ссылке-токену `/r/<token>`, до N участников (по умолчанию 8, задаётся при создании, максимум 20).
@@ -51,17 +53,18 @@ npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwri
 | [docs/05-testing.md](docs/05-testing.md) | Стратегия тестов, критерии готовности, тестовые «швы» |
 | [docs/06-deployment.md](docs/06-deployment.md) | Vercel, Supabase, заголовки/CSP, переменные окружения, релиз |
 | [docs/tooling-and-setup.md](docs/tooling-and-setup.md) | Инструменты, MCP, подготовка среды (человек / агент) |
-| [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md) | Фазы, задачи и готовые промпты для агентов |
-| [docs/agent-launch.md](docs/agent-launch.md) | Короткие команды «сделай пункт T1.1», закоммить, первый push; протокол агента |
+| [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md) | Автономный проход, фазы, задачи, промпты для агентов и ревью R1–R4 |
+| [docs/agent-launch.md](docs/agent-launch.md) | Команда «Продолжай роадмап», разбор команд, checkout, MCP, commit/push/PR/merge, формат отчёта |
 | [docs/decisions/](docs/decisions/) | ADR — журнал архитектурных решений |
+| [design/](design/design.md) | Визуальный дизайн: палитра, типографика, компоненты, HTML-макеты (макеты используют прежнее рабочее имя «WatchTG»; тема оформляется токенами — AGENTS.md §4) |
 | [docs/research/LEGACY_FINDINGS.md](docs/research/LEGACY_FINDINGS.md) | Архивные находки по **прошлому проекту**. Можно использовать как источник идей и гипотез, **не как достоверный источник**: сверять с текущим кодом, тестами и нормативными документами; при противоречиях побеждают `AGENTS.md` + `docs/` и фактическое состояние репозитория |
 
 ## Статус реализации
 
 | Модуль | Статус |
 |---|---|
-| Каркас, CI, quality gates | 🟡 локальный `verify`, e2e, docs links, module boundaries, shadcn, i18n, CI/full templates готовы; `verify:full` требует Docker/Supabase; remote branch protection verified (`verify`, `e2e`, `full`, PR, enforce admins) |
-| БД, RPC, RLS, Realtime-политики | 🟡 schema + RPC + private Realtime + `prune_stale` + pg_cron + pgTAP/integration tests; local `verify:full` green; remote CI + prod pending |
+| Каркас, CI, quality gates | ✅ SvelteKit (SPA), Tailwind 4 + shadcn-svelte, Vitest, Playwright, i18n, module boundaries, docs links; CI `verify`/`e2e`/`full`; защита ветки `main` |
+| БД, RPC, RLS, Realtime-политики | ✅ схема, RPC, private Realtime, `prune_stale`, pg_cron, pgTAP + integration; локальный `verify:full` зелёный; применение к prod — T6.1 |
 | `protocol` (типы, схемы, `positionAt`) | ☐ не начато |
 | `sync` (ClockSync, SyncEngine) | ☐ не начато |
 | `transport` + `rooms` (сессия, переподключение) | ☐ не начато |
@@ -71,7 +74,3 @@ npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwri
 | Деплой, CSP, observability (no external telemetry) | ☐ не начато |
 
 Обновляйте таблицу в том же PR, где закрывается задача.
-
-## Лицензия
-
-Не определена (TBD).

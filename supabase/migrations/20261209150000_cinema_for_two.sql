@@ -153,7 +153,7 @@ begin
        or (p_source->>'size')::numeric > 1099511627776
        or trunc((p_source->>'size')::numeric) <> (p_source->>'size')::numeric
        or (p_source->>'durationSec')::numeric <= 0
-       or (p_source->>'durationSec')::numeric > 86400 then
+       or (p_source->>'durationSec')::numeric > 43200 then
       return null;
     end if;
     return jsonb_build_object(
