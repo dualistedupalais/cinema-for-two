@@ -14,9 +14,10 @@
    └─► npm run build      (сборка)                       ─┘
    └─► [если трогали supabase/]       npm run test:db   (pgTAP)
    └─► [если трогали UI-флоу/sync]    npm run test:e2e  (Playwright)
+└─► [если менялись docs/**]        npm run docs:links
 ошибка? → читать вывод → чинить причину → повторить (максимум 3 одинаковых итерации, затем эскалация)
 Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до отсутствия замечаний
-БД-миграции дополнительно: get_advisors (Supabase MCP, dev, read-only)
+БД-миграции дополнительно: get_advisors (Supabase MCP; dev и prod, read-only по умолчанию)
 ```
 
 Что ловит каждая проверка:
@@ -47,7 +48,7 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 
 ### 2.2 Проверки и тестирование
 
-| Инструмент | Конфигурация (создаётся в T0.1–T0.2) |
+| Инструмент | Конфигурация |
 |---|---|
 | TypeScript `strict` | `tsconfig.json` (SvelteKit-шаблон) + `noUncheckedIndexedAccess` |
 | `svelte-check` | скрипт `check` |
@@ -67,7 +68,7 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 | `@supabase/supabase-js` | Клиент Supabase (версия фиксируется) |
 | `zod` | Схемы протокола и форм |
 | Video.js 10 (+ пакеты для Svelte/YouTube) | Плееры (ADR-0001); точные имена пакетов — по документации и skill Video.js |
-| Sentry SDK для SvelteKit/Svelte | Ошибки (проверить, какой пакет подходит для SPA-режима) |
+| No external telemetry | Sentry не используется; sanitized local error reporting |
 
 ### 2.4 ИИ-агенты (бесплатные варианты; лимиты меняются — проверять)
 
@@ -77,23 +78,22 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 | Запасные / в IDE | Cline или Kilo Code (VS Code), Aider (CLI), GitHub Copilot Free (автодополнение) |
 | Крупные задачи | Google Antigravity (бесплатный план, жёсткие лимиты). Бесплатный Gemini CLI прекращён 18.06.2026 — не использовать как основу |
 | Бесплатные API-ключи | Google AI Studio, Groq, Mistral и др. (подключаются в OpenCode/Cline) |
-| Ревьюер | Любой агент по промпту R1; критичное (RLS, протокол, sync) ревьюит человек или более сильная модель |
+| Ревьюер | Агент по промптам R1–R4 в отдельном контексте (см. `autonomous-roadmap.md`, раздел «Ревью»); человек или более сильная модель — по желанию, merge не блокирует |
 
 Бесплатные модели могут использовать ваши данные для улучшения моделей — **не передавать секреты**.
 
 ### 2.5 MCP-серверы
 
-Подключать не всё сразу: схемы инструментов занимают контекст. Включать 3–4 под задачу.
+Подключать не всё сразу: схемы инструментов занимают контекст. По умолчанию все серверы `enabled: false`; включать **только минимально нужные под задачу**, затем отключать временно включённые. Подробный протокол — [agent-launch.md](agent-launch.md).
 
 | Сервер | Когда включать | Подключение | Ограничения |
 |---|---|---|---|
 | **Svelte MCP** | всегда при работе с `.svelte` | удалённый `https://mcp.svelte.dev/mcp` или локальный `@sveltejs/mcp`; также `sv add mcp` | Инструменты: документация, `svelte-autofixer`, playground |
 | **Playwright MCP** + агенты Playwright (planner / generator / healer) | задачи T5.x, отладка UI | локально: `npx @playwright/mcp@latest`; агенты: `npx playwright init-agents --loop=<клиент>` | Healer чинит **тесты**, а не баги: любые его правки тестов ревьюить |
-| **Supabase MCP** | фазы 1–2, аудит | `https://mcp.supabase.com/mcp?project_ref=<DEV>&read_only=true&features=database,docs` (OAuth) | **Только dev-проект.** Не подключать к prod. Риск prompt injection через данные; схему менять миграциями в репозитории |
+| **Supabase MCP** | фазы 1–2, аудит, prod-настройка | `https://mcp.supabase.com/mcp?project_ref=<PROJECT_REF>&read_only=true&features=database,docs` (OAuth) | Доступ к dev **и prod разрешён** (`AGENTS.md` §10). По умолчанию `read_only=true`; схему менять миграциями в репозитории, не вручную. Удаление данных/проекта, тарифы и платежи — через §10. Риск prompt injection через данные |
 | **shadcn-svelte MCP** (сообщество) | фаза 4 | хостинговый вариант или `npx` (`shadcn-svelte-mcp`), либо `@jpisnice/shadcn-ui-mcp-server --framework svelte` | Неофициальные; код проглядеть до подключения |
 | **Skill Video.js** | фаза 3 | `npx @videojs/cli agents init …` (см. `--help`; есть режим для Svelte) | API молодой — сверять с docs |
-| **Sentry MCP** | фаза 5–6 | `https://mcp.sentry.dev/mcp` (OAuth) | Читает реальные ошибки |
-| **Vercel MCP** | фаза 6 | `https://mcp.vercel.com` | Оставлять подтверждение любых изменяющих действий |
+| **Vercel MCP** | фаза 6 | `https://mcp.vercel.com` | Импорт, env, деплой и откат — в рамках задачи; платёж, тариф, удаление проекта — через `AGENTS.md` §10 |
 | **Stitch MCP / экспорт `DESIGN.md`** | T4.4 | по инструкциям Google Stitch | Эксперимент; лимиты могут меняться |
 | Context7 / GitMCP | точечно | по инструкциям сервисов | Бесплатный лимит Context7 мал (~1000 запросов/мес) |
 
@@ -103,37 +103,67 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "svelte": { "type": "remote", "url": "https://mcp.svelte.dev/mcp" },
+    "svelte": {
+      "type": "remote",
+      "url": "https://mcp.svelte.dev/mcp",
+      "enabled": false
+    },
     "supabase": {
       "type": "remote",
-      "url": "https://mcp.supabase.com/mcp?project_ref=<DEV_PROJECT_REF>&read_only=true&features=database,docs"
+      "url": "https://mcp.supabase.com/mcp?project_ref=<PROJECT_REF>&read_only=true&features=database,docs",
+      "enabled": false
     },
-    "playwright": { "type": "local", "command": ["npx", "-y", "@playwright/mcp@latest"] }
+    "playwright": {
+      "type": "local",
+      "command": ["npx", "-y", "@playwright/mcp@latest"],
+      "enabled": false
+    },
+    "vercel": {
+      "type": "remote",
+      "url": "https://mcp.vercel.com",
+      "enabled": false
+    }
   }
 }
 ```
 
-(`<DEV_PROJECT_REF>` не секрет, но файл с реальным значением можно держать в `.gitignore`, если репозиторий публичный.)
+(`<PROJECT_REF>` не секрет, но файл с реальным значением можно держать в `.gitignore`, если репозиторий публичный. В текущем репозитории Supabase MCP присутствует в `opencode.json`, но `enabled: false`; включать с нужным `project_ref` — dev или prod, `read_only=true` по умолчанию. Остальные фактические настройки — в `opencode.json`.)
 
-## 3. Что человек настраивает **один раз** вручную
+## 3. Подготовка внешних сервисов (структурированный чек-лист)
 
-Порядок важен. Отметьте выполненное.
+Доступ к консолям Supabase и Vercel через MCP **разрешён владельцем** (`AGENTS.md` §10): агент выполняет эти шаги сам, подключив нужный MCP по §2.5. Правила секретов (`AGENTS.md` §0) действуют всегда: секреты не печатать, не коммитить, не передавать между сервисами. Порядок важен; отметьте выполненное.
 
-**Аккаунты и сервисы**
-- [ ] **H1. GitHub:** создать репозиторий; включить защиту ветки `main` (обязательный CI, запрет прямых push); разрешить Actions.
-- [ ] **H2. Supabase dev-проект:** создать проект (регион ближе к аудитории), сохранить URL и публичный ключ (anon/publishable). Включить: Auth → Anonymous Sign-Ins; Realtime → выключить публичный доступ (private-only); Database → Extensions → `pg_cron`. Secret/service_role **никому не передавать**.
-- [ ] **H3. Cloudflare Turnstile:** создать виджет, взять site key; secret key вписать в Supabase → Auth → CAPTCHA. Для localhost/preview — тестовые ключи Cloudflare.
-- [ ] **H4. Vercel:** импортировать репозиторий; задать переменные окружения (Preview: dev-проект Supabase; Production — позже prod-проект); `PUBLIC_E2E` не задавать.
-- [ ] **H5. Sentry:** создать проект (Free), взять DSN; токен для sourcemaps положить **только** в Vercel/GitHub secrets.
-- [ ] **H6. (Позже)** prod-проект Supabase с теми же настройками; решение по тарифам (`06-deployment.md` §9).
+### 3.1 Supabase — dev-проект (агент, MCP)
 
-**Локальная машина**
-- [x] **H7.** Установить Node LTS, Git, `gh`, Docker, ffmpeg.
-- [ ] **H8.** Установить выбранного агента (OpenCode / Cline / …), авторизовать провайдеров; добавить MCP из §2.5 (Svelte, Supabase dev read-only, Playwright).
-- [ ] **H9.** Клонировать репозиторий, создать `.env.local` из `.env.example` (URL и публичный ключ dev-проекта, Turnstile site key).
-- [ ] **H10.** (Опционально) сделать макет в Google Stitch (`docs/autonomous-roadmap.md`, T4.4), экспортировать `DESIGN.md` в `docs/design/`.
+- [ ] Создать dev-проект (регион ближе к аудитории).
+- [ ] Auth → **Anonymous Sign-Ins: включено**; CAPTCHA не создаётся; rate limits оставлены защитными.
+- [ ] Realtime → **выключить публичный доступ** (private-only; `PATCH /v1/projects/{ref}/config/realtime` с `{"private_only": true}` — ключа в config.toml CLI 2.122.1 нет, см. `06-deployment.md` §4).
+- [ ] Database → Extensions → `pg_cron`.
+- [ ] URL и публичный anon/publishable ключ — в `.env.local` (ключи из категории `PUBLIC_` не секреты, но в git не коммитятся — только `.env.example`).
+- [ ] `service_role` / secret key: не выводить, не сохранять, никому не передавать.
 
-**Запуск конвейера:** выдать агенту промпт T0.1 из `autonomous-roadmap.md`.
+### 3.2 Vercel — импорт проекта (агент, MCP)
+
+- [ ] Импортировать репозиторий в Vercel.
+- [ ] Preview: переменные `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY` (dev-проект), `PUBLIC_FEATURE_VK`. `PUBLIC_E2E` не задавать.
+- [ ] Production — задать позже (переменные те же, но от prod-проекта Supabase; см. `06-deployment.md` §2).
+
+### 3.3 Supabase — prod-проект (агент, MCP; удаление данных/проекта и тарифы — через `AGENTS.md` §10)
+
+- [ ] Отдельный prod-проект с настройками 3.1 (Anonymous, private-only, `pg_cron`).
+- [ ] Миграции применяются только `supabase db push` из репозитория после ревью и зелёного CI (`06-deployment.md` §4).
+- [ ] Решение по тарифам: Supabase Free vs Pro, Vercel Hobby (некоммерческое) vs Pro — принимает владелец (`06-deployment.md` §5, `AGENTS.md` §10).
+
+### 3.4 Локальная машина (человек, один раз)
+
+- [ ] Node LTS, Git, `gh`, Docker, ffmpeg.
+- [ ] Выбранный ИИ-агент (OpenCode / Cline / …), авторизация провайдеров; MCP из §2.5 (Svelte, Supabase, Playwright); OAuth-авторизация MCP через `/mcps`.
+- [ ] `gh auth login` (GitHub CLI) — без него нет push/PR/merge.
+- [ ] Клонировать repo, создать `.env.local` из `.env.example`.
+- [ ] Для `npx supabase db push --linked`: `supabase login` и `supabase link --project-ref <PROJECT_REF>` (или применять миграции через Supabase MCP).
+- [ ] (Опционально) макет в Google Stitch → `design/design.md` и HTML-макеты в `design/` (T4.4).
+
+**Запуск конвейера:** команда «Продолжай роадмап» по [autonomous-roadmap.md](autonomous-roadmap.md) (раздел «Автономный проход»).
 
 ## 4. Что агент разворачивает **сам**
 
@@ -145,7 +175,7 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 | Локальный Supabase, миграции, RPC, RLS, pgTAP, cron, генерация типов | T1.1–T1.3 |
 | Протокол, ClockSync, SyncEngine, Transport, RoomSession | T2.x |
 | Адаптеры плееров, отпечаток файла | T3.x |
-| UI, чат, e2e, soak, Sentry, заголовки/CSP, `vercel.json` | T4.x–T6.x |
+| UI, чат, e2e, soak, sanitized observability, заголовки/CSP, `vercel.json` | T4.x–T6.x |
 
 ## 5. Типичные поломки среды
 
@@ -155,6 +185,6 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 | Playwright: браузер не найден | `npx playwright install --with-deps` |
 | e2e не видят комнату | Локальный Supabase не запущен или `.env.local` указывает на другой проект |
 | YouTube: ошибка 153 в preview | Не выставлен `Referrer-Policy` или страница открыта без https/без Referer |
-| Анонимный вход возвращает 429 | Лимит по IP или Turnstile не настроен; в тестах использовать тестовый site key |
+| Анонимный вход возвращает 429 | Rate limit по IP; backoff + понятное сообщение; shared NAT check; no CAPTCHA |
 | Нарушения CSP в консоли | Допустить конкретный домен в CSP (не ослаблять `default-src`); записать в `06-deployment.md` |
 | Агент «забывает» правила | Перечитать `AGENTS.md`; задача должна ссылаться на документы явно (так сделаны промпты) |

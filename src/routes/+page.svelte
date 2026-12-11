@@ -1,2 +1,12 @@
-<h1>Welcome to SvelteKit</h1>
-<p>Visit <a href="https://svelte.dev/docs/kit">svelte.dev/docs/kit</a> to read the documentation</p>
+<script lang="ts">
+	import { ru } from '#lib/i18n/ru';
+</script>
+
+<main>
+	<h1>{ru.appName}</h1>
+	<p>{ru.joinRoom}</p>
+	<ul>
+		<li>{ru.createRoom}</li>
+		<li>{ru.join}</li>
+	</ul>
+</main>

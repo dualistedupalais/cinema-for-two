@@ -18,7 +18,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci
@@ -26,10 +26,8 @@ jobs:
       # Component tests run in a real browser via @vitest/browser-playwright.
       - run: npx playwright install --with-deps chromium
 
-      - run: npm run check
-      - run: npm run lint
-      - run: npm run test:unit
-      - run: npm run build
+      - run: npm run verify
+      - run: npm run docs:links
 
   e2e:
     runs-on: ubuntu-latest
@@ -40,13 +38,12 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci
-
       - run: npx playwright install --with-deps chromium
-
+      - run: sudo apt-get update -y && sudo apt-get install -y ffmpeg
       - run: npm run test:e2e
 
       - uses: actions/upload-artifact@v4
@@ -55,3 +52,56 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  migration-check:
+    runs-on: ubuntu-latest
+    outputs:
+      has-migrations: ${{ steps.detect.outputs.has-migrations }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: detect
+        run: |
+          if compgen -G 'supabase/migrations/*.sql' >/dev/null; then
+            echo 'has-migrations=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'has-migrations=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: [verify, migration-check]
+    if: needs.migration-check.outputs.has-migrations == 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+
+      - run: npm ci
+      - run: npx supabase start
+
+      - name: Export local Supabase public test configuration
+        run: |
+          status_env="$(npx supabase status -o env | tr -d '\r')"
+          read_status() {
+            printf '%s\n' "$status_env" | sed -n "s/^\(export \)\{0,1\}$1=//p" | tr -d '"' | head -n1
+          }
+          api_url="$(read_status API_URL)"
+          if [ -z "$api_url" ]; then api_url="$(read_status SUPABASE_URL)"; fi
+          anon_key="$(read_status ANON_KEY)"
+          if [ -z "$anon_key" ]; then anon_key="$(read_status PUBLISHABLE_KEY)"; fi
+          if [ -n "$api_url" ]; then printf 'PUBLIC_SUPABASE_URL=%s\n' "$api_url" >> "$GITHUB_ENV"; fi
+          if [ -n "$anon_key" ]; then printf 'PUBLIC_SUPABASE_KEY=%s\n' "$anon_key" >> "$GITHUB_ENV"; fi
+
+      - run: npm run test:db
+      - run: npm run test:integration
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get update -y && sudo apt-get install -y ffmpeg
+      - run: npm run test:e2e

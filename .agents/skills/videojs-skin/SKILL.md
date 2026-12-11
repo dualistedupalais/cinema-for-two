@@ -152,8 +152,8 @@ tooltips and popups to their buttons unique and matched.
 
 ## 6. Publish, when asked
 
-The project's `deploy` script publishes the workbench to Vercel, Netlify, or
-Cloudflare Pages. It creates a public URL and signs in to the host, so run it
+The project's `deploy` script publishes the workbench to Vercel or Netlify.
+It creates a public URL and signs in to the host, so run it
 only when the user asks. Without a terminal, name the host:
 `<package manager> run deploy vercel`. With pnpm, keep `run`: `pnpm deploy` is
 a different, built-in command. The user completes the host's sign-in.

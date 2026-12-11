@@ -2,7 +2,9 @@
 
 Веб-приложение для синхронного просмотра видео: участники заходят в комнату по ссылке, и воспроизведение (пауза, перемотка, смена видео) синхронизируется у всех. Видео не загружается на сервер: источники — YouTube, VK Видео и локальный MP4-файл у каждого участника.
 
-> **Статус: каркас.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Бизнес-логики пока нет: документы описывают **целевое состояние**. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
+> **Статус: каркас + БД-фундамент.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, `sync`, `transport`, `players`, UI и остальная бизнес-логика ещё не реализованы. Остальные документы фиксируют **целевое состояние** и нормативные правила. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
+
+**Публичный запуск: не выполнен.**
 
 ## Возможности MVP
 
@@ -18,11 +20,11 @@
 
 ## Стек
 
-SvelteKit (SPA-режим, `adapter-static`) · Svelte 5 (runes) · TypeScript strict · Tailwind CSS 4 · shadcn-svelte · Video.js 10 · Supabase (Postgres, Realtime, Anonymous Auth) · Zod · Vitest · Playwright · Vercel · Sentry.
+SvelteKit (SPA-режим, `adapter-static`) · Svelte 5 (runes) · TypeScript strict · Tailwind CSS 4 · shadcn-svelte · Video.js 10 · Supabase (Postgres, Realtime, Anonymous Auth) · Zod · Vitest · Playwright · Vercel.
 
 Причины выбора и отвергнутые альтернативы — в [docs/decisions/](docs/decisions/).
 
-## Быстрый старт (после выполнения задач T0.1–T0.3)
+## Быстрый старт
 
 ```bash
 nvm use                            # версия Node из .nvmrc
@@ -35,7 +37,7 @@ npm run dev
 
 ```bash
 npm run verify        # быстрый цикл: check + lint + test:unit + build
-npm run verify:full   # + test:db (pgTAP) + test:e2e (Playwright)
+npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwright)
 ```
 
 ## Карта документации
@@ -51,25 +53,24 @@ npm run verify:full   # + test:db (pgTAP) + test:e2e (Playwright)
 | [docs/05-testing.md](docs/05-testing.md) | Стратегия тестов, критерии готовности, тестовые «швы» |
 | [docs/06-deployment.md](docs/06-deployment.md) | Vercel, Supabase, заголовки/CSP, переменные окружения, релиз |
 | [docs/tooling-and-setup.md](docs/tooling-and-setup.md) | Инструменты, MCP, подготовка среды (человек / агент) |
-| [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md) | Фазы, задачи и готовые промпты для агентов |
+| [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md) | Автономный проход, фазы, задачи, промпты для агентов и ревью R1–R4 |
+| [docs/agent-launch.md](docs/agent-launch.md) | Команда «Продолжай роадмап», разбор команд, checkout, MCP, commit/push/PR/merge, формат отчёта |
 | [docs/decisions/](docs/decisions/) | ADR — журнал архитектурных решений |
+| [design/](design/design.md) | Визуальный дизайн: палитра, типографика, компоненты, HTML-макеты (макеты используют прежнее рабочее имя «WatchTG»; тема оформляется токенами — AGENTS.md §4) |
+| [docs/research/LEGACY_FINDINGS.md](docs/research/LEGACY_FINDINGS.md) | Архивные находки по **прошлому проекту**. Можно использовать как источник идей и гипотез, **не как достоверный источник**: сверять с текущим кодом, тестами и нормативными документами; при противоречиях побеждают `AGENTS.md` + `docs/` и фактическое состояние репозитория |
 
 ## Статус реализации
 
 | Модуль | Статус |
 |---|---|
-| Каркас, CI, quality gates | 🟡 каркас, CI и проверки готовы; границы импортов ESLint — следующая задача |
-| БД, RPC, RLS, Realtime-политики | ☐ не начато |
+| Каркас, CI, quality gates | ✅ SvelteKit (SPA), Tailwind 4 + shadcn-svelte, Vitest, Playwright, i18n, module boundaries, docs links; CI `verify`/`e2e`/`full`; защита ветки `main` |
+| БД, RPC, RLS, Realtime-политики | ✅ схема, RPC, private Realtime, `prune_stale`, pg_cron, pgTAP + integration; локальный `verify:full` зелёный; применение к prod — T6.1 |
 | `protocol` (типы, схемы, `positionAt`) | ☐ не начато |
 | `sync` (ClockSync, SyncEngine) | ☐ не начато |
 | `transport` + `rooms` (сессия, переподключение) | ☐ не начато |
 | `players` (MP4, YouTube, VK) | ☐ не начато |
 | UI (главная, комната, чат) | ☐ не начато |
 | E2E и устойчивость | ☐ не начато |
-| Деплой, Sentry | ☐ не начато |
+| Деплой, CSP, observability (no external telemetry) | ☐ не начато |
 
 Обновляйте таблицу в том же PR, где закрывается задача.
-
-## Лицензия
-
-Не определена (TBD).

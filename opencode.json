@@ -4,16 +4,21 @@
 		"svelte": {
 			"type": "remote",
 			"url": "https://mcp.svelte.dev/mcp",
-			"enabled": true
+			"enabled": false
 		},
 		"playwright": {
 			"type": "local",
 			"command": ["npx", "-y", "@playwright/mcp@latest"],
-			"enabled": true
+			"enabled": false
 		},
 		"supabase": {
 			"type": "remote",
 			"url": "https://mcp.supabase.com/mcp?read_only=true&features=database,docs",
+			"enabled": false
+		},
+		"vercel": {
+			"type": "remote",
+			"url": "https://mcp.vercel.com",
 			"enabled": false
 		}
 	}

@@ -1,6 +1,6 @@
 # 04. Плееры и источники видео
 
-Все источники скрыты за единым контрактом `Player` (`src/lib/players/contract.ts`). `SyncEngine` ничего не знает о Video.js, YouTube и VK.
+Все источники скрыты за единым контрактом `Player` (`src/lib/ports/player.ts`); адаптеры — в `src/lib/players`. `SyncEngine` ничего не знает о Video.js, YouTube и VK.
 
 ## 1. Контракт
 
@@ -45,18 +45,18 @@ interface Player {
 Правила:
 - Плеер **эмитит все** события, включая вызванные нашими командами. Различение «эхо / действие пользователя» — зона `SyncEngine` (`EchoGuard`), не плеера.
 - Адаптер не знает про комнаты, хост и сеть.
-- Любая асинхронная ошибка → событие `error` + статус `error`, без выброса наружу.
+- Асинхронная ошибка media/player → событие `error` + статус `error`. `play()` может отклониться (`NotAllowedError` и др.); `NotAllowedError` autoplay **не** является media `error`. Ошибки `load()` маппятся в `error`, а autoplay blocked обрабатывается отдельно.
 - Контракт расширяется только через PR с обновлением этого файла и `FakePlayer`.
 
 ## 2. Матрица возможностей
 
 | | Локальный MP4 | YouTube | VK Видео |
 |---|---|---|---|
-| Основа | Video.js 10 + `<video>` | Video.js 10 `<youtube-video>` (если не хватает API — адаптер на IFrame API, решение записать в ADR) | iframe + VK JS API (свой адаптер) |
-| `softRate` | да | **нет** (дискретные скорости) | **нет** |
+| Основа | Video.js 10 + `<video>` | Video.js 10 `<youtube-video>` + `@videojs/youtube-video` (если не хватает API — адаптер на IFrame API, решение записать в ADR) | iframe + VK JS API (свой адаптер) |
+| `softRate` | да | **нет** как sync policy, хотя API `setPlaybackRate` есть | **нет** |
 | `timePrecisionSec` | ~0.01 | ~0.01 | **1** (целые секунды) |
-| `hideNativeControls` | да (свои контролы) | да (`controls=0`) | **нет** (не гарантируется) |
-| `reliableSeekEvent` | да (`seeked`) | через скачок времени/`onStateChange` | **нет** (только `timeupdate`) |
+| `hideNativeControls` | да (свои контролы) | да (`controls={false}`; app-rendered `media-*` controls) | **нет** (не гарантируется) |
+| `reliableSeekEvent` | да (`seeked`) | условно `seeked`, но `seeked` в списке API недостаточен; проверить `seeking→seeked→timeupdate`, `seek()` resolution и `currentTime` | **нет** (только `timeupdate`) |
 | Реклама | нет | возможна (у каждого своя; события в IFrame API не документированы — эвристика) | есть (`adStarted`/`adCompleted`) |
 | Автозапуск | ограничения браузера | ограничения браузера (есть `onAutoplayBlocked`) | ограничения браузера |
 | Допуск синхронизации (NFR) | ≤ 0.5 с | ≤ 0.5 с | ≤ 2 с |
@@ -76,12 +76,12 @@ interface Player {
 ## 4. YouTube
 
 - Парсер `parseYouTubeUrl(input)` принимает: `youtube.com/watch?v=ID`, `youtu.be/ID`, `youtube.com/embed/ID`, `youtube.com/shorts/ID`, `youtube.com/live/ID`, а также голый ID из 11 символов. Результат — `{ videoId }` либо ошибка. Любые параметры (`t`, `list`, …) отбрасываются. Домены — белый список (`youtube.com`, `www.youtube.com`, `m.youtube.com`, `music.youtube.com`, `youtu.be`).
-- Embed собирается из `videoId` (не из исходной строки). Параметры: `controls=0`, `playsinline=1`, `rel=0`, `origin=<наш origin>`.
+- Embed собирается из `videoId` (не из исходной строки). `<youtube-video>`: `controls={false}` или controls отсутствует, `playsinline`; `source.engine.youtube.rel=0`, `source.engine.youtube.origin=<наш origin>`. **Не** использовать Video.js 8 `videojs(...)`, `class="video-js"`, `data-setup`, plugins, raw `controls="0"`, `playsinline="1"`, plain `rel=0` / `origin`.
 - **Ошибка 153** («Video player configuration error») возникает при отсутствии заголовка Referer/идентификации клиента. Обязателен заголовок `Referrer-Policy: strict-origin-when-cross-origin` (см. `06-deployment.md`); проверять на preview-деплоях.
 - Ошибки плеера (`101/150` встраивание запрещено, `100` видео не найдено/приватное, `2` неверный ID) → `error { recoverable:false }` с понятным сообщением. Предпроверка через oEmbed — **опциональная** (если CORS не позволяет, полагаться на `error`).
 - **Прямые эфиры** не поддерживаются: если `duration` не конечна/равна 0 после загрузки → `error` «Прямые эфиры не поддерживаются».
 - **Реклама:** у каждого своя (у Premium нет). Эвристика: статус не `playing` при ожидаемом воспроизведении/аномальная `duration` → считать `ad`/`buffering`; после возврата в `playing` — немедленный ресинк. Не ждём остальных (ADR-0006).
-- Скорость: `setPlaybackRate` не используется для мягкой коррекции (`softRate = false`).
+- Скорость: API `setPlaybackRate`, `playbackRate`, `playbackRateAvailability`, `playbackRates` проверены; проект **намеренно** не использует мягкую коррекцию для YouTube (`softRate = false`), а применяет hard-seek. Верифицированный YouTube range `0.25…2`, rounding `0.05`, не утверждение «только дискретные значения». UI speed не обязателен; показывать только при `playbackRateAvailability`.
 - Нельзя перекрывать плеер или нарушать политику встраивания YouTube; перехват кликов поверх iframe делать только если это допустимо условиями (проверить; иначе обходиться откатом действий не-хоста).
 
 ## 5. VK Видео (за флагом `PUBLIC_FEATURE_VK`)
@@ -106,7 +106,7 @@ interface Player {
 
 ## 8. Полноэкранный режим
 
-Полноэкранный режим включается на **контейнере** плеера (чтобы чат/уведомления оставались поверх), а не на iframe. На iPhone Fullscreen API для произвольных элементов обычно недоступен → «псевдо-полноэкранный» режим средствами CSS. Нативная кнопка fullscreen YouTube отключается (`fs=0`).
+Полноэкранный режим включается на **контейнере** плеера (чтобы чат/уведомления оставались поверх), а не на iframe. Для YouTube container fullscreen делает приложение; `source.engine.youtube.fs=0` может скрыть YouTube-owned button, но **не** считаться доказанным запретом iframe fullscreen — проверять rendered controls. На iPhone Fullscreen API для произвольных элементов обычно недоступен → «псевдо-полноэкранный» режим средствами CSS.
 
 ## 9. Чек-лист добавления нового источника
 1. Тип в `VideoSource` + Zod-схема + серверная валидация (`03-data-and-security.md` §5).
