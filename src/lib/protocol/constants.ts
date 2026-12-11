@@ -1,0 +1,34 @@
+/** Normative values from docs/02-protocol.md §1 and docs/03-data-and-security.md §5. */
+
+export const PROTOCOL_VERSION = 1 as const;
+
+export const MIN_PARTICIPANTS = 2;
+export const MAX_PARTICIPANTS_DEFAULT = 8;
+export const MAX_PARTICIPANTS_MAX = 20;
+
+export const TICK_INTERVAL_MS = 500;
+export const SNAPSHOT_POLL_MS = 30_000;
+export const SEEK_DEBOUNCE_MS = 250;
+export const SEEK_COOLDOWN_MS = 3000;
+export const ECHO_WINDOW_MS = 1000;
+export const HOST_ABSENT_CLAIM_MS = 150_000;
+export const HOST_ABSENT_SERVER_MS = 180_000;
+
+export const NICKNAME_MAX_LEN = 32;
+export const TITLE_MAX_LEN = 80;
+export const CHAT_MAX_LEN = 500;
+export const CHAT_RATE_MAX = 5;
+export const CHAT_RATE_WINDOW_MS = 10_000;
+/** Receiver-side flood filter: ignore a sender above this count within the window. */
+export const CHAT_FLOOD_MAX = 10;
+export const CHAT_FLOOD_WINDOW_MS = 10_000;
+export const PRESENCE_MIN_INTERVAL_MS = 6000;
+
+/** Server caps both seek positions and local MP4 duration at 12 hours. */
+export const POSITION_MAX_SEC = 43_200;
+export const LOCAL_MP4_DURATION_MAX_SEC = POSITION_MAX_SEC;
+export const LOCAL_MP4_NAME_MAX_LEN = 255;
+export const LOCAL_MP4_SIZE_MAX_BYTES = 2 ** 40;
+
+/** Room join token: 16 random bytes as lowercase hex. */
+export const JOIN_TOKEN_PATTERN = /^[0-9a-f]{32}$/;

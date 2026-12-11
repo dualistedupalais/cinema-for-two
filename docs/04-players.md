@@ -18,8 +18,8 @@ interface PlayerCapabilities {
 
 type PlayerEventMap = {
   status:   { status: PlayerStatus };
-  play:     {};
-  pause:    {};
+  play:     void;
+  pause:    void;
   seeked:   { position: number };
   duration: { duration: number | null };
   error:    { code: string; message: string; recoverable: boolean };

@@ -2,7 +2,7 @@
 
 Веб-приложение для синхронного просмотра видео: участники заходят в комнату по ссылке, и воспроизведение (пауза, перемотка, смена видео) синхронизируется у всех. Видео не загружается на сервер: источники — YouTube, VK Видео и локальный MP4-файл у каждого участника.
 
-> **Статус: каркас + БД-фундамент.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, `sync`, `transport`, `players`, UI и остальная бизнес-логика ещё не реализованы. Остальные документы фиксируют **целевое состояние** и нормативные правила. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
+> **Статус: каркас + БД-фундамент + протокол.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol` и интерфейсы-порты реализованы, `sync`, `transport`, `players`, UI и остальная бизнес-логика ещё не реализованы. Остальные документы фиксируют **целевое состояние** и нормативные правила. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
 
 **Публичный запуск: не выполнен.**
 
@@ -65,7 +65,8 @@ npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwri
 |---|---|
 | Каркас, CI, quality gates | ✅ SvelteKit (SPA), Tailwind 4 + shadcn-svelte, Vitest, Playwright, i18n, module boundaries, docs links; CI `verify`/`e2e`/`full`; защита ветки `main` |
 | БД, RPC, RLS, Realtime-политики | ✅ схема, RPC, private Realtime, `prune_stale`, pg_cron, pgTAP + integration; локальный `verify:full` зелёный; применение к prod — T6.1 |
-| `protocol` (типы, схемы, `positionAt`) | ☐ не начато |
+| `protocol` (типы, схемы, `positionAt`) | ✅ Zod-схемы источников/состояния/команд/presence/чата/RPC, безопасные парсеры, `positionAt`, unit-тесты |
+| `ports` (Clock, Player, Transport) | ✅ контракты без реализации; `sync` общается с миром только через них |
 | `sync` (ClockSync, SyncEngine) | ☐ не начато |
 | `transport` + `rooms` (сессия, переподключение) | ☐ не начато |
 | `players` (MP4, YouTube, VK) | ☐ не начато |

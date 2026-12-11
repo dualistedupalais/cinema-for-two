@@ -53,6 +53,22 @@ const playersForbidden = forbiddenPatterns(
 	'players must not import sync, transport, Supabase, or app runtime'
 );
 
+const portsForbidden = forbiddenPatterns(
+	[
+		'^svelte(?:$|/)',
+		'^@sveltejs(?:$|/)',
+		'^@supabase(?:$|/)',
+		'^@videojs(?:$|/)',
+		'^video\\.js(?:$|/)',
+		'^zod(?:$|/)',
+		'^\\$app(?:$|/)',
+		'^\\$env(?:$|/)',
+		'^#lib/(?:sync|transport|players|rooms|supabase|testing|chat|files|i18n|components|assets|hooks|utils)(?:$|/)',
+		'^(?:\\./|\\.\\./)*(?:sync|transport|players|rooms|supabase|testing|chat|files|i18n|components|assets|hooks|utils)(?:$|/)'
+	],
+	'ports must stay interface-only: only protocol types and standard library types are allowed'
+);
+
 const roomsForbidden = forbiddenPatterns(
 	['^(?:#lib/)?routes(?:$|/)', '^\\$app(?:$|/)'],
 	'rooms must not import routes'
@@ -153,6 +169,11 @@ export default defineConfig(
 		files: ['src/lib/players/**/*.{ts,js}'],
 		ignores: testFilePatterns,
 		rules: { 'no-restricted-imports': ['error', { patterns: playersForbidden }] }
+	},
+	{
+		files: ['src/lib/ports/**/*.{ts,js}'],
+		ignores: testFilePatterns,
+		rules: { 'no-restricted-imports': ['error', { patterns: portsForbidden }] }
 	},
 	{
 		files: ['src/lib/rooms/**/*.{ts,js,svelte.ts}'],
