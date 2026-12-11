@@ -1,6 +1,6 @@
 # 01. Архитектура
 
-> Целевая архитектура. Реализация начинается с задач фаз 0–2 из [autonomous-roadmap.md](autonomous-roadmap.md).
+> Целевая архитектура. Каркас и БД-фундамент (фазы 0–1) готовы; остальное реализуется задачами из [autonomous-roadmap.md](autonomous-roadmap.md). Фактический статус — в [README.md](../README.md); при расхождении побеждают текущий код, тесты и нормативные документы `AGENTS.md` / `docs/`.
 
 ## 1. Принципы
 
@@ -66,7 +66,7 @@
 ## 5. Ключевые потоки
 
 ### 5.1 Создание и вход
-1. Клиент: `ensureSession()` (анонимный вход без CAPTCHA/Cloudflare/Turnstile, сессия в `localStorage`); 429 rate limit — backoff + понятное сообщение.
+1. Клиент: `ensureSession()` (анонимный вход без CAPTCHA, сессия в `localStorage`); 429 rate limit — backoff + понятное сообщение.
 2. `create_room(title, nickname, max_participants)` → `{roomId, joinToken}`; хост автоматически участник.
 3. Другой участник открывает `/r/<token>` → экран «Присоединиться» (жест пользователя; нужен и для автозапуска медиа) → `join_room(token, nickname)` → `{roomId, snapshot}` либо ошибка (`room_not_found`, `room_full`).
 

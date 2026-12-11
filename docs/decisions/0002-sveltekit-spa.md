@@ -14,7 +14,7 @@ SvelteKit с `adapter-static`, `ssr = false` (SPA), единый `index.html` к
 - SvelteKit с SSR — избыточно: нет SEO-контента, усложняет работу с Realtime и плеерами.
 
 ## Последствия
-+ Маршрутизация, env (`$env/static/public`), CSP-хэши (`sveltekit({ csp })` в `vite.config.ts` для SvelteKit v3; `kit.csp` для SvelteKit v1/v2), add-on'ы из коробки.
++ Маршрутизация, env (`$env/static/public`), CSP-хэши (`sveltekit({ csp })` в `vite.config.ts` для SvelteKit v3), add-on'ы из коробки.
 − Нужно следить, чтобы код с DOM-API не выполнялся на этапе пререндера (используется только SPA-режим).
 
 ## Когда пересмотреть

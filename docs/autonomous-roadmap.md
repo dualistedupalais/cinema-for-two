@@ -4,6 +4,8 @@
 
 ## Как пользоваться
 
+**Готовый launch protocol:** пользователь может писать `сделай пункт T1.1 по roadmap и го`, `закоммить`, `сделай первый git push`; `1.1` нормализуется в `T1.1`. Точные правила выбора задачи, dirty checkout, commit, `git push -u origin <branch>`, MCP, проверки и финальный отчёт — в [agent-launch.md](agent-launch.md). Для развёртывания короткой команды не нужно повторять требования из этого файла.
+
 1. Подготовьте среду по `docs/tooling-and-setup.md` §3 (шаги человека H1–H9).
 2. Берите задачи **строго по порядку зависимостей** (граф ниже). Одна задача = одна сессия агента = одна ветка `agent/<id>-<slug>` = один PR.
 3. Скопируйте промпт задачи из блока ```` ```text ```` и вставьте агенту. Промпты самодостаточны, но обязательно отсылают к `AGENTS.md` и документам — агент должен их прочитать.
@@ -77,15 +79,15 @@ R1–R4 — по мере необходимости на любом этапе
 КОНТЕКСТ (прочитай ПЕРЕД началом): AGENTS.md (особенно §2, §3, §5, §9), docs/05-testing.md, docs/tooling-and-setup.md (§1–§2), package.json, eslint.config.*, tsconfig.json, vite.config.*, playwright.config.*.
 
 ЗАДАЧА:
-1. package.json scripts: verify = check + lint + test:unit + build (последовательно, остановка при ошибке); verify:full = verify + test:db + test:integration + test:e2e; test:db = supabase test db; test:integration = vitest по отдельной конфигурации/проекту для tests/integration/** (пока допускается отсутствие тестов — команда не должна падать на пустом наборе); test:soak = заглушка с понятным сообщением «T5.2»; docs:links = node scripts/check-docs-links.mjs.
+1. package.json scripts: verify = check + lint + test:unit + build (последовательно, остановка при ошибке); verify:full = verify + test:db + test:integration + test:e2e; test:db = supabase test db; test:integration = vitest по отдельной конфигурации/проекту для tests/integration/** (`passWithNoTests: false`; пустой прогон не считается proof); test:soak = заглушка с понятным сообщением «T5.2»; docs:links = node scripts/check-docs-links.mjs.
 2. scripts/check-docs-links.mjs: проверяет, что все относительные ссылки и якоря в *.md (корень и docs/**) указывают на существующие файлы; ненулевой код выхода при ошибках; вывод — список битых ссылок.
 3. tsconfig: strict + noUncheckedIndexedAccess.
 4. ESLint (flat config):
    - no-restricted-imports по таблице границ из AGENTS.md §3 (overrides по глобам src/lib/protocol/**, sync/**, ports/**, transport/**, players/**, rooms/**). Файлы *.test.ts и src/lib/testing/** освобождены от ограничений.
    - в src/lib/sync/** запрещены Date.now, setTimeout, setInterval, new Date() (no-restricted-globals / no-restricted-properties / no-restricted-syntax); разрешён только Clock из ports.
-   - @typescript-eslint/no-explicit-any: error; svelte/no-at-html-tags: error; запрет test.skip/it.skip без TODO(T...) (через no-restricted-syntax или плагин).
+   - @typescript-eslint/no-explicit-any: error; svelte/no-at-html-tags: error; запрет test.skip/it.skip/xit/test.only (через no-restricted-syntax или плагин); пропуск теста не считается допустимым решением — исправить или эскалировать.
    - Правила, запрещающие legacy-синтаксис Svelte (export let, $:, on:event, createEventDispatcher, slot): используй доступные правила eslint-plugin-svelte; чего не хватает — закрой no-restricted-syntax/кастомным правилом или проверочным скриптом, запускаемым в lint.
-5. Vitest: окружение node для src/lib/**; pattern src/**/*.test.ts. Добавь по одному примерному тесту в protocol и sync (например, тривиальный), чтобы цепочка была проверена.
+5. Vitest: окружение node для src/lib/**; patterns src/**/*.{test,spec}.ts и src/**/*.svelte.{test,spec}.ts. Добавь по одному примерному тесту в protocol и sync (например, тривиальный), чтобы цепочка была проверена.
 6. .github/workflows/ci.yml: job verify (checkout, setup-node по .nvmrc, npm ci, npm run verify, npm run docs:links) на push и pull_request; job full (запускается, если существуют supabase/migrations/*.sql): ставит Supabase CLI (официальный action), npx supabase start, npm run test:db, npm run test:integration, npx playwright install --with-deps, apt-get install ffmpeg, npm run test:e2e; кэш npm. Не требуй секретов.
 7. .github/pull_request_template.md по AGENTS.md §7 (что сделано, как проверено, допущения, обновлённые документы).
 8. Обнови README.md: статус «Каркас, CI, quality gates» → ✅.
@@ -169,7 +171,7 @@ R1–R4 — по мере необходимости на любом этапе
 ЗАДАЧА:
 1. Миграция с политиками на realtime.messages (docs/03 §3): чтение broadcast/presence для участников обоих топиков комнаты; запись — только в room:{id}:live; хелпер realtime_topic_room_id (null для некорректных топиков). Сверь синтаксис с документацией Realtime Authorization (realtime.topic(), поле extension).
 2. pgTAP supabase/tests/security.test.sql — все пункты docs/03 §9, в том числе: не-участник не читает rooms/room_members/room_state; прямой insert/update/delete запрещён; not_host; version_conflict; invalid_command для невалидных source/position (по каждому правилу docs/03 §5); room_full и гонка последнего места (последовательные вызовы допустимы); claim_host только для допустимого участника; политики realtime.messages (имитируй JWT разных пользователей через set_config('request.jwt.claims', ...)).
-3. Интеграционный тест tests/integration/realtime-auth.test.ts (Vitest, использует supabase-js против локального стека, anon sign-in): (а) участник подписывается на private-канал room:{id}:state и :live — SUBSCRIBED; (б) не-участник — отказ/не получает сообщений; (в) участник не может отправить broadcast в :state (сообщение не доходит); (г) команда хоста через RPC доставляет событие state участнику; (д) чужие топики/некорректные имена недоступны. Тест сам поднимает пользователей и комнаты, подключается к URL/ключу из переменных окружения локального Supabase (npx supabase status -o env) и пропускается с понятным сообщением, если стек не запущен.
+3. Интеграционный тест tests/integration/realtime-auth.test.ts (Vitest, использует supabase-js против локального стека, anon sign-in): (а) участник подписывается на private-канал room:{id}:state и :live — SUBSCRIBED; (б) не-участник — отказ/не получает сообщений; (в) участник не может отправить broadcast в :state (сообщение не доходит); (г) команда хоста через RPC доставляет событие state участнику; (д) чужие топики/некорректные имена недоступны. Тест сам поднимает пользователей и комнаты, подключается к URL/ключу из переменных окружения локального Supabase (npx supabase status -o env). Для фактической проверки требуется запущенный локальный стек; без конфигурации/доступности тест падает, а не пропускается условно; `passWithNoTests` выключен. `verify:full` поднимает стек; зелёный пустой прогон не считается proof.
 4. Выполни Supabase MCP get_advisors (security) и исправь/задокументируй замечания.
 
 КРИТЕРИИ ПРИЁМКИ:
@@ -392,7 +394,7 @@ R1–R4 — по мере необходимости на любом этапе
 КОНТЕКСТ: AGENTS.md; docs/01-architecture.md §3, §5.1–§5.5, §6–§7; docs/02-protocol.md §5–§6; docs/03-data-and-security.md §1–4; docs/00-product.md S1–S5,S7; src/lib/ports/*; src/lib/sync/*; src/lib/protocol/*; src/lib/transport/supabase.ts; src/lib/supabase/*; src/routes.
 
 ЗАДАЧА:
-1. Supabase client + `ensureSession()`: anonymous auth **without CAPTCHA/Cloudflare/Turnstile**, session persistence, backoff retry 429 без утечки токена комнаты; verify Supabase rate limits before prod.
+1. Supabase client + `ensureSession()`: anonymous auth **without CAPTCHA**, session persistence, backoff retry 429 без утечки токена комнаты; verify Supabase rate limits before prod.
 2. `RoomSession` (`.svelte.ts`, `$state.raw` для клиента/каналов/плеера; логика не в `$effect`): `idle → authenticating → joining → syncing → online ⇄ reconnecting → closed`; `connect(roomId)`, `disconnect`; порядок подписка→буфер→snapshot→apply; SNAPSHOT_POLL_MS; reconnect на CLOSED/ERROR/TIMED_OUT, online, visibilitychange, retry; `room_not_found→closed`; claim_host; `leave_room` on pagehide; cleanup timers/subscriptions; no `window.__cft` production (только PUBLIC_E2E=1).
 3. UI `/`: create/join; nickname ≤32; title ≤80; max participants 2–20 default 8; validation; copy `/r/<token>`; локальная навигация SvelteKit `resolve`. `/r/[token]`: join screen requires user gesture; token не логировать; room full / invalid / closed / reconnecting states.
 4. Strings only `src/lib/i18n/ru.ts`; accessible form labels, visible focus, keyboard. Tests unit `RoomSession` + component + e2e create/join/late join/reconnect/room_full/closed; Svelte MCP `svelte-autofixer`; verify:full.
@@ -504,16 +506,16 @@ R1–R4 — по мере необходимости на любом этапе
 
 ## Фаза 6. Релиз и эксплуатация
 
-### T6.1 Production Vercel + Supabase + CSP + observability (no Sentry/Cloudflare)
+### T6.1 Production Vercel + Supabase + CSP + observability (no Sentry)
 
 ```text
 Ты — агент-исполнитель проекта Cinema for Two. Задача T6.1: production readiness + release.
 
-КОНТЕКСТ: docs/06-deployment.md; docs/03-data-and-security.md §8; docs/05-testing.md §6; package.json; CI; outputs T5.4; current SvelteKit v3 + adapter-static. Repo visibility: public, but no secrets in repo/history. No Cloudflare/Turnstile. No Sentry / external telemetry. No CAPTCHA.
+КОНТЕКСТ: docs/06-deployment.md; docs/03-data-and-security.md §8; docs/05-testing.md §6; package.json; CI; outputs T5.4; current SvelteKit v3 + adapter-static. Repo visibility: public, but no secrets in repo/history. No Sentry / external telemetry. No CAPTCHA.
 
 ЗАДАЧА:
-1. `vercel.json`: SPA rewrite `/(.*) → /index.html`, headers Referrer-Policy strict-origin-when-cross-origin, X-Content-Type-Options nosniff, Permissions-Policy camera=(),microphone=(),geolocation=(), frame-ancestors 'none' header (not meta); preserve existing files; `PUBLIC_E2E=0`, `PUBLIC_FEATURE_VK` explicit; PUBLIC_SUPABASE_URL/KEY + PUBLIC_FEATURE_VK per Preview/Production; no service_role/db password; no Cloudflare/Turnstile keys; no Sentry keys; commercial tariff decision.
-2. CSP Report-Only first: SvelteKit v3 `sveltekit({ csp })`, real violations, YouTube/VK only if enabled, Video.js, Supabase ws/wss, CSP `script-src`, `frame-src`, `connect-src`, `media-src blob`, `img-src`, `style`, `object-src none`, `base-uri`, `form-action`, `frame-ancestors`, inline hash/nonce; then enforce; no `{@html}`. No Cloudflare/Sentry/Turnstile domains.
+1. `vercel.json`: SPA rewrite `/(.*) → /index.html`, headers Referrer-Policy strict-origin-when-cross-origin, X-Content-Type-Options nosniff, Permissions-Policy camera=(),microphone=(),geolocation=(), frame-ancestors 'none' header (not meta); preserve existing files; `PUBLIC_E2E=0`, `PUBLIC_FEATURE_VK` explicit; PUBLIC_SUPABASE_URL/KEY + PUBLIC_FEATURE_VK per Preview/Production; no service_role/db password; no Sentry keys; commercial tariff decision.
+2. CSP Report-Only first: SvelteKit v3 `sveltekit({ csp })`, real violations, YouTube/VK only if enabled, Video.js, Supabase ws/wss, CSP `script-src`, `frame-src`, `connect-src`, `media-src blob`, `img-src`, `style`, `object-src none`, `base-uri`, `form-action`, `frame-ancestors`, inline hash/nonce; then enforce; no `{@html}`. No Sentry domains.
 3. Observability without external services: sanitized local `reportError`; no console/log leakage of `/r/<token>`, room token, secrets, chat, nicknames; no Sentry SDK/sourcemaps/Replay; optional `?debug=1` panel remains local; verify console scan. Future telemetry requires separate ADR + human decision.
 4. Separate prod Supabase; apply repo migrations in order before frontend; human only prod; Anonymous + private-only + pg_cron + extensions; CAPTCHA disabled; anti-spam rate limits verified; Realtime limits; verify types; backups; keepalive optional; rollback forward migrations + Vercel rollback; smoke 2 tabs create/join/play/pause/chat. R-1…R-8; verify:full; checklist docs/06 §9.
 
@@ -568,7 +570,7 @@ Review protocol/schema changes against docs/02-protocol.md + docs/03-data-and-se
 |---|---|---|---|
 | T0.0 Doc consistency + readiness reconciliation | 🟡 | — | Не путать с T0.1; сверить docs↔repo↔CI↔roadmap |
 | T0.1 Scaffold | 🟡 | — | SvelteKit, shadcn, dirs, routes, i18n, dark, versions; verify green; Full external checks pending |
-| T0.2 Quality gates + CI | 🟡 | — | verify + test:integration + test:soak stub + docs:links + boundaries + PR template; remote branch protection pending |
+| T0.2 Quality gates + CI | 🟡 | — | verify + test:integration + test:soak stub + docs:links + boundaries + PR template; remote branch protection verified (`verify`, `e2e`, `full`, PR, enforce admins) |
 | T0.3 Agent env | 🟡 | — | MCP partial; make-fixture; `.opencode`; Supabase + external secrets pending |
 | T1.1–T1.3 | 🟡 | — | schema + RPC + RLS + realtime + TTL + pgTAP + integration + types + pg_cron + keepalive; local `verify:full` green; remote CI + prod checks pending |
 | T2.1–T2.4 | ☐ | — | protocol + sync + transport + RoomSession |

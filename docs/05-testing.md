@@ -6,11 +6,11 @@
 
 | Уровень | Инструмент | Что проверяет | Команда | Где |
 |---|---|---|---|---|
-| Unit | Vitest | `protocol` (схемы, `positionAt`), `ClockSync`, `SyncEngine` (симуляции), парсеры URL, отпечаток файла, чат (лимиты) | `npm run test:unit` | `src/**/*.test.ts` рядом с кодом |
+| Unit | Vitest | `protocol` (схемы, `positionAt`), `ClockSync`, `SyncEngine` (симуляции), парсеры URL, отпечаток файла, чат (лимиты) | `npm run test:unit` | `src/**/*.{test,spec}.ts`, `src/**/*.{test,spec}.js` рядом с кодом |
 | БД | pgTAP (`supabase test db`) | RLS, RPC, валидация, TTL, `claim_host`, политики `realtime.messages` | `npm run test:db` | `supabase/tests/*.sql` |
-| Компоненты (по необходимости) | Vitest + testing-library для Svelte | Критичные интерактивные компоненты | `npm run test:unit` | `src/**/*.test.ts` |
+| Компоненты (по необходимости) | Vitest Browser + `vitest-browser-svelte` (Playwright/Chromium) | Критичные интерактивные компоненты | `npm run test:unit` | `src/**/*.svelte.{test,spec}.ts`, `src/**/*.svelte.{test,spec}.js` |
 | E2E | Playwright | Сценарии из `00-product.md` с несколькими контекстами | `npm run test:e2e` | `tests/e2e/*.spec.ts` |
-| Soak | скрипт (`scripts/soak.ts`) | Дрейф за 10+ минут с эмулируемыми помехами | `npm run test:soak` (вручную/по расписанию) | `scripts/` |
+| Soak | скрипт (`scripts/test-soak.mjs`; целевое расширение — `scripts/soak.ts`, см. T5.2) | Дрейф за 10+ минут с эмулируемыми помехами. **Сейчас — заглушка `TODO(T5.2)`** | `npm run test:soak` (вручную/по расписанию; пока не proof) | `scripts/` |
 | Ручная матрица | чек-лист | Реальные браузеры и устройства | — | `docs/06-deployment.md` §8 |
 
 `npm run verify` = `check` + `lint` + `test:unit` + `build`. `npm run verify:full` = `verify` + `test:db` + `test:integration` + `test:e2e`. `npm run docs:links` checks relative links and anchors in repository Markdown.
@@ -87,5 +87,8 @@
 | R-7 | CSP без нарушений на основных сценариях | консоль + Report-Only |
 | R-8 | Lighthouse (a11y) ≥ 90 на главной и в комнате | ручной/CI запуск |
 
-## 7. Soak-скрипт (`scripts/soak.ts`)
-Запускает комнату и 2–3 виртуальных клиента с реальным `SyncEngine`, `FakePlayer` с дрейфом часов ±200 ppm и `FakeTransport` с задержкой 20–300 мс, потерей 1–3 % и перестановкой; 10+ минут виртуального времени; печатает p50/p95/p99 расхождения и число жёстких перемоток. Падает (exit 1), если p95 > порога.
+## 7. Soak-скрипт (`scripts/test-soak.mjs`; целевое расширение — `scripts/soak.ts`, см. T5.2)
+
+**Сейчас скрипт — заглушка `TODO(T5.2)`:** печатает, что soak testing не реализован, и не проверяет дрейф.
+
+После реализации T5.2 он должен запускать комнату и 2–3 виртуальных клиента с реальным `SyncEngine`, `FakePlayer` с дрейфом часов ±200 ppm и `FakeTransport` с задержкой 20–300 мс, потерей 1–3 % и перестановкой; 10+ минут виртуального времени; печатать p50/p95/p99 расхождения и число жёстких перемоток. Падать (exit 1), если p95 > порога.

@@ -47,14 +47,20 @@ async function anonymousClient(): Promise<SupabaseClient<Database>> {
 }
 
 async function stackAvailable(): Promise<boolean> {
-	if (!supabaseKey) return false;
+	if (!supabaseKey) {
+		throw new Error('PUBLIC_SUPABASE_KEY / local anon key is required');
+	}
 	try {
 		const client = makeClient();
 		const { error } = await client.rpc('server_time_ms');
 		await client.auth.stopAutoRefresh();
-		return !error;
-	} catch {
-		return false;
+		if (error) throw error;
+		return true;
+	} catch (error) {
+		throw new Error(
+			'Local Supabase stack is not running or not configured; integration test cannot be skipped.',
+			{ cause: error }
+		);
 	}
 }
 
@@ -62,9 +68,7 @@ const available = await stackAvailable();
 const clients: SupabaseClient<Database>[] = [];
 
 if (!available) {
-	console.warn(
-		'Skipping Realtime authorization integration test: local Supabase stack is not running.'
-	);
+	throw new Error('Realtime authorization integration test cannot be skipped.');
 } else {
 	describe('Supabase private Realtime authorization', () => {
 		afterAll(async () => {

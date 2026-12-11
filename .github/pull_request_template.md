@@ -24,7 +24,7 @@ npm run verify
 ## Безопасность и чистота
 
 - [ ] Нет секретов, `.env`, токенов комнат, `service_role`, DB password.
-- [ ] Не ослаблены и не удалены тесты; нет `test.skip` / `it.skip` без согласования.
+- [ ] Не ослаблены и не удалены тесты; нет `test.skip` / `it.skip`; если тест выявил дефект — исправлена причина или создана эскалация.
 - [ ] `git diff --stat`; нет посторонних правок и отладочного кода.
 - [ ] Clients не пишут tables напрямую; mutations через `security definer` RPC; RLS на всех таблицах.
 - [ ] Нет `{@html}`, `iframe src` / `video src` из user-supplied URL; embed URLs строятся из validated IDs.

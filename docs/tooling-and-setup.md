@@ -48,7 +48,7 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 
 ### 2.2 Проверки и тестирование
 
-| Инструмент | Конфигурация (создаётся в T0.1–T0.2) |
+| Инструмент | Конфигурация |
 |---|---|
 | TypeScript `strict` | `tsconfig.json` (SvelteKit-шаблон) + `noUncheckedIndexedAccess` |
 | `svelte-check` | скрипт `check` |
@@ -68,7 +68,7 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 | `@supabase/supabase-js` | Клиент Supabase (версия фиксируется) |
 | `zod` | Схемы протокола и форм |
 | Video.js 10 (+ пакеты для Svelte/YouTube) | Плееры (ADR-0001); точные имена пакетов — по документации и skill Video.js |
-| No external telemetry | Sentry/Cloudflare не используются; sanitized local error reporting |
+| No external telemetry | Sentry не используется; sanitized local error reporting |
 
 ### 2.4 ИИ-агенты (бесплатные варианты; лимиты меняются — проверять)
 
@@ -84,7 +84,7 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 
 ### 2.5 MCP-серверы
 
-Подключать не всё сразу: схемы инструментов занимают контекст. Включать 3–4 под задачу.
+Подключать не всё сразу: схемы инструментов занимают контекст. По умолчанию все серверы `enabled: false`; включать **только минимально нужные под задачу**, затем отключать временно включённые. Подробный протокол — [agent-launch.md](agent-launch.md).
 
 | Сервер | Когда включать | Подключение | Ограничения |
 |---|---|---|---|
@@ -103,17 +103,31 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "svelte": { "type": "remote", "url": "https://mcp.svelte.dev/mcp" },
+    "svelte": {
+      "type": "remote",
+      "url": "https://mcp.svelte.dev/mcp",
+      "enabled": false
+    },
     "supabase": {
       "type": "remote",
-      "url": "https://mcp.supabase.com/mcp?project_ref=<DEV_PROJECT_REF>&read_only=true&features=database,docs"
+      "url": "https://mcp.supabase.com/mcp?project_ref=<DEV_PROJECT_REF>&read_only=true&features=database,docs",
+      "enabled": false
     },
-    "playwright": { "type": "local", "command": ["npx", "-y", "@playwright/mcp@latest"] }
+    "playwright": {
+      "type": "local",
+      "command": ["npx", "-y", "@playwright/mcp@latest"],
+      "enabled": false
+    },
+    "vercel": {
+      "type": "remote",
+      "url": "https://mcp.vercel.com",
+      "enabled": false
+    }
   }
 }
 ```
 
-(`<DEV_PROJECT_REF>` не секрет, но файл с реальным значением можно держать в `.gitignore`, если репозиторий публичный.)
+(`<DEV_PROJECT_REF>` не секрет, но файл с реальным значением можно держать в `.gitignore`, если репозиторий публичный. В текущем репозитории Supabase MCP присутствует в `opencode.json`, но `enabled: false` и `project_ref` не задан; включать только для **dev-проекта**, `read_only=true`, никогда для prod. Остальные фактические настройки — в `opencode.json`.)
 
 ## 3. Что человек настраивает **один раз** вручную
 
@@ -122,7 +136,7 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 **Аккаунты и сервисы**
 - [x] **H1. GitHub:** public repo; защита ветки `main` (обязательный CI `verify`, `e2e`, `full`, PR, запрет прямых push); Actions enabled.
 - [ ] **H2. Supabase dev-проект:** создать проект (регион ближе к аудитории), сохранить URL и публичный ключ (anon/publishable). Включить: Auth → Anonymous Sign-Ins; Realtime → выключить публичный доступ (private-only); Database → Extensions → `pg_cron`. Secret/service_role **никому не передавать**.
-- [x] **H3. No CAPTCHA / Cloudflare Turnstile:** не создавать виджеты; оставить Supabase anti-spam rate limits; проверить общий NAT / 429 перед prod.
+- [x] **H3. No CAPTCHA:** не создавать виджеты; оставить Supabase anti-spam rate limits; проверить общий NAT / 429 перед prod.
 - [ ] **H4. Vercel:** импортировать репозиторий; задать переменные окружения (Preview: dev-проект Supabase; Production — позже prod-проект); `PUBLIC_E2E` не задавать.
 - [x] **H5. No Sentry:** внешняя телеметрия не используется; console/error logs санитизируют `/r/<token>`, room token, secrets, chat, nicknames.
 - [ ] **H6. (Позже)** prod-проект Supabase с теми же настройками; решение по тарифам (`06-deployment.md` §9).
@@ -130,7 +144,7 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 **Локальная машина**
 - [x] **H7.** Установить Node LTS, Git, `gh`, Docker, ffmpeg.
 - [ ] **H8.** Установить выбранного агента (OpenCode / Cline / …), авторизовать провайдеров; добавить MCP из §2.5 (Svelte, Supabase dev read-only, Playwright).
-- [ ] **H9.** Клонировать public repo, создать `.env.local` из `.env.example` (URL и публичный anon/publishable key dev-проекта; no Turnstile/Sentry/Cloudflare keys).
+- [ ] **H9.** Клонировать public repo, создать `.env.local` из `.env.example` (URL и публичный anon/publishable key dev-проекта; no Sentry keys).
 - [ ] **H10.** (Опционально) сделать макет в Google Stitch (`docs/autonomous-roadmap.md`, T4.4), экспортировать `DESIGN.md` в `docs/design/`.
 
 **Запуск конвейера:** выдать агенту промпт T0.1 из `autonomous-roadmap.md`.
@@ -155,6 +169,6 @@ Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до
 | Playwright: браузер не найден | `npx playwright install --with-deps` |
 | e2e не видят комнату | Локальный Supabase не запущен или `.env.local` указывает на другой проект |
 | YouTube: ошибка 153 в preview | Не выставлен `Referrer-Policy` или страница открыта без https/без Referer |
-| Анонимный вход возвращает 429 | Rate limit по IP; backoff + понятное сообщение; shared NAT check; no Turnstile/Cloudflare |
+| Анонимный вход возвращает 429 | Rate limit по IP; backoff + понятное сообщение; shared NAT check; no CAPTCHA |
 | Нарушения CSP в консоли | Допустить конкретный домен в CSP (не ослаблять `default-src`); записать в `06-deployment.md` |
 | Агент «забывает» правила | Перечитать `AGENTS.md`; задача должна ссылаться на документы явно (так сделаны промпты) |

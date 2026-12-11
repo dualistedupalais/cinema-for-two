@@ -1,11 +1,11 @@
 # 03. Данные и безопасность
 
-> Целевая схема. SQL ниже — **эскиз**, фиксирующий структуру и правила. Точный синтаксис (особенно `realtime.send`, `realtime.topic()`, `cron.schedule`, права на функции) агент обязан сверить с актуальной документацией Supabase через Supabase MCP (`search_docs`) до написания миграции. Миграции живут в `supabase/migrations/`.
+> Нормативная схема и модель безопасности. SQL ниже фиксирует структуру и правила; детали синтаксиса сверять с миграциями в `supabase/migrations/`, pgTAP-тестами и актуальной документацией Supabase. Текущая схема БД реализована; при расхождении эскиза ниже с миграцией источник правды — миграция + тесты, а расхождение нужно исправить в документации.
 
 ## 1. Принципы
 
 1. RLS включён на **каждой** таблице схемы `public`. Прямых `insert/update/delete` для клиента нет — только RPC.
-2. Все RPC: `security definer`, `set search_path = ''`, полностью квалифицированные имена. Все RPC, кроме read-only `server_time_ms`, начинаются с проверки `auth.uid() is not null`; мутации комнаты дополнительно проверяют membership/host. Для клиентских RPC: `revoke all … from public, anon; grant execute … to authenticated`. **Единственное исключение по audience — `server_time_ms`:** доступна и роли `anon` для keep-alive, см. `06-deployment.md` §5. **Server-only `prune_stale`** не выдаётся `anon`/`authenticated`.
+2. Все RPC: `security definer`, `set search_path = ''`, полностью квалифицированные имена. Все клиентские RPC комнаты, кроме read-only `server_time_ms` и `leave_room` для отсутствующей сессии/участника, начинаются с проверки `auth.uid() is not null`; мутации комнаты дополнительно проверяют membership/host. `leave_room` возвращает `ok:true`; удаляет только собственную строку; `rooms.last_active_at` обновляется, только если эта строка существовала. Вспомогательные `room_state_json`, `publish_room_state`, `prune_stale` и другие серверные helpers клиентам не выдаются. Для клиентских RPC: `revoke all … from public, anon, authenticated; grant execute … to authenticated`. **Единственное исключение по audience — `server_time_ms`:** доступна и роли `anon` для keep-alive, см. `06-deployment.md` §5. **Server-only `prune_stale`** не выдаётся `anon`/`authenticated`.
 3. Все входные данные RPC валидируются на сервере независимо от клиентской Zod-схемы (defence in depth).
 4. Realtime — только private-каналы; политики на `realtime.messages`; в настройках проекта включён режим «только private».
 5. Анонимные пользователи в Supabase получают роль `authenticated`. Сейчас других пользователей нет, поэтому политики `to authenticated` достаточны. **Если появятся постоянные аккаунты** — различать по `auth.jwt() ->> 'is_anonymous'` и пересмотреть политики.
@@ -160,19 +160,23 @@ create policy "room members write live" on realtime.messages
 - `delete from public.room_members where last_seen_at < now() - interval '15 minutes'` — освобождает места.
 - (Опционально, решение в T1.3) очистка старых анонимных пользователей `auth.users` с `is_anonymous = true` без активности > 30 дней; проверить допустимость и права по документации.
 
-**Migration shape (сверено для pg_cron + Supabase CLI 2.122.1):**
+**Migration shape (сверено для pg_cron + Supabase CLI 2.122.1; реализовано в миграции):**
 
 ```sql
-create extension if not exists pg_cron with schema pg_catalog;
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron with schema pg_catalog;
 
-select cron.schedule(
-  'prune_stale',
-  '*/5 * * * *',
-  'select public.prune_stale();'
-);
+    if not exists (select 1 from cron.job where jobname = 'prune_stale') then
+      perform cron.schedule('prune_stale', '*/5 * * * *', 'select public.prune_stale();');
+    end if;
+  end if;
+end;
+$$;
 ```
 
-Если pg_cron локально недоступен, migration должна безопасно пропускать создание schedule; pgTAP вызывает `prune_stale()` напрямую. Если pg_cron обязателен в production, human step — включить extension до migration; `create extension …; select cron.schedule…` можно выполнять безопасно только при наличии extension. Не ставить `schedule` дважды без проверки `cron.job`.
+Если pg_cron локально недоступен, migration безопасно пропускает создание schedule; pgTAP вызывает `prune_stale()` напрямую. Если pg_cron обязателен в production, human step — включить extension до migration. Не ставить `schedule` дважды: проверять `cron.job`.
 
 Клиент, получивший `room_not_found` при очередном снимке, показывает «Комната закрыта».
 
@@ -189,7 +193,7 @@ select cron.schedule(
 | Флуд командами хоста | Много RPC | Сериализация по комнате, дебаунс на клиенте | Серверного rate limit в MVP нет (риск R1) |
 | XSS | Ник, название, чат, названия файлов | Только текстовый вывод (`{text}`), без `{@html}`; CSP | — |
 | Инъекция источника | Вредоносный `source` | Серверная и клиентская валидация; embed-URL собирается из ID по белому списку доменов | — |
-| Спам анонимными аккаунтами | Массовый `signInAnonymously` | **No CAPTCHA/Cloudflare**; Supabase rate limits (30/hour per IP); server rate limits before prod; очистка старых анонимов; app backoff | Честные пользователи за общим NAT могут получить 429 → UI повторяет попытку и объясняет |
+| Спам анонимными аккаунтами | Массовый `signInAnonymously` | **No CAPTCHA**; Supabase rate limits (30/hour per IP); server rate limits before prod; очистка старых анонимов; app backoff | Честные пользователи за общим NAT могут получить 429 → UI повторяет попытку и объясняет |
 | Утечка токена в телеметрию | Console / logs | **No external telemetry**; sanitized logs; `/r/<token>`, room token, secrets, chat, nicknames not logged | — |
 | Утечка секретов агентом | `service_role`, пароль БД | Правила `AGENTS.md`; Supabase MCP только dev + read-only; секреты не в репозитории | — |
 | Clickjacking | Встраивание сайта | CSP `frame-ancestors 'none'` | — |
@@ -201,7 +205,6 @@ select cron.schedule(
 |---|---|---|---|
 | `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY` (anon/publishable) | да | `.env.local`, Vercel env | клиент |
 | `service_role` / secret key / пароль БД | **нет** | Не использовать в проекте; не передавать агентам | никто |
-| Cloudflare/Turnstile keys | **нет** | Не использовать | никто |
 | Sentry / external telemetry keys | **нет** | Не использовать | никто |
 
 ## 9. Тесты безопасности (pgTAP, см. T1.2)

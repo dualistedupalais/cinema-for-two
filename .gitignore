@@ -4,8 +4,6 @@ node_modules
 .output
 .vercel
 .netlify
-.wrangler
-.cloudflare
 /.svelte-kit
 /build
 
@@ -17,7 +15,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
-!.env.test
 
 # Vite
 vite.config.js.timestamp-*

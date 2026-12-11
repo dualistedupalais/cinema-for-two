@@ -211,7 +211,7 @@ token_verifications = 30
 # Number of Web3 logins that can be made in a 5 minute interval per IP address.
 web3 = 30
 
-# No CAPTCHA / Cloudflare Turnstile in this project.
+# CAPTCHA disabled.
 [auth.captcha]
 enabled = false
 

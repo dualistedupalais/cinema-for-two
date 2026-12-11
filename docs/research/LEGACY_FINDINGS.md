@@ -1,5 +1,7 @@
 # LEGACY_FINDINGS.md
 
+> **Назначение файла.** Этот документ содержит сведения, собранные по **прошлому проекту**. Их можно использовать как источник идей, гипотез и антипримеров, **но не как достоверный источник**: ничего не переносить без проверки по текущему коду, тестам и нормативным документам. При противоречиях побеждают `AGENTS.md`, `docs/`, текущий код и тесты этого репозитория; сам файл не переопределяет требования проекта. Исходные пути, commit-хеши, версии, протоколы и состояние старого репозитория относятся к архиву прошлого проекта, а не к текущему.
+
 Исследование существующего проекта «Cinema for Two» без изменения файлов. Единственный созданный файл — этот отчёт. Репозиторий: `C:\Users\777\Desktop\SITE`; HEAD `405fb60`. Ничего не выдумываю: каждый факт помечен `[РАБОТАЕТ]`, `[НЕ УВЕРЕН]`, `[ОБХОДНОЙ ПУТЬ]` и сопровождён `path:line`; если чего-то нет — «не найдено». Не читал `node_modules/`, `dist/`, lock-файлы, `.env`, `.dev.vars`, `wrangler.toml` с секретами; секреты не выношу, только имена переменных. История git просмотрена (`git log`, удалённые файлы, `Revert`, архив); коммиты цитирую по хешу.
 
 **Самопроверка:** `npx tsc --noEmit` — чисто; `npx vitest run` — **101 файл / 1619 тестов, всё зелёное**. Живые VK/YouTube, реальные iPhone/Safari/Android, CSP-enforce, Render-деплой я не проверял; это `[НЕ УВЕРЕН]`, если не сказано иное. Документация (`README`, `docs/*`, `AUDIT`, `REVIEW_sync`, `TASK_sync_fix`) частично устарела и противоречит коду; истина — код + тесты, ниже отмечено.
@@ -15,7 +17,6 @@
 3. `[РАБОТАЕТ]` YouTube — прямой YouTube IFrame API, не Vidstack; `cueVideoById` в том же iframe, polling 250 мс для рекламы, таймауты, error-mapping (`src/client/player/youtube.ts`, `src/client/player/youtubeApi.ts`).
 4. `[НЕ УВЕРЕН]` Vidstack и hls.js не используются и не установлены; HLS только нативно, если браузер умеет; `cmd.rate` есть в протоколе/сервере, но клиентской кнопки скорости не найдено (`package.json`, `README.md:5`, `src/client/player/html5.ts`, `src/shared/protocol.ts:219`).
 5. `[РАБОТАЕТ]` Socket.io не используется: Node.js + Express 5 + `ws`, один сервис на Render; keepalive `__ka`, ping/pong-калибровка часов, reconnect (`package.json`, `server.ts`, `src/client/net/socket.ts`).
-6. `[НЕ УВЕРЕН]` Не Cloudflare в фактическом коде: миграция на один Node-сервис; `DurableObject*` — типы/шимы; `NodeRoomState` + in-memory SQLite `:memory:`; комнаты в `Map`, пустые удаляются; на диск/перезапуск не персистится (`server.ts`, `server/nodeRoomState.ts`, `server/memoryStorage.ts`). Доки про Cloudflare/Durable Objects SQLite/`src/worker` устарели.
 7. `[РАБОТАЕТ]` Реклама не имеет положительного API-сигнала ни у VK, ни у YouTube; реализованы эвристики + щиты, `adSuspect`, «не корректировать дрейф и не писать прогресс во время рекламы» (`src/client/player/vkAds.ts`, `src/client/player/vkShield.ts`, `src/client/sync/reconciler.ts:276`, `src/client/app/playerBridge.ts:246`).
 8. `[ОБХОДНОЙ ПУТЬ]` VK-хаки ради ненадёжного API: обязательный `t`, 4 с watchdog `inited`, ручной режим, `reassert` play/pause, 250 мс pause-settle, экстраполяция `timeupdate`, `AUTO_NEXT`, щит над native iframe, `ownEcho` (`src/client/player/vk.ts`, `src/client/player/vkState.ts`, `src/client/app/playerBridge.ts`).
 9. `[ОБХОДНОЙ ПУТЬ]` iOS Safari: жест на «Войти» + `noteJoinGesture`, `blessAfterJoin` (muted play→pause), `playsinline`, BLOCKED-overlay, wakeLock re-request, visualViewport `--vvh`, safe-area, PWA SW shell-only (`src/client/player/bless.ts`, `src/client/ui/Stage.tsx`, `src/platform/*`, `public/sw.js`, `index.html`).
@@ -218,7 +219,6 @@ return method === 'seek' ? { method, time } : { method, params: {} };
 
 `[ОБХОДНОЙ ПУТЬ]` VK: `nativeShield`, `stage-native-shield`, `passthrough`, `vk-mode`, `ownEcho`, `reassert`, `pauseSettle`, `AUTO_NEXT`, `bless`, `manual`, `watchdog`, `teardownFrame`, `F1`; no `sandbox`. `stage-shield` YouTube `youtube-mode`, `nativeShieldPassThrough`. `no-false-loading`, no `BLOCKED` on buffering (`commit 4368cae`), `fix SEEKING` `playerStateToEmit`, `uiStuckSeeking`, `memo` history old (`REVIEW_sync` stale). CSS safe-area, `--vvh`, `--vvt`, `--keyboard`, `visualViewport`, `100vw/100vh/rotate`, `flex`, `overflow`, `env(safe-area-inset-*)`, `100%`, `height var(--vvh,100vh)`; **no `100dvh` in current code** despite `AUDIT` claim and repo rule; no hover. `src/client/ui/styles.css`, `src/platform/viewport.ts`, `index.html`. 
 
-**Not found in current tree:** Vidstack; hls.js; Socket.io; Cloudflare Worker runtime; `wrangler`; `@vidstack/*`; `React`; `Mantine`; custom video scrub replacement; `webkitEnterFullscreen`; CSS `100dvh`; `youtube-nocookie`; server-side stream proxy.
 
 ---
 
@@ -326,7 +326,6 @@ Client→server (`src/shared/protocol.ts`, `src/shared/validate.ts`, `server/roo
 
 ### 6.1. Стек, структура `[РАБОТАЕТ]`
 
-`Node.js`, `node:http`, `Express 5`, `ws`, `tsx`, `server.ts`, `server/*`, `src/shared/*` reused server; no Socket.io; no Cloudflare Workers actual runtime in tracked code; **migration `0d82d53` removed `src/worker/index.ts`, `wrangler.jsonc`, `worker-configuration.d.ts`; no `wrangler` in `package.json`; no `wrangler.toml` read**. `server/room-shims.d.ts`, `server/ws-types.d.ts`, `server/websocketPolyfill.ts`, `server/room.ts` `DurableObject*`, `server/nodeRoomState`, `server/memoryStorage` implement CF-like interface on Node; `scheduleAlarm` Node `setInterval 250`, `CF-alarm equivalent`, `setWebSocketAutoResponse`, `__ka`, `noteAutoResponse`, `blockConcurrencyWhile`, `waitUntil no-op`; `Node` `websocketPolyfill`. `server/memoryStorage` uses `node:sqlite` `DatabaseSync(':memory:')`, schema `room/seat/state/idle_state`, no disk. README/docs `Cloudflare/Durable Objects SQLite/Render...` **stale**; `docs/ARCHITECTURE` `src/worker` stale; actual `server/`. `npm start tsx server.ts`. 
 
 ### 6.2. Socket.io / WS settings `[РАБОТАЕТ]`
 
@@ -363,7 +362,6 @@ Client→server (`src/shared/protocol.ts`, `src/shared/validate.ts`, `server/roo
 - `ALLOWED_ORIGINS` — optional comma-separated extra origins; same-origin always; WS `Origin` required; CORS; default empty (`server.ts:16`, `server/security.ts:47`, `docs/DEPLOYMENT`, `AUDIT`). 
 - `ROOM_GC_ENABLED`, `ROOM_GC_DRY_RUN` — Room constructor env names; default false; **not passed by Node server**; no `process.env` read in `server.ts`; `AGENT_ROADMAP` says var; not reliable (`server/room.ts:250`, `server/room.ts:255`, `server.ts:140`, `AGENT_ROADMAP`, `commit babb006`, `commit 37b6a10`). 
 - `X-Forwarded-Proto`, `X-Forwarded-For`, `Host`, `Origin` — request headers not env; proto scheme origin checks, IP rate limit; `PORT` host; no trust proxy setting; recent `405fb60`; (`server.ts:36`, `server.ts:44`, `server.ts:126`, `commit 405fb60`). `ROOM_GC` only. `LOCAL...` no. `VITE...` no app env found. `NODE_ENV` no app read. `CI` no app. 
-- **Not found env:** `DATABASE_URL`, `REDIS_URL`, `VK_API_*`, `YOUTUBE_API_KEY`, `GOOGLE_API_KEY`, `VITE_*`, `SENTRY_DSN`, `CLOUDFLARE_*`, `ROOM_ID`, `SECRET`, `PROD_URL`, `CSP_REPORT_URI`, `NODE_ENV`, `BASE_URL` except Vite `base` config not env, `ROOM...`. no secret values. 
 
 ### 7.2. `render.yaml`, Dockerfile, vercel.json `[РАБОТАЕТ]`
 
@@ -400,7 +398,6 @@ See §1.8. `securityHeaders` Express; `Content-Security-Policy-Report-Only` not 
 - **Removed VK sound/settings/external gates** `3ce6f62`; only ad shield `vkShield.ts`; `sound reset` history not current gate; `no separate VK `loadVideoById`, no `setQuality`, no `setRate`. 
 - **Removed archived reactions/ad-button** `6414808`, `28dc5a0`, `archive/`, `capsules`, `hold` UI; server protocol remains; no UI. 
 - **Custom overlays YouTube** shield visual hack `[ASSUMPTION]`, not stream extraction; no `modestbranding` guarantee. 
-- **Cloudflare Workers/Durable Objects SQLite -> single Node + in-memory SQLite** `0d82d53`; removed `wrangler.jsonc`, `src/worker`, `worker-configuration`, `worker`; `CF` shims remain; docs stale. 
 - **GitHub Pages -> Render** `febd0a8`, `5f6d915`, `99717fe`, `0d82d53`, `2d52648`; no prod URL. 
 - **Separate backend -> same origin** `99717fe`, `0d82d53`; no external backend; `ALLOWED_ORIGINS`. 
 - **not Socket.io** WatchParty reference not adopt; raw ws. 
@@ -462,7 +459,6 @@ See §1.8. `securityHeaders` Express; `Content-Security-Policy-Report-Only` not 
 
 ## Что не переносить
 
-1. `[НЕ УВЕРЕН]` **No Vidstack/hls.js/Socket.io/Cloudflare assumption** unless proven; actual no Vidstack, no hls.js, no Socket.io, no Cloudflare; no `wrangler`, no `100dvh`, no React/Mantine; don't carry stale docs (`package.json`, `server`, `README`, `AUDIT`, `docs`, `commit 0d82d53`).
 2. `[НЕ УВЕРЕН]` **No rejected VK hacks** `no-referrer` revert, open-in-VK fallback revert, sound/settings/external gates removed, no `setVolume/setQuality/setRate`, no `getCurrentTime/getDuration` postMessage, no `loadVideo` invented, no nested params, no `no referrer`, no stream extraction, no `measuredRate` if not implementing, no false `ended`, no auto-resume after ad, no `schedulePlayAt` ad blocking without BLOCKED handling.
 3. `[НЕ УВЕРЕН]` **No known broken parts** local-file sharing as-is; `Html5Adapter.load` no timeout; VK pending `destroy`; `scheduleAlarm` race; `nextQueueAt` persistence; `pip/pipButton`; `localOffset` read-only; `lastSeq replay`; `detectSleep` caller; `CSP enforce`; in-memory persistence; ROOM_GC wiring; `cmd.rate` reanchor verify; `reason ad` emitter verify; `iframeFallback` actual verify; docs contradictions. 
 4. `[НЕ УВЕРЕН]` **No archived features as active** `archive/reactions`, `archive/ad-button`, removed UI; server protocol residue `react/hold/capsules/moments/rating/proposal` if not needed; no `pip always true`; no `hold` stale. 
@@ -488,7 +484,6 @@ See §1.8. `securityHeaders` Express; `Content-Security-Policy-Report-Only` not 
 14. **Clock exactness:** not mathematically perfect; `offset`, `rtt`, `median`, `clockFresh`, `serverNow`, `timeOrigin`, `performance`, `Date.now` mixing, `startAt`, `playAt`, `latency`, `playLatency`, `lead`, `rtt`, `localOffset`, `PAUSE`, `drift`, `manual`, `ad`, `VK extrapolation`, `VK no rate`, `YT polling`, `HTML5`, `sample clearing`, `no formal bound`, `not verify sync tolerance actual`. 
 15. **Server `cmd.rate` re-anchor, `epoch` cause, `lastSeq`, `hold`, `queue`, `progress`, `recap`, `finale`, `react`, `hold`, `moment`, `proposal`, `seen`, `rating`, `chat`, `idle`, `recap`, `together`, etc:** `not core`, `not remove if used`, `not full verify`, `not need in new` but protocol details above. 
 16. **CSP/CORS/security actual prod:** CSP report-only; no `CSP` enforce proof; `sandbox` no; `referrerpolicy` no attr; `origin` checks; `ROOM_KEY`; `VK` origins; `YouTube` script/frame; `local blob`; `CORS` not access; `not security audit`. 
-17. **Docs stale:** `Cloudflare/Durable Objects SQLite/src.worker`, `Socket.io`, `Vidstack`, `hls.js`, `100dvh`, `no queue`, `no rate`, `no reject`, `no GC`, `no detect`, `no `lastSeq`, `port`, `localOffset`, `pip`, `ad-button`, `reactions`, `iframe-fallback`, `no tests`, `test counts`, `no prod URL`, `Access denied`, `render.yaml`, `not prove`. 
 18. **Nothing said about real users/latency distribution/video catalogs**: actual `rtt`, `jitter`, `buffering`, `VK ad frequency`, `duration`, `private`, `region`, `device`, `network`, `user gesture`, `sleep`, `screen reader`, `a11y`, `not infer`. 
 
 ---

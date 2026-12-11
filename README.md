@@ -2,7 +2,7 @@
 
 Веб-приложение для синхронного просмотра видео: участники заходят в комнату по ссылке, и воспроизведение (пауза, перемотка, смена видео) синхронизируется у всех. Видео не загружается на сервер: источники — YouTube, VK Видео и локальный MP4-файл у каждого участника.
 
-> **Статус: каркас.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Бизнес-логики пока нет: документы описывают **целевое состояние**. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
+> **Статус: каркас + БД-фундамент.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, `sync`, `transport`, `players`, UI и остальная бизнес-логика ещё не реализованы. Остальные документы фиксируют **целевое состояние** и нормативные правила. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
 
 ## Возможности MVP
 
@@ -18,11 +18,11 @@
 
 ## Стек
 
-SvelteKit (SPA-режим, `adapter-static`) · Svelte 5 (runes) · TypeScript strict · Tailwind CSS 4 · shadcn-svelte · Video.js 10 · Supabase (Postgres, Realtime, Anonymous Auth) · Zod · Vitest · Playwright · Vercel. No Cloudflare/Turnstile, no Sentry.
+SvelteKit (SPA-режим, `adapter-static`) · Svelte 5 (runes) · TypeScript strict · Tailwind CSS 4 · shadcn-svelte · Video.js 10 · Supabase (Postgres, Realtime, Anonymous Auth) · Zod · Vitest · Playwright · Vercel.
 
 Причины выбора и отвергнутые альтернативы — в [docs/decisions/](docs/decisions/).
 
-## Быстрый старт (после выполнения задач T0.1–T0.3)
+## Быстрый старт
 
 ```bash
 nvm use                            # версия Node из .nvmrc
@@ -52,13 +52,15 @@ npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwri
 | [docs/06-deployment.md](docs/06-deployment.md) | Vercel, Supabase, заголовки/CSP, переменные окружения, релиз |
 | [docs/tooling-and-setup.md](docs/tooling-and-setup.md) | Инструменты, MCP, подготовка среды (человек / агент) |
 | [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md) | Фазы, задачи и готовые промпты для агентов |
+| [docs/agent-launch.md](docs/agent-launch.md) | Короткие команды «сделай пункт T1.1», закоммить, первый push; протокол агента |
 | [docs/decisions/](docs/decisions/) | ADR — журнал архитектурных решений |
+| [docs/research/LEGACY_FINDINGS.md](docs/research/LEGACY_FINDINGS.md) | Архивные находки по **прошлому проекту**. Можно использовать как источник идей и гипотез, **не как достоверный источник**: сверять с текущим кодом, тестами и нормативными документами; при противоречиях побеждают `AGENTS.md` + `docs/` и фактическое состояние репозитория |
 
 ## Статус реализации
 
 | Модуль | Статус |
 |---|---|
-| Каркас, CI, quality gates | 🟡 локальный `verify`, e2e, docs links, module boundaries, shadcn, i18n, CI/full templates готовы; `verify:full` требует Docker/Supabase; remote branch protection — human check |
+| Каркас, CI, quality gates | 🟡 локальный `verify`, e2e, docs links, module boundaries, shadcn, i18n, CI/full templates готовы; `verify:full` требует Docker/Supabase; remote branch protection verified (`verify`, `e2e`, `full`, PR, enforce admins) |
 | БД, RPC, RLS, Realtime-политики | 🟡 schema + RPC + private Realtime + `prune_stale` + pg_cron + pgTAP/integration tests; local `verify:full` green; remote CI + prod pending |
 | `protocol` (типы, схемы, `positionAt`) | ☐ не начато |
 | `sync` (ClockSync, SyncEngine) | ☐ не начато |

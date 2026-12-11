@@ -1,6 +1,6 @@
 # 06. Деплой и эксплуатация
 
-Платформы: **Vercel** (статический SPA), **Supabase** (БД, Realtime, Auth). **Не используются:** Cloudflare/Turnstile, Sentry, платные auth-сервисы. Ошибки пока фиксируются локально без внешней телеметрии; console output санитизирует `/r/<token>`. Цифры лимитов ниже — ориентиры: перед релизом сверить актуальные страницы тарифов Supabase/Vercel.
+Платформы: **Vercel** (статический SPA), **Supabase** (БД, Realtime, Auth). **Не используются:** Sentry, платные auth-сервисы. Ошибки пока фиксируются локально без внешней телеметрии; console output санитизирует `/r/<token>`. Цифры лимитов ниже — ориентиры: перед релизом сверить актуальные страницы тарифов Supabase/Vercel.
 
 ## 1. Окружения
 
@@ -36,7 +36,7 @@ Dev и prod — разные проекты Supabase (на Free обычно д�
 ```
 
   Существующие статические файлы Vercel отдаёт раньше rewrite; прямой заход на `/r/<token>` отдаёт `index.html`, дальше маршрутизирует клиент.
-- Переменные окружения (Production и Preview задаются отдельно): `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY`, `PUBLIC_FEATURE_VK`. **`PUBLIC_E2E` в Production и Preview всегда `0`/не задан.** Никаких Cloudflare/Turnstile/Sentry keys.
+- Переменные окружения (Production и Preview задаются отдельно): `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY`, `PUBLIC_FEATURE_VK`. **`PUBLIC_E2E` в Production и Preview всегда `0`/не задан.** Никаких Sentry keys.
 - Vercel Hobby разрешён только для некоммерческого использования. При появлении рекламы/донатов — Pro.
 
 ## 3. Заголовки и CSP

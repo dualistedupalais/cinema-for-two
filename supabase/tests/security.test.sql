@@ -93,6 +93,11 @@ select throws_ok(
   'permission denied for function prune_stale',
   'client cannot invoke prune_stale'
 );
+select throws_ok(
+  $$select public.room_state_json(gen_random_uuid())$$,
+  'permission denied for function room_state_json',
+  'client cannot invoke internal room_state_json serializer'
+);
 
 -- Non-members see no table rows and cannot use another room.
 select set_config(
@@ -328,6 +333,30 @@ select ok(
       and last_seen_at < now() - interval '15 minutes'
   ),
   'prune_stale removes stale members'
+);
+
+create temp table leave_ctx as
+select last_active_at
+from public.rooms r
+where r.id = (select room_id from ctx);
+grant all on table leave_ctx to authenticated;
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text,
+  true
+);
+select public.leave_room((select room_id from ctx));
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', host_id, 'role', 'authenticated')::text,
+  true
+) from ctx;
+select ok(
+  (select r.last_active_at from public.rooms r where r.id = (select room_id from ctx))
+    = (select last_active_at from leave_ctx),
+  'leave_room ignores non-member and does not refresh room lifetime'
 );
 
 select ok(

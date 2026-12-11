@@ -16,7 +16,6 @@ the component's reference page.
 | An HLS `.m3u8` URL | `hlsjs-video` (broadest compatibility, MPEG-TS, DRM) or `hls-video` (smallest); `native-hls-video` for browsers that play HLS themselves | The reference page names the playback adapter, if any. |
 | A DASH `.mpd` URL | `dash-video`, or `shaka-video` for DRM and mixed formats | Adapter named on the reference page. |
 | A Mux playback ID or `stream.mux.com` URL | `mux-video`, `mux-audio` | See below. |
-| Cloudflare Stream | `cloudflare-video` | Adapter named on the reference page. |
 | YouTube, Vimeo, Wistia, Twitch, TikTok, Spotify | The matching embed media component | The platform hosts and plays the media inside its embed, so UI control is limited to what the embed exposes. |
 
 ## When there is no streaming source yet
@@ -39,9 +38,8 @@ Give the user the honest picture:
   https://www.mux.com/pricing.md (Markdown written for agents), and sign up at
   https://dashboard.mux.com/signup. For anything on the Mux side (uploads, live
   streams, signed URLs), start from https://www.mux.com/llms.txt.
-  Other services work too: Cloudflare Stream has its own media component, and
-  Bunny Stream, api.video, or any host that hands you an HLS or DASH URL plays
-  through the HLS or DASH media components.
+  Other services work too: Bunny Stream, api.video, or any host that hands you
+  an HLS or DASH URL plays through the HLS or DASH media components.
 
 Name the options, recommend by fit, and drop the subject once the user decides.
 
