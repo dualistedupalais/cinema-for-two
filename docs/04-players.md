@@ -58,7 +58,7 @@ interface Player {
 | `hideNativeControls` | да (свои контролы) | да (`controls={false}`; app-rendered `media-*` controls) | **нет** (не гарантируется) |
 | `reliableSeekEvent` | да (`seeked`) | условно `seeked`, но `seeked` в списке API недостаточен; проверить `seeking→seeked→timeupdate`, `seek()` resolution и `currentTime` | **нет** (только `timeupdate`) |
 | Реклама | нет | возможна (у каждого своя; события в IFrame API не документированы — эвристика) | есть (`adStarted`/`adCompleted`) |
-| Автозапуск | ограничения браузера | ограничения браузера (есть `onAutoplayBlocked`) | ограничения браузера |
+| Автозапуск | ограничения браузера | ограничения браузера; если после `play()` нет `play`/`playing` за таймаут — recoverable-сигнал `autoplay_blocked` (пакет 10.8.0 не отдаёт `onAutoplayBlocked` наружу) | ограничения браузера |
 | Допуск синхронизации (NFR) | ≤ 0.5 с | ≤ 0.5 с | ≤ 2 с |
 | Флаг | — | — | `PUBLIC_FEATURE_VK` |
 
@@ -85,6 +85,16 @@ interface Player {
 - Скорость: API `setPlaybackRate`, `playbackRate`, `playbackRateAvailability`, `playbackRates` проверены; проект **намеренно** не использует мягкую коррекцию для YouTube (`softRate = false`), а применяет hard-seek. Верифицированный YouTube range `0.25…2`, rounding `0.05`, не утверждение «только дискретные значения». UI speed не обязателен; показывать только при `playbackRateAvailability`.
 - Нельзя перекрывать плеер или нарушать политику встраивания YouTube; перехват кликов поверх iframe делать только если это допустимо условиями (проверить; иначе обходиться откатом действий не-хоста).
 
+**Реализация (T3.2).** `YouTubePlayer` (`src/lib/players/youtube.ts`) построен на `<youtube-video>` из `@videojs/html` и `@videojs/youtube-video@10.8.0`. Embed задаётся через `source = { src: videoId, engine: { youtube: { rel: 0, origin: window.location.origin, fs: 0 } } }` при `controls = false`, `playsInline = true`, `preload = 'metadata'`; сырая строка пользователя в URL не попадает.
+
+- **oEmbed-предпроверка не реализована:** она требует cross-origin запроса к `youtube.com/oembed` (CORS не гарантирован) и добавляет сетевую зависимость в путь плеера. Ошибки встраивания приходят событиями iframe-плеера.
+- **Ошибки:** коды YouTube читаются из `MediaError.data.youtubeErrorCode`: `101/150` → `embed_forbidden`, `100` → `not_found`, `2` → `invalid_id`, `153` → `config_error` (проверить `Referrer-Policy`), `5` → `playback_error` (recoverable). Остальные — `media_error_<code>` или `player_error` (recoverable).
+- **Прямые эфиры:** не конечная/нулевая `duration` после `loadedmetadata` → `live_unsupported`.
+- **Перемотка:** надёжного `seeked` нет, поэтому перемотка считается завершённой по `seeked` **или** по `timeupdate` с позицией в пределах 0.5 с от цели.
+- **Реклама:** iframe API её не отдаёт. Эвристика: незапрошенная пауза при ожидаемом воспроизведении → статус `ad`; возврат в `playing` → `SyncEngine` делает немедленный ресинк. Реклама, не меняющая состояние плеера, эвристикой не определяется.
+- **Блокировка автозапуска:** `play()` у `<youtube-video>` не отклоняется при блокировке, а просто вызывает `playVideo()`. Поэтому после `play()` адаптер ждёт `play`/`playing` (таймаут 2 с); если их нет — статус `paused` и recoverable-событие `error` с кодом `autoplay_blocked` (не media-ошибка). UI показывает «Нажмите, чтобы продолжить». Пакет 10.8.0 не публикует `onAutoplayBlocked` наружу.
+- **`fs: 0`**: скрывает кнопку fullscreen самого YouTube; полноэкранный режим приложения включается на контейнере (`docs/04` §8). Проверка отрисованных контролов в реальной сети не выполнялась (нет сессии с сетью), это зафиксированное допущение.
+
 ## 5. VK Видео (за флагом `PUBLIC_FEATURE_VK`)
 
 Сверять с актуальной документацией `dev.vk.ru/en/widgets/video` — API и домены меняются.
@@ -99,11 +109,11 @@ interface Player {
 
 ## 6. Фабрика и тестовый режим
 
-`createPlayer(source)` (`players/factory.ts`) выбирает адаптер по `source.type`. Фабрика асинхронная: `youtube`/`vk` при `PUBLIC_E2E=1` подгружают `FakePlayer` динамическим импортом (для этой ветки обязателен `options.clock`), поэтому production-бандл не содержит тестовых двойников; вне этого режима они пока отклоняются с `PlayerUnsupportedError` (`TODO(T3.2/T3.3)`). `local_mp4` остаётся реальным `<video>` внутри `<media-container>` внутри `<video-player>` Video.js 10 (контейнер нужен feature-модулю контролов, даже когда нативные контролы скрыты). DOM-адаптер создаёт корневой элемент сам и принимает необязательный `host` для монтирования; порт `Player` остаётся DOM-независимым, поэтому `element` публикует конкретный `VideoJsLocalPlayer`, а композиция UI (T4.2) типизирует DOM-адаптер явно. `FakePlayer` реализует контракт полностью (управляемое время, статусы, ошибки, эмуляция рекламы/буферизации) и используется в unit-тестах `SyncEngine`. Все адаптеры проходят общий набор `src/lib/players/contract.test-suite.ts`.
+`createPlayer(source)` (`players/factory.ts`) выбирает адаптер по `source.type`. Фабрика асинхронная: `youtube`/`vk` при `PUBLIC_E2E=1` подгружают `FakePlayer` динамическим импортом (для этой ветки обязателен `options.clock`), поэтому production-бандл не содержит тестовых двойников; вне этого режима `youtube` создаёт реальный `YouTubePlayer` (`<youtube-video>`), а `vk` пока отклоняется с `PlayerUnsupportedError` (`TODO(T3.3)`). `local_mp4` остаётся реальным `<video>` внутри `<media-container>` внутри `<video-player>` Video.js 10 (контейнер нужен feature-модулю контролов, даже когда нативные контролы скрыты). DOM-адаптер создаёт корневой элемент сам и принимает необязательный `host` для монтирования; порт `Player` остаётся DOM-независимым, поэтому `element` публикует конкретный `VideoJsLocalPlayer`, а композиция UI (T4.2) типизирует DOM-адаптер явно. `FakePlayer` реализует контракт полностью (управляемое время, статусы, ошибки, эмуляция рекламы/буферизации) и используется в unit-тестах `SyncEngine`. Все адаптеры проходят общий набор `src/lib/players/contract.test-suite.ts`.
 
 ## 7. Автозапуск и жест пользователя
 
-Плеер создаётся только после нажатия «Присоединиться» (жест пользователя). Если `play()` отклонён (`NotAllowedError` или `onAutoplayBlocked`) — показать кнопку «Нажмите, чтобы продолжить»; клик повторяет применение состояния.
+Плеер создаётся только после нажатия «Присоединиться» (жест пользователя). Если `play()` отклонён (`NotAllowedError`) или за таймаут не пришло подтверждение (`autoplay_blocked`) — показать кнопку «Нажмите, чтобы продолжить»; клик повторяет применение состояния.
 
 ## 8. Полноэкранный режим
 

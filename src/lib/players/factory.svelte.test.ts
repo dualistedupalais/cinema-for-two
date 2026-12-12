@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { VideoSource } from '../protocol/schemas';
 import { createPlayer, PlayerUnsupportedError } from './factory';
 import { VideoJsLocalPlayer } from './videojs-local';
+import { YouTubePlayer } from './youtube';
 
 const localSource: VideoSource = {
 	type: 'local_mp4',
@@ -32,15 +33,20 @@ describe('createPlayer', () => {
 		player.destroy();
 	});
 
-	it('does not pretend YouTube or VK exist outside the E2E seam', async () => {
+	it('creates the YouTube adapter for youtube', async () => {
 		const youtube: VideoSource = { type: 'youtube', videoId: 'abcdefghijk' };
-		await expect(createPlayer(youtube)).rejects.toBeInstanceOf(PlayerUnsupportedError);
-		await expect(createPlayer(youtube)).rejects.toMatchObject({
-			code: 'player_not_implemented',
-			sourceType: 'youtube'
-		});
+		const player = await createPlayer(youtube, { host: host() });
+		expect(player).toBeInstanceOf(YouTubePlayer);
+		expect(player.capabilities).toMatchObject({ softRate: false, hideNativeControls: true });
+		player.destroy();
+	});
 
+	it('does not pretend VK exists outside the E2E seam', async () => {
 		const vk: VideoSource = { type: 'vk', ownerId: '-1', videoId: '2' };
-		await expect(createPlayer(vk)).rejects.toMatchObject({ sourceType: 'vk' });
+		await expect(createPlayer(vk)).rejects.toBeInstanceOf(PlayerUnsupportedError);
+		await expect(createPlayer(vk)).rejects.toMatchObject({
+			code: 'player_not_implemented',
+			sourceType: 'vk'
+		});
 	});
 });

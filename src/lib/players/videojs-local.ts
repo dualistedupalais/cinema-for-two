@@ -2,6 +2,7 @@ import '@videojs/html/video/player';
 import '@videojs/html/ui/container';
 import type { VideoPlayerElement } from '@videojs/html/video';
 import { ru } from '../i18n/ru';
+import { PlayerLoadError } from './errors';
 import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '../ports/player';
 import type { VideoSource } from '../protocol/schemas';
 
@@ -24,15 +25,7 @@ export interface VideoJsLocalPlayerOptions {
 	host?: HTMLElement;
 }
 
-export class PlayerLoadError extends Error {
-	readonly code: string;
-
-	constructor(code: string, message: string) {
-		super(message);
-		this.name = 'PlayerLoadError';
-		this.code = code;
-	}
-}
+export { PlayerLoadError } from './errors';
 
 interface PendingLoad {
 	resolve: () => void;

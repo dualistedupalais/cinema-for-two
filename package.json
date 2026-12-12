@@ -73,6 +73,7 @@
 	"dependencies": {
 		"@supabase/supabase-js": "2.120.0",
 		"@videojs/html": "10.8.0",
+		"@videojs/youtube-video": "10.8.0",
 		"zod": "^4.6.7"
 	}
 }
