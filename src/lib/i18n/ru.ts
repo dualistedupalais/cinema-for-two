@@ -16,7 +16,17 @@ export const ru = {
 		mediaError: 'Ошибка воспроизведения видео.',
 		invalidSource: 'Адаптер локального MP4 принимает только source.type = local_mp4.',
 		loadSuperseded: 'Загрузка видео была заменена другой.',
-		autoplayBlocked: 'Нажмите, чтобы продолжить.'
+		autoplayBlocked: 'Нажмите, чтобы продолжить.',
+		youtubeInvalidSource: 'YouTube-адаптер принимает только source.type = youtube.',
+		youtubeInvalidId: 'Некорректная ссылка YouTube.',
+		youtubeEmbedForbidden:
+			'Автор видео запретил встраивание. Откройте видео на YouTube или выберите другое.',
+		youtubeNotFound: 'Видео не найдено или оно приватное.',
+		youtubeConfigError:
+			'YouTube не может воспроизвести видео из-за настроек встраивания. Попробуйте позже или откройте видео на YouTube.',
+		youtubePlaybackError: 'Ошибка воспроизведения YouTube.',
+		youtubeLoadFailed: 'Не удалось загрузить YouTube-плеер. Проверьте подключение к сети.',
+		youtubeLiveUnsupported: 'Прямые трансляции YouTube не поддерживаются.'
 	},
 	dev: {
 		playerTitle: 'Проверка адаптера MP4',

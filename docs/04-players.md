@@ -58,7 +58,7 @@ interface Player {
 | `hideNativeControls` | да (свои контролы) | да (`controls={false}`; app-rendered `media-*` controls) | **нет** (не гарантируется) |
 | `reliableSeekEvent` | да (`seeked`) | условно `seeked`, но `seeked` в списке API недостаточен; проверить `seeking→seeked→timeupdate`, `seek()` resolution и `currentTime` | **нет** (только `timeupdate`) |
 | Реклама | нет | возможна (у каждого своя; события в IFrame API не документированы — эвристика) | есть (`adStarted`/`adCompleted`) |
-| Автозапуск | ограничения браузера | ограничения браузера (есть `onAutoplayBlocked`) | ограничения браузера |
+| Автозапуск | ограничения браузера | ограничения браузера; сигнал — отклонение `play()` с `NotAllowedError` (пакет 10.8.0 не отдаёт `onAutoplayBlocked` наружу) | ограничения браузера |
 | Допуск синхронизации (NFR) | ≤ 0.5 с | ≤ 0.5 с | ≤ 2 с |
 | Флаг | — | — | `PUBLIC_FEATURE_VK` |
 
@@ -84,6 +84,15 @@ interface Player {
 - **Реклама:** у каждого своя (у Premium нет). Эвристика: статус не `playing` при ожидаемом воспроизведении/аномальная `duration` → считать `ad`/`buffering`; после возврата в `playing` — немедленный ресинк. Не ждём остальных (ADR-0006).
 - Скорость: API `setPlaybackRate`, `playbackRate`, `playbackRateAvailability`, `playbackRates` проверены; проект **намеренно** не использует мягкую коррекцию для YouTube (`softRate = false`), а применяет hard-seek. Верифицированный YouTube range `0.25…2`, rounding `0.05`, не утверждение «только дискретные значения». UI speed не обязателен; показывать только при `playbackRateAvailability`.
 - Нельзя перекрывать плеер или нарушать политику встраивания YouTube; перехват кликов поверх iframe делать только если это допустимо условиями (проверить; иначе обходиться откатом действий не-хоста).
+
+**Реализация (T3.2).** `YouTubePlayer` (`src/lib/players/youtube.ts`) построен на `<youtube-video>` из `@videojs/html` и `@videojs/youtube-video@10.8.0`. Embed задаётся через `source = { src: videoId, engine: { youtube: { rel: 0, origin: window.location.origin, fs: 0 } } }` при `controls = false`, `playsInline = true`, `preload = 'metadata'`; сырая строка пользователя в URL не попадает.
+
+- **oEmbed-предпроверка не реализована:** она требует cross-origin запроса к `youtube.com/oembed` (CORS не гарантирован) и добавляет сетевую зависимость в путь плеера. Ошибки встраивания приходят событиями iframe-плеера.
+- **Ошибки:** коды YouTube читаются из `MediaError.data.youtubeErrorCode`: `101/150` → `embed_forbidden`, `100` → `not_found`, `2` → `invalid_id`, `153` → `config_error` (проверить `Referrer-Policy`), `5` → `playback_error` (recoverable). Остальные — `media_error_<code>` или `player_error` (recoverable).
+- **Прямые эфиры:** не конечная/нулевая `duration` после `loadedmetadata` → `live_unsupported`.
+- **Перемотка:** надёжного `seeked` нет, поэтому перемотка считается завершённой по `seeked` **или** по `timeupdate` с позицией в пределах 0.5 с от цели.
+- **Реклама:** iframe API её не отдаёт. Эвристика: незапрошенная пауза при ожидаемом воспроизведении → статус `ad`; возврат в `playing` → `SyncEngine` делает немедленный ресинк. Реклама, не меняющая состояние плеера, эвристикой не определяется.
+- **Блокировка автозапуска:** `play()` отклоняется с `NotAllowedError`; это не media `error` — UI показывает «Нажмите, чтобы продолжить». Пакет 10.8.0 не публикует `onAutoplayBlocked` наружу.
 
 ## 5. VK Видео (за флагом `PUBLIC_FEATURE_VK`)
 
