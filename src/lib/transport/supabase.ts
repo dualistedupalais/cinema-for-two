@@ -82,6 +82,7 @@ export class SupabaseTransport implements Transport {
 	#presenceTimer: ReturnType<typeof setTimeout> | null = null;
 	#dropped = new Set<string>();
 	#connectToken = 0;
+	#channelUp: Record<'state' | 'live', boolean> = { state: false, live: false };
 
 	constructor(options: SupabaseTransportOptions) {
 		this.#client = options.client;
@@ -148,6 +149,7 @@ export class SupabaseTransport implements Transport {
 			this.#emitPresence(liveChannel);
 		});
 
+		this.#channelUp = { state: false, live: false };
 		this.#stateChannel = stateChannel;
 		this.#liveChannel = liveChannel;
 
@@ -182,6 +184,7 @@ export class SupabaseTransport implements Transport {
 		);
 		this.#stateChannel = null;
 		this.#liveChannel = null;
+		this.#channelUp = { state: false, live: false };
 		this.#roomId = null;
 		await this.#removeChannels(channels);
 		this.#setStatus('closed');
@@ -310,6 +313,10 @@ export class SupabaseTransport implements Transport {
 		this.#onProtocolDrop('payload', code);
 	}
 
+	#bothChannelsUp(): boolean {
+		return this.#channelUp.state && this.#channelUp.live;
+	}
+
 	#setStatus(status: TransportStatus): void {
 		if (this.#status === status) return;
 		this.#status = status;
@@ -324,32 +331,39 @@ export class SupabaseTransport implements Transport {
 		await new Promise<void>((resolve, reject) => {
 			let settled = false;
 			channel.subscribe((status, err) => {
-				// Ignore callbacks from a superseded connect attempt.
-				if (token !== this.#connectToken) return;
+				// A superseded attempt must still settle so its `connect()` caller does not hang.
+				if (token !== this.#connectToken) {
+					if (!settled) {
+						settled = true;
+						reject(new Error(`${label}_channel_superseded`));
+					}
+					return;
+				}
 				if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
+					this.#channelUp[label] = true;
 					if (!settled) {
 						settled = true;
 						resolve();
 					}
-					if (this.#roomId) this.#setStatus('online');
+					if (this.#bothChannelsUp()) this.#setStatus('online');
 					return;
 				}
 				if (
 					status === REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR ||
-					status === REALTIME_SUBSCRIBE_STATES.TIMED_OUT
+					status === REALTIME_SUBSCRIBE_STATES.TIMED_OUT ||
+					status === REALTIME_SUBSCRIBE_STATES.CLOSED
 				) {
+					this.#channelUp[label] = false;
 					if (!settled) {
 						settled = true;
-						reject(err ?? new Error(`${label}_channel_${status.toLowerCase()}`));
-					} else if (this.#status !== 'closed') {
-						this.#setStatus('reconnecting');
-					}
-					return;
-				}
-				if (status === REALTIME_SUBSCRIBE_STATES.CLOSED) {
-					if (!settled) {
-						settled = true;
-						reject(err ?? new Error(`${label}_channel_closed`));
+						reject(
+							err ??
+								new Error(
+									status === REALTIME_SUBSCRIBE_STATES.CLOSED
+										? `${label}_channel_closed`
+										: `${label}_channel_${status.toLowerCase()}`
+								)
+						);
 					} else if (this.#status !== 'closed') {
 						this.#setStatus('reconnecting');
 					}

@@ -87,7 +87,10 @@ function makeClient(): FakeClientResult {
 			channels.push(channel);
 			return channel;
 		},
-		removeChannel: () => Promise.resolve('ok'),
+		removeChannel: (channel: FakeChannel) => {
+			channel.emit('CLOSED');
+			return Promise.resolve('ok');
+		},
 		rpc: () => Promise.resolve({ data: null, error: null })
 	} as unknown as SupabaseClient<Database>;
 	return { client, channels, setAuthCalls: () => authCalls };
@@ -249,6 +252,17 @@ describe('SupabaseTransport', () => {
 		liveChannel.emit('CLOSED');
 		expect(transport.status).toBe('reconnecting');
 		expect(statuses).toContain('online');
+	});
+
+	it('settles an in-flight connect when it is superseded by disconnect', async () => {
+		const fake = makeClient();
+		const transport = new SupabaseTransport({ client: fake.client, userId: 'user' });
+		const connecting = transport.connect(ROOM_ID);
+		await flush();
+
+		await transport.disconnect();
+		await expect(connecting).rejects.toThrow('superseded');
+		expect(transport.status).toBe('closed');
 	});
 
 	it('rejects connect and closes when the first subscribe attempt errors', async () => {
