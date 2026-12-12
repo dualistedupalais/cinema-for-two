@@ -85,6 +85,7 @@ export class RoomSession {
 	#snapshotFailures = 0;
 	#joinedAtMs: number | null = null;
 	#lastPresence: PresenceMeta | null = null;
+	#presenceRoomId: string | null = null;
 	#e2eHookInstalled = false;
 	#onNotice?: (notice: SyncNotice | 'room_not_found' | 'room_closed') => void;
 	#onStateApplied?: (state: RoomState) => void;
@@ -276,17 +277,23 @@ export class RoomSession {
 		// Remember the real local presence: re-entry after a transport reconnect must not
 		// overwrite it with the idle defaults.
 		this.#lastPresence = full;
+		this.#presenceRoomId = this.roomId;
 		void this.#transport.trackPresence(full).catch(() => {});
 	}
 
 	#sendPresence(): void {
-		const meta: PresenceMeta = this.#lastPresence ?? {
+		// Cached presence belongs to one room; a room switch starts from defaults.
+		const meta: PresenceMeta = (this.#presenceRoomId === this.roomId
+			? this.#lastPresence
+			: null) ?? {
 			v: PROTOCOL_VERSION,
 			nickname: this.nickname,
 			joinedAtMs: this.#joinedAtMs ?? Date.now(),
 			fileStatus: 'none',
 			playerStatus: 'idle'
 		};
+		this.#lastPresence = meta;
+		this.#presenceRoomId = this.roomId;
 		void this.#transport.trackPresence(meta).catch(() => {});
 	}
 

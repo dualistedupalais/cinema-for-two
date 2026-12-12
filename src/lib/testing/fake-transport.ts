@@ -310,6 +310,8 @@ export class FakeTransport implements Transport {
 	simulateDrop(): void {
 		const roomId = this.roomId;
 		this.server.clients.delete(this);
+		// A lost channel drops the tracked presence too; re-entry must re-track it.
+		this.presenceByRoom.clear();
 		this.setStatus('reconnecting');
 		if (roomId) this.server.publishPresence(roomId);
 	}

@@ -372,6 +372,8 @@ describe('RoomSession (FakeTransport)', () => {
 		expect(guestTransport.presenceFor(roomId)?.fileStatus).toBe('ready');
 
 		guestTransport.simulateDrop();
+		// The lost channel also loses server-side presence; only re-tracking restores it.
+		expect(guestTransport.presenceFor(roomId)).toBeNull();
 		clock.advance(RECONNECT_RETRY_MS);
 		await flushMicrotasks();
 
@@ -380,6 +382,24 @@ describe('RoomSession (FakeTransport)', () => {
 			fileStatus: 'ready',
 			playerStatus: 'paused'
 		});
+	});
+
+	it('does not carry cached presence into another room', async () => {
+		const { hostTransport, guestTransport, session } = await joinedGuestSession();
+		session.updateLocalPresence({ fileStatus: 'ready', playerStatus: 'paused' });
+		await flushMicrotasks();
+
+		const second = await hostTransport.createRoom({
+			title: 'Second',
+			nickname: 'Host',
+			maxParticipants: 8
+		});
+		if (!('roomId' in second)) throw new Error('create failed');
+		await session.joinByToken({ token: second.joinToken });
+
+		expect(session.status).toBe('online');
+		expect(guestTransport.presenceFor(second.roomId)?.fileStatus).toBe('none');
+		expect(guestTransport.presenceFor(second.roomId)?.playerStatus).toBe('idle');
 	});
 
 	it('records a player error instead of throwing on a background apply failure', async () => {

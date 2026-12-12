@@ -344,6 +344,35 @@ describe('SupabaseTransport', () => {
 		}
 	});
 
+	it('tracks presence on a new channel while an old track is still in flight', async () => {
+		const { transport, liveChannel, channels } = await connected();
+		let release!: () => void;
+		const gate = new Promise<'ok'>((resolve) => {
+			release = () => resolve('ok');
+		});
+		liveChannel.track = () => gate;
+
+		const first = transport.trackPresence(presenceMeta()).catch(() => {});
+		await flush();
+
+		await transport.disconnect();
+		const reconnecting = transport.connect(ROOM_ID);
+		await flush();
+		const stateChannel = channels.filter((channel) => channel.topic.endsWith(':state')).at(-1);
+		const newLive = channels.filter((channel) => channel.topic.endsWith(':live')).at(-1);
+		if (!stateChannel || !newLive) throw new Error('reconnect channels were not created');
+		stateChannel.emit('SUBSCRIBED');
+		newLive.emit('SUBSCRIBED');
+		await reconnecting;
+
+		const meta = presenceMeta({ nickname: 'Guest 2' });
+		await transport.trackPresence(meta);
+		expect(newLive.tracked).toEqual([meta]);
+
+		release();
+		await first;
+	});
+
 	it('skips an identical presence update once it was sent', async () => {
 		const { transport, liveChannel } = await connected();
 		const meta = presenceMeta();

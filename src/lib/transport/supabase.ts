@@ -79,7 +79,7 @@ export class SupabaseTransport implements Transport {
 	#lastPresence: PresenceMeta | null = null;
 	#lastPresenceSentAt = 0;
 	#pendingPresence: PresenceMeta | null = null;
-	#presenceInFlight = false;
+	#presenceInFlight: RealtimeChannel | null = null;
 	#presenceTimer: ReturnType<typeof setTimeout> | null = null;
 	#dropped = new Set<string>();
 	#connectToken = 0;
@@ -185,6 +185,7 @@ export class SupabaseTransport implements Transport {
 		this.#connectToken += 1;
 		this.#clearPresenceTimer();
 		this.#pendingPresence = null;
+		this.#presenceInFlight = null;
 		this.#lastPresence = null;
 		this.#lastPresenceSentAt = 0;
 		const channels = [this.#stateChannel, this.#liveChannel].filter(
@@ -405,10 +406,11 @@ export class SupabaseTransport implements Transport {
 	}
 
 	async #flushPresence(): Promise<void> {
-		if (this.#presenceInFlight) return;
 		const channel = this.#liveChannel;
 		if (!channel) return;
-		this.#presenceInFlight = true;
+		// Guard per channel: an old attempt settling must not block the new channel.
+		if (this.#presenceInFlight === channel) return;
+		this.#presenceInFlight = channel;
 		try {
 			// Coalesce updates that arrive while a track request is in flight.
 			while (this.#pendingPresence && this.#liveChannel === channel) {
@@ -441,7 +443,7 @@ export class SupabaseTransport implements Transport {
 				}
 			}
 		} finally {
-			this.#presenceInFlight = false;
+			if (this.#presenceInFlight === channel) this.#presenceInFlight = null;
 		}
 	}
 
