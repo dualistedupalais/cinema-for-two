@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
 import type { VideoSource } from '../protocol/schemas';
 import { computeFingerprint, matchFingerprint } from './fingerprint';
 
@@ -20,6 +21,14 @@ function localSource(fingerprint: string, durationSec: number): VideoSource {
 		size: 10,
 		durationSec
 	};
+}
+
+function expectedFullFileHash(bytes: Uint8Array<ArrayBuffer>): string {
+	const header = new TextEncoder().encode(`size:${bytes.byteLength};`);
+	const hash = createHash('sha256');
+	hash.update(header);
+	hash.update(bytes);
+	return hash.digest('hex');
 }
 
 describe('computeFingerprint', () => {
@@ -60,6 +69,33 @@ describe('computeFingerprint', () => {
 		expect(await computeFingerprint(fileOf(changed))).not.toBe(
 			await computeFingerprint(fileOf(base))
 		);
+	});
+
+	it('pins the full-file hash below the sampling limit', async () => {
+		const bytes = repeated(7 * MIB);
+		expect(await computeFingerprint(fileOf(bytes))).toBe(expectedFullFileHash(bytes));
+	});
+
+	it('uses one full range at the limit and eight fragments above it', async () => {
+		const atLimit = fileOf(repeated(8 * MIB));
+		const fullSlice = vi.spyOn(atLimit, 'slice');
+		await computeFingerprint(atLimit);
+		expect(fullSlice).toHaveBeenCalledTimes(1);
+		expect(fullSlice).toHaveBeenCalledWith(0, 8 * MIB);
+		fullSlice.mockRestore();
+
+		const overLimit = fileOf(repeated(8 * MIB + 1));
+		const sampledSlice = vi.spyOn(overLimit, 'slice');
+		await computeFingerprint(overLimit);
+		expect(sampledSlice).toHaveBeenCalledTimes(8);
+		const first = sampledSlice.mock.calls[0];
+		expect(first?.[0]).toBe(0);
+		expect(first?.[1]).toBe(MIB);
+		const lastStart = 8 * MIB + 1 - MIB;
+		const last = sampledSlice.mock.calls[7];
+		expect(last?.[0]).toBe(lastStart);
+		expect(last?.[1]).toBe(lastStart + MIB);
+		sampledSlice.mockRestore();
 	});
 
 	it('samples eight fragments for files larger than 8 MiB', async () => {

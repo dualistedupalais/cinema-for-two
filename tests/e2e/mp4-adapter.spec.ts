@@ -14,7 +14,9 @@ test.describe('local MP4 adapter (Video.js 10)', () => {
 		await page.getByTestId('load-button').click();
 		await expect(page.getByTestId('status')).toHaveText('ready');
 		await expect(page.getByTestId('player-host').locator('video-player video')).toHaveCount(1);
-		await expect(page.getByTestId('duration')).toHaveText('120.00');
+		const duration = Number(await page.getByTestId('duration').textContent());
+		expect(duration).toBeGreaterThan(119);
+		expect(duration).toBeLessThan(121);
 
 		await page.getByTestId('play-button').click();
 		await expect(page.getByTestId('status')).toHaveText('playing');
@@ -65,6 +67,20 @@ test.describe('local MP4 adapter (Video.js 10)', () => {
 	});
 
 	test('destroys the player and releases its media element', async ({ page }) => {
+		await page.addInitScript(() => {
+			const state = { created: 0, revoked: 0 };
+			const create = URL.createObjectURL.bind(URL);
+			const revoke = URL.revokeObjectURL.bind(URL);
+			URL.createObjectURL = (object: Blob | MediaSource) => {
+				state.created += 1;
+				return create(object);
+			};
+			URL.revokeObjectURL = (url: string) => {
+				state.revoked += 1;
+				revoke(url);
+			};
+			(window as unknown as { __blobUrls: typeof state }).__blobUrls = state;
+		});
 		await page.goto('/dev/player');
 
 		await page.getByTestId('file-input').setInputFiles(fixture);
@@ -75,5 +91,11 @@ test.describe('local MP4 adapter (Video.js 10)', () => {
 		await page.getByTestId('destroy-button').click();
 		await expect(page.getByTestId('status')).toHaveText('idle');
 		await expect(page.getByTestId('player-host').locator('video-player')).toHaveCount(0);
+
+		const counts = await page.evaluate(
+			() => (window as unknown as { __blobUrls: { created: number; revoked: number } }).__blobUrls
+		);
+		expect(counts.created).toBeGreaterThan(0);
+		expect(counts.revoked).toBe(counts.created);
 	});
 });

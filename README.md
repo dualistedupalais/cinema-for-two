@@ -36,7 +36,7 @@ npm run dev
 Проверки:
 
 ```bash
-npm run verify        # быстрый цикл: check + lint + test:unit + build
+npm run verify        # быстрый цикл: check + lint + test:unit + build + проверка бандла
 npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwright)
 ```
 

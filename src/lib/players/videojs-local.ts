@@ -1,4 +1,5 @@
 import '@videojs/html/video/player';
+import '@videojs/html/ui/container';
 import type { VideoPlayerElement } from '@videojs/html/video';
 import { ru } from '../i18n/ru';
 import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '../ports/player';
@@ -55,6 +56,7 @@ export class VideoJsLocalPlayer implements Player {
 	#destroyed = false;
 	#loading = false;
 	#pendingLoad: PendingLoad | null = null;
+	#pendingSeek: number | null = null;
 	readonly #listeners: ListenerMap = {
 		status: new Set(),
 		play: new Set(),
@@ -79,7 +81,14 @@ export class VideoJsLocalPlayer implements Player {
 		video.style.width = '100%';
 		video.style.height = '100%';
 
-		root.appendChild(video);
+		// Video.js needs a container target for its controls feature even when the
+		// native controls are hidden; the room controls are built in T4.2.
+		const container = document.createElement('media-container');
+		container.style.display = 'block';
+		container.style.width = '100%';
+		container.style.height = '100%';
+		container.appendChild(video);
+		root.appendChild(container);
 		options.host?.appendChild(root);
 
 		this.element = root;
@@ -103,10 +112,12 @@ export class VideoJsLocalPlayer implements Player {
 	load(source: VideoSource, context?: { file?: File }): Promise<void> {
 		this.#assertAlive();
 		this.#rejectPending(new PlayerLoadError('load_superseded', ru.player.loadSuperseded));
-		this.#revokeBlobUrl();
-		this.#detachSource();
+		// Mark loading before detaching: the abort fires durationchange/emptied,
+		// which must not be attributed to the new source.
 		this.#loading = true;
 		this.#setStatus('loading');
+		this.#detachSource();
+		this.#revokeBlobUrl();
 
 		if (source.type !== 'local_mp4') {
 			return Promise.reject(this.#fail('invalid_source', ru.player.invalidSource, false));
@@ -153,7 +164,12 @@ export class VideoJsLocalPlayer implements Player {
 		const duration = this.getDuration();
 		const max = duration ?? Number.POSITIVE_INFINITY;
 		const target = Math.min(max, Math.max(0, Number.isFinite(positionSec) ? positionSec : 0));
-		if (this.#video.readyState === 0) return;
+		if (this.#video.readyState === 0) {
+			// SyncEngine may request a position while metadata is still loading.
+			this.#pendingSeek = target;
+			return;
+		}
+		this.#pendingSeek = null;
 		this.#video.currentTime = target;
 	}
 
@@ -250,6 +266,13 @@ export class VideoJsLocalPlayer implements Player {
 	#fail(code: string, message: string, recoverable: boolean): PlayerLoadError {
 		if (this.#destroyed) return new PlayerLoadError(code, message);
 		this.#loading = false;
+		this.#pendingSeek = null;
+		// Errors after a source was attached must release its blob URL immediately;
+		// otherwise a failed file stays in memory until the next load or destroy.
+		if (this.#blobUrl !== null) {
+			this.#detachSource();
+			this.#revokeBlobUrl();
+		}
 		this.#emit('error', { code, message, recoverable });
 		this.#setStatus('error');
 		const error = new PlayerLoadError(code, message);
@@ -316,6 +339,11 @@ export class VideoJsLocalPlayer implements Player {
 		this.#emit('duration', { duration });
 		this.#setStatus('ready');
 		this.#resolvePending();
+		if (this.#pendingSeek !== null) {
+			const target = this.#pendingSeek;
+			this.#pendingSeek = null;
+			this.#video.currentTime = target;
+		}
 	};
 
 	readonly #onDurationChange: EventListener = () => {
@@ -331,9 +359,11 @@ export class VideoJsLocalPlayer implements Player {
 	readonly #onError: EventListener = () => {
 		if (this.#destroyed) return;
 		const mediaError = this.#video.error;
-		const code = mediaError ? `media_error_${mediaError.code}` : 'media_error';
-		const detail = mediaError?.message ? ` ${mediaError.message}` : '';
-		const recoverable = mediaError ? mediaError.code !== MEDIA_ERR_SRC_NOT_SUPPORTED : false;
+		// An aborted/superseded source can emit a spurious error with no error state.
+		if (mediaError === null) return;
+		const code = `media_error_${mediaError.code}`;
+		const detail = mediaError.message ? ` ${mediaError.message}` : '';
+		const recoverable = mediaError.code !== MEDIA_ERR_SRC_NOT_SUPPORTED;
 		this.#fail(code, `${ru.player.mediaError}${detail}`, recoverable);
 	};
 }

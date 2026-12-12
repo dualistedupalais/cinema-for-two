@@ -17,6 +17,17 @@ describePlayerContract('FakePlayer (mp4 preset)', () => {
 		player,
 		source,
 		load: () => player.load(source),
+		inspect: {
+			rate: () => player.getRate(),
+			muted: () => player.isMuted(),
+			volume: () => player.getVolume()
+		},
+		expectedCapabilities: {
+			softRate: true,
+			timePrecisionSec: 0.01,
+			hideNativeControls: true,
+			reliableSeekEvent: true
+		},
 		cleanup: () => {
 			player.destroy();
 		}

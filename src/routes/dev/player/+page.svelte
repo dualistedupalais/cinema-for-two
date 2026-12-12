@@ -6,6 +6,8 @@
 	import type { Player, PlayerStatus } from '#lib/ports/player';
 	import type { VideoSource } from '#lib/protocol/schemas';
 
+	const METADATA_TIMEOUT_MS = 10_000;
+
 	let playerHost: HTMLDivElement;
 	let player = $state.raw<Player | null>(null);
 	let status = $state<PlayerStatus>('idle');
@@ -31,7 +33,9 @@
 		return new Promise<number>((resolve, reject) => {
 			const url = URL.createObjectURL(file);
 			const probe = document.createElement('video');
+			let timer: number | undefined;
 			const finish = (): void => {
+				if (timer !== undefined) window.clearTimeout(timer);
 				URL.revokeObjectURL(url);
 				probe.removeAttribute('src');
 				probe.load();
@@ -47,6 +51,11 @@
 				finish();
 				reject(new Error('invalid_media'));
 			};
+			// Metadata events are not guaranteed for every corrupt container.
+			timer = window.setTimeout(() => {
+				finish();
+				reject(new Error('metadata_timeout'));
+			}, METADATA_TIMEOUT_MS);
 			probe.src = url;
 		});
 	}
@@ -227,7 +236,7 @@
 			disabled={!player}
 			onclick={seek}
 		>
-			Seek
+			{ru.dev.seekAction}
 		</button>
 	</div>
 

@@ -27,12 +27,12 @@ export const ru = {
 		play: 'Играть',
 		pause: 'Пауза',
 		seek: 'Позиция, с',
+		seekAction: 'Перейти',
 		destroy: 'Уничтожить плеер',
 		status: 'Статус',
 		position: 'Позиция',
 		duration: 'Длительность',
 		fingerprint: 'Отпечаток',
-		error: 'Ошибка',
 		noFile: 'Файл не выбран',
 		hashing: 'Считаем отпечаток…'
 	}

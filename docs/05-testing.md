@@ -13,7 +13,7 @@
 | Soak | скрипт (`scripts/test-soak.mjs`; целевое расширение — `scripts/soak.ts`, см. T5.2) | Дрейф за 10+ минут с эмулируемыми помехами. **Сейчас — заглушка `TODO(T5.2)`** | `npm run test:soak` (вручную/по расписанию; пока не proof) | `scripts/` |
 | Ручная матрица | чек-лист | Реальные браузеры и устройства; по желанию перед анонсом, merge не блокирует | — | `docs/06-deployment.md` §8 |
 
-`npm run verify` = `check` + `lint` + `test:unit` + `build`. `npm run verify:full` = `verify` + `test:db` + `test:integration` + `test:e2e`. `npm run docs:links` checks relative links and anchors in repository Markdown.
+`npm run verify` = `check` + `lint` + `test:unit` + `build` + `check:bundle` (production-бандл не должен содержать `FakePlayer`/`FakeTransport`/`__cft`). `npm run verify:full` = `verify` + `test:db` + `test:integration` + `test:e2e`. `npm run docs:links` checks relative links and anchors in repository Markdown.
 
 ## 2. Правила
 

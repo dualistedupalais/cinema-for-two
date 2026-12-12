@@ -1,6 +1,6 @@
 # 01. Архитектура
 
-> Целевая архитектура. Каркас, БД-фундамент, протокол/порты, `ClockSync`, `SyncEngine`, `FakeClock`, `FakePlayer`, `FakeTransport` (фазы 0–1 + T2.1–T2.3) и адаптер локального MP4 (T3.1) готовы; остальное реализуется задачами из [autonomous-roadmap.md](autonomous-roadmap.md). Фактический статус — в [README.md](../README.md); при расхождении побеждают текущий код, тесты и нормативные документы `AGENTS.md` / `docs/`.
+> Целевая архитектура. Каркас, БД-фундамент, протокол/порты, `ClockSync`, `SyncEngine`, `FakeClock`, `FakePlayer`, `FakeTransport` (фазы 0–1 + T2.1–T2.4) и адаптер локального MP4 (T3.1) готовы; остальное реализуется задачами из [autonomous-roadmap.md](autonomous-roadmap.md). Фактический статус — в [README.md](../README.md); при расхождении побеждают текущий код, тесты и нормативные документы `AGENTS.md` / `docs/`.
 
 ## 1. Принципы
 

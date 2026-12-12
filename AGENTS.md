@@ -31,7 +31,7 @@ Cinema for Two — синхронный просмотр видео в комн�
 | `npm run lint` | ESLint + Prettier `--check` | всегда |
 | `npm run test:unit` | Vitest | всегда |
 | `npm run build` | сборка | всегда |
-| `npm run verify` | check + lint + test:unit + build | **перед завершением любой задачи** |
+| `npm run verify` | check + lint + test:unit + build + check:bundle | **перед завершением любой задачи** |
 | `npm run test:db` | `supabase test db` (pgTAP) | если трогали `supabase/` |
 | `npm run test:e2e` | Playwright | если трогали UI-флоу, sync, transport |
 | `npm run verify:full` | verify + test:db + test:integration + test:e2e | задачи фаз 1–5 |
@@ -67,7 +67,7 @@ tests/e2e/          Playwright
 | `sync` | `protocol`, `ports` | `svelte`, `$app/*`, `@supabase/*`, `players`, `transport`, DOM-API (кроме `performance`) |
 | `ports` | типы `protocol`; типы стандартной библиотеки | любые runtime-реализации |
 | `transport` | `protocol`, `ports`, `@supabase/supabase-js` | `sync`, `players`, `svelte` |
-| `players` | `protocol`, `ports`, DOM, `@videojs/html`, `video.js` | `sync`, `transport`, `@supabase/*` |
+| `players` | `protocol`, `ports`, `i18n`, DOM, `@videojs/html`, `video.js` | `sync`, `transport`, `@supabase/*` |
 | `rooms` | `protocol`, `sync`, `transport`, `players`, `files`, `ports`, `svelte` | `routes` |
 | `components`, `routes` | всё из `lib` | — |
 | `testing` | `protocol`, `ports` | production-код `src/lib/**` не импортирует `testing` (кроме `PUBLIC_E2E`-динамических импортов фабрики плееров) |

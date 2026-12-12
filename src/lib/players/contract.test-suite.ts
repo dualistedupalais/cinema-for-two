@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Player } from '../ports/player';
+import type { Player, PlayerCapabilities } from '../ports/player';
 import type { VideoSource } from '../protocol/schemas';
+
+export interface PlayerInspection {
+	rate(): number | null;
+	muted(): boolean | null;
+	volume(): number | null;
+}
 
 export interface PlayerContractHarness {
 	player: Player;
@@ -8,6 +14,10 @@ export interface PlayerContractHarness {
 	source: VideoSource;
 	load(): Promise<void>;
 	cleanup(): void | Promise<void>;
+	/** Observable state for implementations that can report it. */
+	inspect?: PlayerInspection;
+	/** Exact values the adapter claims, when the contract should pin them. */
+	expectedCapabilities?: Partial<PlayerCapabilities>;
 }
 
 export interface PlayerContractOptions {
@@ -39,7 +49,8 @@ export function describePlayerContract(
 		});
 
 		afterEach(async () => {
-			await harness.cleanup();
+			// A failed beforeEach leaves the harness unset; do not mask that error.
+			if (harness) await harness.cleanup();
 		});
 
 		it('exposes a complete capability description', () => {
@@ -48,6 +59,9 @@ export function describePlayerContract(
 			expect(typeof capabilities.hideNativeControls).toBe('boolean');
 			expect(typeof capabilities.reliableSeekEvent).toBe('boolean');
 			expect(capabilities.timePrecisionSec).toBeGreaterThan(0);
+			if (harness.expectedCapabilities) {
+				expect(capabilities).toMatchObject(harness.expectedCapabilities);
+			}
 		});
 
 		it('starts in the idle status', () => {
@@ -91,15 +105,22 @@ export function describePlayerContract(
 
 			await vi.waitFor(() => expect(seeked).not.toBeNull());
 			if (seeked === null) throw new Error('seeked event was not emitted');
-			expect(Math.abs(seeked - 0.25)).toBeLessThan(0.5);
+			const tolerance = Math.max(0.05, player.capabilities.timePrecisionSec * 5);
+			expect(Math.abs(seeked - 0.25)).toBeLessThanOrEqual(tolerance);
 			stop();
 		});
 
-		it('accepts playback rate, mute and volume changes', async () => {
+		it('applies playback rate, mute and volume changes', async () => {
 			await harness.load();
 			expect(() => player.setRate(1.05)).not.toThrow();
 			expect(() => player.setMuted(true)).not.toThrow();
 			expect(() => player.setVolume(0.5)).not.toThrow();
+
+			if (harness.inspect) {
+				expect(harness.inspect.rate()).toBeCloseTo(1.05, 2);
+				expect(harness.inspect.muted()).toBe(true);
+				expect(harness.inspect.volume()).toBeCloseTo(0.5, 2);
+			}
 		});
 
 		if (canPlay) {

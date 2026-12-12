@@ -1,10 +1,15 @@
 import { error } from '@sveltejs/kit';
 import type { PageLoad } from './$types';
+import { isDevPlayerAvailable } from './guard';
 
 export const load: PageLoad = () => {
-	// The adapter inspection page is a development/test tool; the static SPA
-	// fallback would otherwise expose it in production.
-	if (!import.meta.env.DEV && import.meta.env.PUBLIC_E2E !== '1') {
+	// The static SPA fallback would otherwise expose this tool in production.
+	if (
+		!isDevPlayerAvailable({
+			dev: import.meta.env.DEV,
+			e2e: import.meta.env.PUBLIC_E2E as string | undefined
+		})
+	) {
 		error(404, 'Not found');
 	}
 	return {};
