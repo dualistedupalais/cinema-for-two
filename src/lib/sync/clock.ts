@@ -27,6 +27,7 @@ export class ClockSync {
 			!Number.isFinite(t0) ||
 			!Number.isFinite(t1) ||
 			!Number.isFinite(serverNowMs) ||
+			!Number.isFinite(rttMs) ||
 			rttMs < 0 ||
 			rttMs > CLOCK_MAX_RTT_MS
 		) {

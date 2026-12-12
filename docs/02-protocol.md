@@ -125,7 +125,7 @@ type PresenceMeta = {
 |---|---|---|---|
 | `ignoreBelow` | 0.3 с | 0.3 с | `max(0.3, timePrecisionSec)` = 1 с |
 | `hardAbove` | 2.0 с | 1.0 с | `max(1.0, 2 × timePrecisionSec)` = 2 с |
-| Мягкая коррекция | `rate = 1 ± 0.05` в зоне `[ignoreBelow, hardAbove]`; возврат к `1` при `|drift| < 0.15` | не применяется | не применяется |
+| Мягкая коррекция | `rate = 1 ± 0.05` в зоне `[ignoreBelow, hardAbove]`; возврат к `1` при `|drift| < ignoreBelow` | не применяется | не применяется |
 
 `softRate = true` только если плеер подтверждённо поддерживает дробную скорость (локальный `<video>` через Video.js — да; YouTube — нет, т.к. доступны дискретные значения; VK — нет).
 
