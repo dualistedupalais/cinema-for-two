@@ -3,6 +3,11 @@ import type { YouTubeSource } from '@videojs/youtube-video';
 import { ru } from '../i18n/ru';
 import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '../ports/player';
 import type { VideoSource } from '../protocol/schemas';
+import {
+	DURATION_WAIT_TIMEOUT_MS,
+	PLAY_CONFIRM_TIMEOUT_MS,
+	SEEK_CONFIRM_TOLERANCE_SEC
+} from './config';
 import { PlayerLoadError } from './errors';
 
 /**
@@ -15,13 +20,6 @@ export const YOUTUBE_CAPABILITIES: PlayerCapabilities = {
 	hideNativeControls: true,
 	reliableSeekEvent: false
 };
-
-/**
- * Time-update confirmation window for seeks. The iframe API reports
- * `seeked` unreliably, so a `timeupdate` close enough to the target also
- * settles the seek (docs/04-players.md §2).
- */
-const SEEK_CONFIRM_TOLERANCE_SEC = 0.5;
 
 interface MediaErrorLike {
 	readonly code: number;
@@ -53,11 +51,18 @@ export interface YouTubeMediaElementLike extends EventTarget {
 	remove?(): void;
 }
 
+export interface YouTubeTimeouts {
+	playConfirmMs: number;
+	durationWaitMs: number;
+}
+
 export interface YouTubePlayerOptions {
 	/** Mount point for the real `<youtube-video>` element. */
 	host?: HTMLElement;
 	/** Test seam: use an existing element instead of creating one. */
 	element?: YouTubeMediaElementLike;
+	/** Test seam: shorten adapter timers. */
+	timeouts?: Partial<YouTubeTimeouts>;
 }
 
 type ListenerMap = {
@@ -102,7 +107,14 @@ export class YouTubePlayer implements Player {
 	#adSuspected = false;
 	#seeking = false;
 	#pendingSeek: number | null = null;
+	#seekOrigin: number | null = null;
 	#pendingLoad: PendingLoad | null = null;
+	#playTimer: ReturnType<typeof setTimeout> | null = null;
+	#durationTimer: ReturnType<typeof setTimeout> | null = null;
+	readonly #timeouts: YouTubeTimeouts = {
+		playConfirmMs: PLAY_CONFIRM_TIMEOUT_MS,
+		durationWaitMs: DURATION_WAIT_TIMEOUT_MS
+	};
 	readonly #listeners: ListenerMap = {
 		status: new Set(),
 		play: new Set(),
@@ -114,6 +126,12 @@ export class YouTubePlayer implements Player {
 	readonly #elementHandlers: Array<[string, EventListener]>;
 
 	constructor(options: YouTubePlayerOptions = {}) {
+		if (options.timeouts?.playConfirmMs !== undefined) {
+			this.#timeouts.playConfirmMs = options.timeouts.playConfirmMs;
+		}
+		if (options.timeouts?.durationWaitMs !== undefined) {
+			this.#timeouts.durationWaitMs = options.timeouts.durationWaitMs;
+		}
 		if (options.element) {
 			this.#element = options.element;
 			this.#root = null;
@@ -155,9 +173,12 @@ export class YouTubePlayer implements Player {
 			return Promise.reject(this.#fail('invalid_source', ru.player.youtubeInvalidSource, false));
 		}
 		this.#rejectPending(new PlayerLoadError('load_superseded', ru.player.loadSuperseded));
+		this.#clearTimers();
 		this.#loading = true;
 		this.#adSuspected = false;
+		this.#seeking = false;
 		this.#pendingSeek = null;
+		this.#seekOrigin = null;
 		this.#setStatus('loading');
 
 		this.#element.controls = false;
@@ -186,7 +207,7 @@ export class YouTubePlayer implements Player {
 				return;
 			}
 			Promise.resolve(loading).catch(() => {
-				this.#fail('load_failed', ru.player.youtubeLoadFailed, true);
+				if (this.#loading) this.#fail('load_failed', ru.player.youtubeLoadFailed, true);
 			});
 		});
 	}
@@ -207,10 +228,12 @@ export class YouTubePlayer implements Player {
 			}
 			throw error;
 		}
+		if (this.#status !== 'playing') this.#armPlayConfirmation();
 	}
 
 	pause(): void {
 		if (this.#destroyed) return;
+		this.#clearPlayTimer();
 		this.#expectedPlaying = false;
 		this.#adSuspected = false;
 		this.#element.pause();
@@ -221,7 +244,9 @@ export class YouTubePlayer implements Player {
 		const duration = this.getDuration();
 		const max = duration ?? Number.POSITIVE_INFINITY;
 		const target = Math.min(max, Math.max(0, Number.isFinite(positionSec) ? positionSec : 0));
+		this.#seekOrigin = this.getPosition();
 		this.#pendingSeek = target;
+		this.#seeking = true;
 		this.#element.currentTime = target;
 	}
 
@@ -273,6 +298,7 @@ export class YouTubePlayer implements Player {
 	destroy(): void {
 		if (this.#destroyed) return;
 		this.#destroyed = true;
+		this.#clearTimers();
 		this.#rejectPending(new PlayerLoadError('player_destroyed', 'Player destroyed'));
 		for (const [event, handler] of this.#elementHandlers) {
 			this.#element.removeEventListener(event, handler);
@@ -315,12 +341,89 @@ export class YouTubePlayer implements Player {
 		pending?.resolve();
 	}
 
+	#clearPlayTimer(): void {
+		if (this.#playTimer === null) return;
+		clearTimeout(this.#playTimer);
+		this.#playTimer = null;
+	}
+
+	#clearDurationTimer(): void {
+		if (this.#durationTimer === null) return;
+		clearTimeout(this.#durationTimer);
+		this.#durationTimer = null;
+	}
+
+	#clearTimers(): void {
+		this.#clearPlayTimer();
+		this.#clearDurationTimer();
+	}
+
+	/**
+	 * `@videojs/youtube-video` calls `playVideo()` and resolves; a browser that
+	 * blocks autoplay never rejects the promise. Without a `play`/`playing`
+	 * event within the timeout, report a recoverable signal the UI can use to
+	 * offer "tap to continue".
+	 */
+	#armPlayConfirmation(): void {
+		this.#clearPlayTimer();
+		this.#playTimer = setTimeout(() => {
+			this.#playTimer = null;
+			if (this.#destroyed || !this.#expectedPlaying) return;
+			if (this.#status === 'playing' || this.#status === 'buffering' || this.#status === 'ad') {
+				return;
+			}
+			this.#expectedPlaying = false;
+			this.#setStatus('paused');
+			this.#emit('error', {
+				code: 'autoplay_blocked',
+				message: ru.player.autoplayBlocked,
+				recoverable: true
+			});
+		}, this.#timeouts.playConfirmMs);
+	}
+
+	#armDurationWait(): void {
+		if (this.#durationTimer !== null) return;
+		this.#durationTimer = setTimeout(() => {
+			this.#durationTimer = null;
+			if (this.#destroyed || !this.#loading) return;
+			if (this.getDuration() !== null) {
+				this.#finishLoad();
+				return;
+			}
+			this.#fail('live_unsupported', ru.player.youtubeLiveUnsupported, false);
+		}, this.#timeouts.durationWaitMs);
+	}
+
+	#finishLoad(): void {
+		this.#clearDurationTimer();
+		const duration = this.getDuration();
+		if (duration === null) return;
+		this.#loading = false;
+		this.#emit('duration', { duration });
+		this.#setStatus('ready');
+		this.#resolvePending();
+	}
+
+	#settleSeek(): void {
+		this.#seeking = false;
+		this.#pendingSeek = null;
+		this.#seekOrigin = null;
+		this.#emit('seeked', { position: this.getPosition() });
+		this.#setStatus(this.#element.paused ? 'paused' : 'playing');
+	}
+
 	#fail(code: string, message: string, recoverable: boolean): PlayerLoadError {
 		const error = new PlayerLoadError(code, message);
 		if (this.#destroyed) return error;
+		// A media error can arrive both as an `error` event and again with
+		// metadata; report it once.
+		if (this.#status === 'error') return error;
+		this.#clearTimers();
 		this.#loading = false;
 		this.#expectedPlaying = false;
 		this.#adSuspected = false;
+		this.#seeking = false;
 		this.#pendingSeek = null;
 		this.#emit('error', { code, message, recoverable });
 		this.#setStatus('error');
@@ -342,8 +445,8 @@ export class YouTubePlayer implements Player {
 			case 5:
 				return this.#fail('playback_error', ru.player.youtubePlaybackError, true);
 			default: {
-				const mediaCode = this.#element.error?.code;
-				const code = mediaCode === undefined ? 'player_error' : `media_error_${mediaCode}`;
+				const mediaError = this.#element.error;
+				const code = mediaError ? `media_error_${mediaError.code}` : 'player_error';
 				return this.#fail(code, ru.player.youtubePlaybackError, true);
 			}
 		}
@@ -352,6 +455,7 @@ export class YouTubePlayer implements Player {
 	// Element events are the source of truth; the port only translates them.
 	readonly #onPlay: EventListener = () => {
 		if (this.#destroyed || this.#loading) return;
+		this.#clearPlayTimer();
 		if (this.#adSuspected) {
 			// An ad finishing emits `play` too. Do not report it as a user action:
 			// the `playing` status is enough for SyncEngine to resync immediately.
@@ -366,20 +470,30 @@ export class YouTubePlayer implements Player {
 
 	readonly #onPlaying: EventListener = () => {
 		if (this.#destroyed || this.#loading) return;
+		this.#clearPlayTimer();
+		this.#adSuspected = false;
 		this.#setStatus('playing');
 	};
 
 	readonly #onPause: EventListener = () => {
-		if (this.#destroyed || this.#loading || this.#element.ended) return;
+		if (this.#destroyed || this.#loading) return;
 		if (this.#expectedPlaying && !this.#seeking) {
-			// We did not ask for this pause, so it is probably an ad. Ads are not
-			// exposed by the iframe API; this heuristic is documented in docs/04 §4.
-			this.#adSuspected = true;
-			this.#setStatus('ad');
+			const duration = this.getDuration();
+			const atEnd = duration !== null && this.getPosition() >= duration - 1;
+			if (!atEnd) {
+				// We did not ask for this pause, so it is probably an ad. Ads are
+				// not exposed by the iframe API (docs/04-players.md §4).
+				this.#adSuspected = true;
+				this.#setStatus('ad');
+				return;
+			}
+			// A natural end pauses before `ended`; do not turn it into a command.
+			this.#expectedPlaying = false;
+			this.#setStatus('paused');
 			return;
 		}
 		this.#expectedPlaying = false;
-		this.#setStatus('paused');
+		this.#setStatus(this.#element.ended ? 'ended' : 'paused');
 		this.#emit('pause', undefined);
 	};
 
@@ -396,19 +510,16 @@ export class YouTubePlayer implements Player {
 
 	readonly #onSeeked: EventListener = () => {
 		if (this.#destroyed || this.#loading) return;
-		this.#seeking = false;
-		this.#pendingSeek = null;
-		this.#emit('seeked', { position: this.getPosition() });
-		this.#setStatus(this.#element.paused ? 'paused' : 'playing');
+		this.#settleSeek();
 	};
 
 	readonly #onTimeUpdate: EventListener = () => {
 		if (this.#destroyed || this.#loading || this.#pendingSeek === null) return;
-		if (Math.abs(this.getPosition() - this.#pendingSeek) > SEEK_CONFIRM_TOLERANCE_SEC) return;
-		this.#seeking = false;
-		this.#pendingSeek = null;
-		this.#emit('seeked', { position: this.getPosition() });
-		this.#setStatus(this.#element.paused ? 'paused' : 'playing');
+		const position = this.getPosition();
+		if (Math.abs(position - this.#pendingSeek) > SEEK_CONFIRM_TOLERANCE_SEC) return;
+		// Ignore a stale update that still shows the pre-seek position.
+		if (position === this.#seekOrigin && position !== this.#pendingSeek) return;
+		this.#settleSeek();
 	};
 
 	readonly #onLoadedMetadata: EventListener = () => {
@@ -421,25 +532,27 @@ export class YouTubePlayer implements Player {
 			this.#failFromMediaError();
 			return;
 		}
-		const duration = this.getDuration();
-		if (duration === null) {
-			// Finite duration is what separates VOD from a live stream.
-			this.#fail('live_unsupported', ru.player.youtubeLiveUnsupported, false);
+		if (this.getDuration() !== null) {
+			this.#finishLoad();
 			return;
 		}
-		this.#loading = false;
-		this.#emit('duration', { duration });
-		this.#setStatus('ready');
-		this.#resolvePending();
+		// Duration may not be reported yet: a VOD is still loading, a live
+		// stream will never get a finite one.
+		this.#armDurationWait();
 	};
 
 	readonly #onDurationChange: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed) return;
+		if (this.#loading) {
+			if (this.getDuration() !== null) this.#finishLoad();
+			return;
+		}
 		this.#emit('duration', { duration: this.getDuration() });
 	};
 
 	readonly #onEnded: EventListener = () => {
 		if (this.#destroyed || this.#loading) return;
+		this.#clearTimers();
 		this.#expectedPlaying = false;
 		this.#adSuspected = false;
 		this.#setStatus('ended');

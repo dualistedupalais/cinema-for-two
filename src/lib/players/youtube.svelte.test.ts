@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { YouTubeSource } from '@videojs/youtube-video';
 import type { VideoSource } from '../protocol/schemas';
 import { describePlayerContract } from './contract.test-suite';
-import { YOUTUBE_CAPABILITIES, YouTubePlayer, type YouTubeMediaElementLike } from './youtube';
+import {
+	YOUTUBE_CAPABILITIES,
+	YouTubePlayer,
+	type YouTubeMediaElementLike,
+	type YouTubeTimeouts
+} from './youtube';
 
 /**
  * Deterministic stand-in for `<youtube-video>`: no iframe, no network. It
@@ -21,6 +26,8 @@ class FakeYouTubeElement extends EventTarget implements YouTubeMediaElementLike 
 	playCalls = 0;
 	pauseCalls = 0;
 	loadCalls = 0;
+	metadataDispatched = false;
+	suppressPlayEvents = false;
 	playError: Error | null = null;
 	loadError: Error | null = null;
 	#currentTime = 0;
@@ -63,6 +70,7 @@ class FakeYouTubeElement extends EventTarget implements YouTubeMediaElementLike 
 				this.dispatchEvent(new Event('error'));
 				return;
 			}
+			this.metadataDispatched = true;
 			this.dispatchEvent(new Event('loadedmetadata'));
 			this.dispatchEvent(new Event('durationchange'));
 		});
@@ -71,6 +79,7 @@ class FakeYouTubeElement extends EventTarget implements YouTubeMediaElementLike 
 	play(): Promise<void> {
 		this.playCalls += 1;
 		if (this.playError) return Promise.reject(this.playError);
+		if (this.suppressPlayEvents) return Promise.resolve();
 		this.#paused = false;
 		this.dispatchEvent(new Event('play'));
 		this.dispatchEvent(new Event('playing'));
@@ -95,19 +104,28 @@ class FakeYouTubeElement extends EventTarget implements YouTubeMediaElementLike 
 		this.dispatchEvent(new Event('playing'));
 	}
 
+	simulateWaiting(): void {
+		this.dispatchEvent(new Event('waiting'));
+	}
+
 	simulateEnded(): void {
-		this.#ended = true;
+		this.#currentTime = this.#duration;
 		this.#paused = true;
+		// The real adapter emits `pause` before it marks `ended`.
 		this.dispatchEvent(new Event('pause'));
+		this.#ended = true;
 		this.dispatchEvent(new Event('ended'));
 	}
 }
 
 const source: VideoSource = { type: 'youtube', videoId: 'dQw4w9WgXcQ' };
 
-function createHarness() {
+function createHarness(timeouts: Partial<YouTubeTimeouts> = {}) {
 	const element = new FakeYouTubeElement();
-	const player = new YouTubePlayer({ element });
+	const player = new YouTubePlayer({
+		element,
+		timeouts: { playConfirmMs: 30, durationWaitMs: 30, ...timeouts }
+	});
 	return {
 		player,
 		element,
@@ -231,6 +249,82 @@ describe('YouTubePlayer adaptation details', () => {
 		await load();
 		element.simulateEnded();
 		expect(player.getStatus()).toBe('ended');
+		player.destroy();
+	});
+
+	it('waits for a late duration instead of treating a VOD as live', async () => {
+		const { player, element, load } = createHarness({ durationWaitMs: 1000 });
+		element.durationValue = Number.NaN;
+		const loading = load();
+		await vi.waitFor(() => expect(element.metadataDispatched).toBe(true));
+		expect(player.getStatus()).toBe('loading');
+
+		element.durationValue = 120;
+		element.dispatchEvent(new Event('durationchange'));
+		await expect(loading).resolves.toBeUndefined();
+		expect(player.getStatus()).toBe('ready');
+		player.destroy();
+	});
+
+	it('reports a blocked autoplay after the confirmation timeout', async () => {
+		const { player, element, load } = createHarness();
+		await load();
+		element.suppressPlayEvents = true;
+		const errors: Array<{ code: string; recoverable: boolean }> = [];
+		player.on('error', (event) => errors.push(event));
+
+		await player.play();
+		await vi.waitFor(() => expect(errors).toHaveLength(1));
+		expect(errors[0]).toMatchObject({ code: 'autoplay_blocked', recoverable: true });
+		expect(player.getStatus()).toBe('paused');
+		player.destroy();
+	});
+
+	it('reports buffering while waiting during expected playback', async () => {
+		const { player, element, load } = createHarness();
+		await load();
+		await player.play();
+
+		element.simulateWaiting();
+		expect(player.getStatus()).toBe('buffering');
+		player.destroy();
+	});
+
+	it('emits seeked for a seek while paused', async () => {
+		const { player, load } = createHarness();
+		await load();
+		player.pause();
+		const seeked: number[] = [];
+		player.on('seeked', (event) => seeked.push(event.position));
+
+		player.seek(5);
+		await vi.waitFor(() => expect(seeked).toEqual([5]));
+		player.destroy();
+	});
+
+	it('reports a media error only once', async () => {
+		const { player, element, load } = createHarness();
+		element.error = { code: 4, message: 'media', data: { youtubeErrorCode: 101 } };
+		const errors: unknown[] = [];
+		player.on('error', (event) => errors.push(event));
+
+		await expect(load()).rejects.toMatchObject({ code: 'embed_forbidden' });
+		element.dispatchEvent(new Event('error'));
+		element.dispatchEvent(new Event('loadedmetadata'));
+		expect(errors).toHaveLength(1);
+		player.destroy();
+	});
+
+	it('reports ended without turning the natural end into a pause command', async () => {
+		const { player, element, load } = createHarness();
+		await load();
+		await player.play();
+		const pauseEvents: number[] = [];
+		player.on('pause', () => pauseEvents.push(1));
+
+		element.simulateEnded();
+		expect(player.getStatus()).toBe('ended');
+		expect(pauseEvents).toHaveLength(0);
 		player.destroy();
 	});
 
