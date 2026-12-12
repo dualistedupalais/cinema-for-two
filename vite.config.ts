@@ -5,6 +5,8 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
+	// `PUBLIC_` mirrors SvelteKit's public-env convention; only these values reach the bundle.
+	envPrefix: ['PUBLIC_', 'VITE_'],
 	plugins: [
 		tailwindcss(),
 		sveltekit({

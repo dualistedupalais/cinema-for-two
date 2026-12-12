@@ -203,6 +203,19 @@ export class FakeTransportServer {
 		}
 	}
 
+	/** Presence is room-wide: every client in the room sees who is currently tracking. */
+	publishPresence(roomId: string): void {
+		const members: Record<string, PresenceMeta> = {};
+		for (const client of this.clients) {
+			if (client.roomId !== roomId || client.status !== 'online') continue;
+			const meta = client.presenceFor(roomId);
+			if (meta) members[client.userId] = meta;
+		}
+		for (const client of [...this.clients]) {
+			if (client.roomId === roomId && client.status === 'online') client.receivePresence(members);
+		}
+	}
+
 	failure(code: FakeFailure['code'], room?: FakeRoom): FakeFailure {
 		return {
 			ok: false,
@@ -282,19 +295,31 @@ export class FakeTransport implements Transport {
 	}
 
 	disconnect(): Promise<void> {
+		const roomId = this.roomId;
 		this.server.clients.delete(this);
 		this.roomId = null;
 		this.presenceByRoom.clear();
 		for (const cancel of this.scheduled) cancel();
 		this.scheduled.clear();
 		this.setStatus('closed');
+		if (roomId) this.server.publishPresence(roomId);
 		return Promise.resolve();
 	}
 
 	/** Simulates a lost channel without destroying server room state. */
 	simulateDrop(): void {
+		const roomId = this.roomId;
 		this.server.clients.delete(this);
+		// A lost channel drops the tracked presence too; re-entry must re-track it.
+		this.presenceByRoom.clear();
 		this.setStatus('reconnecting');
+		if (roomId) this.server.publishPresence(roomId);
+	}
+
+	/** Current presence payload tracked for a room (test double semantics). */
+	presenceFor(roomId: string): PresenceMeta | null {
+		const meta = this.presenceByRoom.get(roomId);
+		return meta ? { ...meta } : null;
 	}
 
 	reconnect(): Promise<void> {
@@ -325,14 +350,7 @@ export class FakeTransport implements Transport {
 	trackPresence(meta: PresenceMeta): Promise<void> {
 		if (!this.roomId) return Promise.resolve();
 		this.presenceByRoom.set(this.roomId, { ...meta });
-		const members: Record<string, PresenceMeta> = {};
-		for (const client of this.server.clients) {
-			if (client.roomId !== this.roomId) continue;
-			for (const [key, value] of client.presenceByRoom.entries()) {
-				if (key === this.roomId) members[client.userId] = { ...value };
-			}
-		}
-		for (const listener of this.presenceListeners) listener(members);
+		this.server.publishPresence(this.roomId);
 		return Promise.resolve();
 	}
 
@@ -453,6 +471,12 @@ export class FakeTransport implements Transport {
 
 	receiveChat(event: ChatEvent): void {
 		for (const listener of this.chatListeners) listener({ ...event });
+	}
+
+	receivePresence(members: Readonly<Record<string, PresenceMeta>>): void {
+		const snapshot: Record<string, PresenceMeta> = {};
+		for (const [key, value] of Object.entries(members)) snapshot[key] = { ...value };
+		for (const listener of this.presenceListeners) listener(snapshot);
 	}
 
 	private setStatus(status: TransportStatus): void {
