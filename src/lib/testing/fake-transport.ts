@@ -214,8 +214,13 @@ export class FakeTransportServer {
 
 	schedule(delayMs: number, callback: () => void): () => void {
 		if (delayMs <= 0) {
-			callback();
-			return () => {};
+			let cancelled = false;
+			queueMicrotask(() => {
+				if (!cancelled) callback();
+			});
+			return () => {
+				cancelled = true;
+			};
 		}
 		let cancelRepeating: Unsubscribe = () => {};
 		let canceller = () => {};
@@ -340,7 +345,7 @@ export class FakeTransport implements Transport {
 		return Promise.resolve(this.server.serverNowMs);
 	}
 
-	createRoom(input: CreateRoomInput): Promise<CreateRoomResult> {
+	createRoom(input: CreateRoomInput): Promise<Extract<CreateRoomResult, { roomId: string }>> {
 		const room = this.server.createRoom(this.userId, input);
 		return Promise.resolve({
 			roomId: room.id,
@@ -420,17 +425,27 @@ export class FakeTransport implements Transport {
 			random() * latencyJitterMs +
 			(reordered ? baseLatencyMs + latencyJitterMs + 1 : 0);
 		const payload = cloneEvent(event);
+		const duplicate = random() < (faults.duplicateRate ?? 0);
+		const deliver = (): void => {
+			for (const listener of this.stateListeners) listener(cloneEvent(payload));
+		};
+
+		if (delayMs === 0) {
+			deliver();
+			if (duplicate) deliver();
+			return;
+		}
 
 		const scheduledCancel = this.server.schedule(delayMs, () => {
 			this.scheduled.delete(scheduledCancel);
-			for (const listener of this.stateListeners) listener(cloneEvent(payload));
+			deliver();
 		});
 		this.scheduled.add(scheduledCancel);
 
-		if (random() < (faults.duplicateRate ?? 0)) {
+		if (duplicate) {
 			const duplicateCancel = this.server.schedule(delayMs, () => {
 				this.scheduled.delete(duplicateCancel);
-				for (const listener of this.stateListeners) listener(cloneEvent(payload));
+				deliver();
 			});
 			this.scheduled.add(duplicateCancel);
 		}

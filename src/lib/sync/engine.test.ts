@@ -95,34 +95,32 @@ describe('SyncEngine state acceptance', () => {
 	});
 });
 
+async function correctionEngine(
+	status: 'playing' | 'paused',
+	position: number,
+	drift: number,
+	player?: FakePlayer
+) {
+	const made = makeEngine({ player });
+	const { engine, player: actualPlayer, clock } = made;
+	const anchorAtMs = clock.mono();
+	await engine.applyState(makeState({ version: 1, status, anchorPosition: position, anchorAtMs }));
+	resetCalls(actualPlayer);
+
+	const getPosition = vi
+		.spyOn(actualPlayer, 'getPosition')
+		.mockReturnValue(status === 'paused' ? position + drift : drift);
+	const getStatus = vi
+		.spyOn(actualPlayer, 'getStatus')
+		.mockReturnValue(status === 'paused' ? 'paused' : 'playing');
+	const seek = vi.spyOn(actualPlayer, 'seek').mockImplementation(() => {});
+	const setRate = vi.spyOn(actualPlayer, 'setRate').mockImplementation(() => {});
+	const play = vi.spyOn(actualPlayer, 'play').mockResolvedValue(undefined);
+	const pause = vi.spyOn(actualPlayer, 'pause').mockImplementation(() => {});
+	return { ...made, player: actualPlayer, getPosition, getStatus, seek, setRate, play, pause };
+}
+
 describe('SyncEngine correction', () => {
-	async function correctionEngine(
-		status: 'playing' | 'paused',
-		position: number,
-		drift: number,
-		player?: FakePlayer
-	) {
-		const made = makeEngine({ player });
-		const { engine, player: actualPlayer, clock } = made;
-		const anchorAtMs = clock.mono();
-		await engine.applyState(
-			makeState({ version: 1, status, anchorPosition: position, anchorAtMs })
-		);
-		resetCalls(actualPlayer);
-
-		const getPosition = vi
-			.spyOn(actualPlayer, 'getPosition')
-			.mockReturnValue(status === 'paused' ? position + drift : drift);
-		const getStatus = vi
-			.spyOn(actualPlayer, 'getStatus')
-			.mockReturnValue(status === 'paused' ? 'paused' : 'playing');
-		const seek = vi.spyOn(actualPlayer, 'seek').mockImplementation(() => {});
-		const setRate = vi.spyOn(actualPlayer, 'setRate').mockImplementation(() => {});
-		const play = vi.spyOn(actualPlayer, 'play').mockResolvedValue(undefined);
-		const pause = vi.spyOn(actualPlayer, 'pause').mockImplementation(() => {});
-		return { ...made, player: actualPlayer, getPosition, getStatus, seek, setRate, play, pause };
-	}
-
 	it('paused: seeks when drift exceeds 0.5 and pauses a playing player', async () => {
 		const seeking = await correctionEngine('paused', 10, 1);
 		await seeking.engine.tick();
@@ -408,3 +406,187 @@ describe('SyncEngine scheduling', () => {
 		expect(player.calls.seek).toBe(seekCountAfterUserAction);
 	});
 });
+
+describe('Review regressions', () => {
+	const sourceA: VideoSource = { type: 'youtube', videoId: 'AAAAAAAAAAA' };
+	const sourceB: VideoSource = { type: 'youtube', videoId: 'BBBBBBBBBBB' };
+
+	it('serializes concurrent source changes and always restores the latest confirmed source', async () => {
+		const { engine, player } = makeEngine();
+		const loadedSources: VideoSource[] = [];
+		const pendingLoads: ReturnType<typeof deferredVoid>[] = [];
+		vi.spyOn(player, 'load').mockImplementation((incomingSource) => {
+			loadedSources.push(incomingSource);
+			const deferred = deferredVoid();
+			pendingLoads.push(deferred);
+			return deferred.promise;
+		});
+
+		const first = engine.applyState(makeState({ version: 1, source: sourceA, status: 'paused' }));
+		const second = engine.applyState(makeState({ version: 2, source: sourceB, status: 'paused' }));
+		await flush();
+		expect(pendingLoads).toHaveLength(1);
+		expect(loadedSources[0]).toEqual(sourceA);
+
+		pendingLoads[0]!.resolve();
+		await flush();
+		expect(pendingLoads).toHaveLength(2);
+		expect(loadedSources[1]).toEqual(sourceB);
+
+		pendingLoads[1]!.resolve();
+		await flush();
+		await first;
+		await second;
+		expect(engine.roomState?.version).toBe(2);
+		expect(loadedSources.at(-1)).toEqual(sourceB);
+	});
+
+	it('a newer confirmed source called first wins; an older reordered source cannot reload stale media', async () => {
+		const { engine, player } = makeEngine();
+		const loadedSources: VideoSource[] = [];
+		vi.spyOn(player, 'load').mockImplementation((incomingSource) => {
+			loadedSources.push(incomingSource);
+			return Promise.resolve();
+		});
+
+		await Promise.all([
+			engine.applyState(makeState({ version: 2, source: sourceB })),
+			engine.applyState(makeState({ version: 1, source: sourceA }))
+		]);
+		expect(engine.version).toBe(2);
+		expect(loadedSources.at(-1)).toEqual(sourceB);
+	});
+
+	it('paused rooms skip pause/seek/reset while buffering, ad, or loading', async () => {
+		for (const status of ['buffering', 'ad', 'loading'] as const) {
+			const made = await correctionEngine('paused', 10, 1);
+			made.getStatus.mockReturnValue(status);
+			await made.engine.tick();
+			expect(made.pause).not.toHaveBeenCalled();
+			expect(made.seek).not.toHaveBeenCalled();
+			expect(made.setRate).not.toHaveBeenCalled();
+			made.engine.destroy();
+		}
+	});
+
+	it('source change cancels scheduled seek for old source', async () => {
+		const { engine, player, transport, clock } = makeEngine();
+		const applyCommand = vi.spyOn(transport, 'applyCommand').mockResolvedValue(conflict());
+		await engine.applyState(makeState({ version: 1, source: sourceA, status: 'paused' }));
+		player.userSeek(5);
+		await engine.applyState(makeState({ version: 2, source: sourceB, status: 'paused' }));
+		clock.advance(SEEK_DEBOUNCE_MS);
+		await flush();
+		expect(applyCommand).not.toHaveBeenCalled();
+	});
+
+	it('soft correction is reset before hard seek', async () => {
+		const made = await correctionEngine('playing', 0, 0.5);
+		await made.engine.tick();
+		made.setRate.mockClear();
+		made.getPosition.mockReturnValue(3);
+		await made.engine.tick();
+		expect(made.setRate).toHaveBeenCalledWith(1);
+	});
+
+	it('invalid runtime state and commands are rejected; non-finite correction cannot silently disable sync', async () => {
+		const { engine, player, transport } = makeEngine();
+		const applyCommand = vi.spyOn(transport, 'applyCommand').mockResolvedValue(conflict());
+		const invalidState = makeState();
+		invalidState.version = Number.NaN;
+		invalidState.anchorPosition = Number.NaN;
+		invalidState.anchorAtMs = -1;
+		invalidState.rate = 0;
+		invalidState.hostId = 'not-a-uuid';
+		await engine.applyState(invalidState);
+		expect(engine.version).toBe(0);
+
+		await engine.applyState(makeState({ version: 1, status: 'paused' }));
+		await engine.enqueue({ type: 'seek', position: Number.NaN });
+		await engine.enqueue({ type: 'play', position: Number.POSITIVE_INFINITY });
+		expect(applyCommand).not.toHaveBeenCalled();
+
+		// Separate player-output check uses a correction-ready room.
+		const made = await correctionEngine('playing', 0, 0);
+		made.getPosition.mockReturnValue(Number.NaN);
+		await made.engine.tick();
+		expect(made.notices).toContain('player_error');
+		void player;
+	});
+
+	it('ended + version_conflict retries pause once only if server remains playing', async () => {
+		const clock = new FakeClock();
+		const player = new FakePlayer(clock, { durationSec: 60 });
+		const { engine, transport } = makeEngine({ clock, player });
+		let pauseAttempts = 0;
+		vi.spyOn(transport, 'applyCommand').mockImplementation((_roomId, _version, command) => {
+			if (command.type !== 'pause') return Promise.resolve(conflict());
+			pauseAttempts += 1;
+			if (pauseAttempts === 1) {
+				return Promise.resolve({
+					ok: false,
+					code: 'version_conflict',
+					state: makeState({
+						version: 2,
+						status: 'playing',
+						anchorAtMs: clock.mono(),
+						anchorPosition: 1
+					}),
+					serverNowMs: clock.mono()
+				});
+			}
+			return Promise.resolve({
+				ok: true,
+				state: makeState({
+					version: 3,
+					status: 'paused',
+					anchorPosition: 60,
+					anchorAtMs: clock.mono()
+				}),
+				serverNowMs: clock.mono()
+			});
+		});
+		await engine.applyState(makeState({ version: 1, status: 'playing', anchorAtMs: clock.mono() }));
+		player.simulateEnded();
+		await flush();
+
+		expect(pauseAttempts).toBe(2);
+		expect(engine.roomState?.status).toBe('paused');
+	});
+
+	it('ended + version_conflict returned paused is a successful no-op', async () => {
+		const clock = new FakeClock();
+		const player = new FakePlayer(clock, { durationSec: 60 });
+		const { engine, transport } = makeEngine({ clock, player });
+		let pauseAttempts = 0;
+		vi.spyOn(transport, 'applyCommand').mockImplementation((_roomId, _version, command) => {
+			if (command.type !== 'pause') return Promise.resolve(conflict());
+			pauseAttempts += 1;
+			return Promise.resolve({
+				ok: false,
+				code: 'version_conflict',
+				state: makeState({
+					version: 2,
+					status: 'paused',
+					anchorPosition: 60,
+					anchorAtMs: clock.mono()
+				}),
+				serverNowMs: clock.mono()
+			});
+		});
+		await engine.applyState(makeState({ version: 1, status: 'playing', anchorAtMs: clock.mono() }));
+		player.simulateEnded();
+		await flush();
+
+		expect(pauseAttempts).toBe(1);
+		expect(engine.roomState?.status).toBe('paused');
+	});
+});
+
+function deferredVoid(): { promise: Promise<void>; resolve: () => void } {
+	let resolve!: () => void;
+	const promise = new Promise<void>((r) => {
+		resolve = r;
+	});
+	return { promise, resolve };
+}

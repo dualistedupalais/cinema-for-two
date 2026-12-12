@@ -11,7 +11,10 @@ import {
 import { positionAt } from '../protocol/position';
 import {
 	commandResultSchema,
+	roomCommandSchema,
+	roomStateSchema,
 	snapshotResultSchema,
+	type CommandResult,
 	type PresencePlayerStatus,
 	type RoomCommand,
 	type RoomState,
@@ -48,7 +51,21 @@ function cloneState(state: RoomState): RoomState {
 }
 
 function sourcesEqual(a: VideoSource | null, b: VideoSource | null): boolean {
-	return JSON.stringify(a) === JSON.stringify(b);
+	if (a === b) return true;
+	if (a === null || b === null || a.type !== b.type) return false;
+	if (a.type === 'youtube' && b.type === 'youtube') return a.videoId === b.videoId;
+	if (a.type === 'vk' && b.type === 'vk') {
+		return a.ownerId === b.ownerId && a.videoId === b.videoId && a.hash === b.hash;
+	}
+	if (a.type === 'local_mp4' && b.type === 'local_mp4') {
+		return (
+			a.fingerprint === b.fingerprint &&
+			a.name === b.name &&
+			a.size === b.size &&
+			a.durationSec === b.durationSec
+		);
+	}
+	return false;
 }
 
 function finiteNonNegative(value: number): number {
@@ -93,7 +110,6 @@ export class SyncEngine {
 	private pendingSeekPosition = 0;
 	private pending: SyncCommand[] = [];
 	private pumpPromise: Promise<void> | null = null;
-	private inFlight = false;
 	private started = false;
 	private destroyed = false;
 	private loadingSource = false;
@@ -101,6 +117,7 @@ export class SyncEngine {
 	private cooldownUntilMs = 0;
 	private softCorrectionActive = false;
 	private endedNotified = false;
+	private endedConflictRetried = false;
 	private hostAbsentSinceMs: number | null = null;
 	private lastClaimAttemptMs: number | null = null;
 	private claimHostInFlight = false;
@@ -154,27 +171,60 @@ export class SyncEngine {
 
 	setPlayer(player: Player): void {
 		if (this.destroyed || player === this.player) return;
+		const previousPlayer = this.player;
+		if (this.softCorrectionActive) previousPlayer.setRate(NORMAL_RATE);
 		for (const unsubscribe of this.unsubscribers) unsubscribe();
 		this.unsubscribers = [];
+		this.cancelPendingSeek?.();
+		this.cancelPendingSeek = null;
+		this.pendingSeekPosition = 0;
 		this.player = player;
+		this.player.setRate(NORMAL_RATE);
 		this.playerStatus = player.getStatus();
 		this.echoGuard.clear();
 		this.attachPlayer(player);
 		this.softCorrectionActive = false;
+		this.cooldownUntilMs = 0;
 	}
 
-	/** Applies a confirmed snapshot/event only when its version is newer. */
-	async applyState(incoming: RoomState): Promise<void> {
+	private applyStateQueue: Promise<void> = Promise.resolve();
+
+	/** Applies confirmed states in call order; only newer versions inside the queue replace local state. */
+	applyState(incoming: RoomState): Promise<void> {
+		if (this.destroyed) return Promise.resolve();
+		const parsed = roomStateSchema.safeParse(incoming);
+		if (!parsed.success) return Promise.resolve();
+		const snapshot = cloneState(parsed.data);
+		const run = this.applyStateQueue.then(() => this.applyStateSerialized(snapshot));
+		this.applyStateQueue = run.catch(() => {});
+		return run;
+	}
+
+	private async applyStateSerialized(incoming: RoomState): Promise<void> {
 		if (this.destroyed || (this.state && incoming.version <= this.state.version)) return;
 
 		const sourceChanged = !sourcesEqual(this.state?.source ?? null, incoming.source);
+		if (sourceChanged) {
+			this.resetRate();
+			this.cancelPendingSeek?.();
+			this.cancelPendingSeek = null;
+			this.pendingSeekPosition = 0;
+			this.echoGuard.clear();
+			// Source-relative commands are stale after a confirmed source change.
+			this.pending = this.pending.filter((item) => item.type === 'transfer_host');
+		}
+
 		this.state = cloneState(incoming);
 		if (sourceChanged) {
 			this.cooldownUntilMs = 0;
-			this.softCorrectionActive = false;
+			this.softCorrectionActive = false; // `resetRate()` above restored player rate to 1.
 			this.endedNotified = false;
+			this.endedConflictRetried = false;
 		}
-		if (incoming.status === 'playing') this.endedNotified = false;
+		if (incoming.status === 'playing') {
+			this.endedNotified = false;
+			this.endedConflictRetried = false;
+		}
 
 		if (sourceChanged) {
 			if (incoming.source === null) {
@@ -183,22 +233,26 @@ export class SyncEngine {
 			}
 			await this.loadSource(incoming.source);
 		}
+		if (this.destroyed) return;
 		await this.tick();
 	}
 
 	/** Host commands are serialized, merged, and applied only after server confirmation. */
 	async enqueue(command: SyncCommand): Promise<void> {
 		if (this.destroyed || !this.isHost()) return;
-		if (command.type === 'play' || command.type === 'pause' || command.type === 'seek') {
-			const normalized = { ...command, position: this.clampPosition(command.position) };
-			if (command.type === 'seek') {
+		const parsed = roomCommandSchema.safeParse(command);
+		if (!parsed.success) return;
+		const validated = parsed.data;
+		if (validated.type === 'play' || validated.type === 'pause' || validated.type === 'seek') {
+			const normalized = { ...validated, position: this.clampPosition(validated.position) };
+			if (validated.type === 'seek') {
 				this.scheduleSeek(normalized.position);
 				return;
 			}
 			await this.enqueueImmediate(normalized);
 			return;
 		}
-		await this.enqueueImmediate(command);
+		await this.enqueueImmediate(validated);
 	}
 
 	/** One correction cycle (docs/02-protocol.md §6.4). */
@@ -209,11 +263,28 @@ export class SyncEngine {
 		try {
 			this.checkAutomaticHostTransfer();
 			if (!this.state || !this.state.source || !this.clockSync.hasEstimate()) return;
-			const state = this.state;
 			const playerStatus = this.player.getStatus();
-			const serverNowMs = this.clockSync.serverNow();
+			if (playerStatus === 'buffering' || playerStatus === 'ad' || playerStatus === 'loading')
+				return;
+			const state = this.state;
+			let serverNowMs: number;
+			try {
+				serverNowMs = this.clockSync.serverNow();
+			} catch {
+				return;
+			}
+			if (!Number.isFinite(serverNowMs)) return;
 			const expected = positionAt(state, serverNowMs, this.durationSec(state));
-			const drift = this.player.getPosition() - expected;
+			const rawPlayerPosition = this.player.getPosition();
+			if (
+				!Number.isFinite(serverNowMs) ||
+				!Number.isFinite(expected) ||
+				!Number.isFinite(rawPlayerPosition)
+			) {
+				this.emitNotice('player_error');
+				return;
+			}
+			const drift = rawPlayerPosition - expected;
 			const absDrift = Math.abs(drift);
 
 			if (state.status === 'paused') {
@@ -223,9 +294,6 @@ export class SyncEngine {
 				return;
 			}
 
-			if (playerStatus === 'buffering' || playerStatus === 'ad' || playerStatus === 'loading') {
-				return;
-			}
 			if (playerStatus === 'paused' || playerStatus === 'ready') {
 				await this.playPlayer();
 				return;
@@ -242,6 +310,7 @@ export class SyncEngine {
 				this.player.setRate(drift > 0 ? RATE_SLOW : RATE_FAST);
 				this.softCorrectionActive = true;
 			} else if (absDrift > config.hardAbove) {
+				this.resetRate();
 				this.seekPlayer(expected);
 				this.cooldownUntilMs = this.clock.mono() + SEEK_COOLDOWN_MS;
 			}
@@ -313,6 +382,7 @@ export class SyncEngine {
 	}
 
 	private async handleStatus(status: PlayerStatus): Promise<void> {
+		if (this.destroyed) return;
 		const previousStatus = this.playerStatus;
 		this.playerStatus = status;
 
@@ -328,14 +398,20 @@ export class SyncEngine {
 	}
 
 	private async handleEnded(): Promise<void> {
-		if (!this.isHost() || this.state?.status !== 'playing' || this.endedNotified) return;
+		if (this.destroyed || !this.isHost() || this.state?.status !== 'playing' || this.endedNotified)
+			return;
 		this.endedNotified = true;
-		const duration = this.player.getDuration() ?? this.currentPosition();
+		this.endedConflictRetried = false;
+		const reportedDuration = this.player.getDuration();
+		const duration =
+			reportedDuration !== null && Number.isFinite(reportedDuration) && reportedDuration > 0
+				? reportedDuration
+				: this.currentPosition();
 		await this.enqueueImmediate({ type: 'pause', position: this.clampPosition(duration) });
 	}
 
 	private async handlePlay(): Promise<void> {
-		if (this.loadingSource || this.echoGuard.consume('play')) return;
+		if (this.destroyed || this.loadingSource || this.echoGuard.consume('play')) return;
 		const position = this.currentPosition();
 		if (this.isHost()) {
 			await this.enqueueImmediate({ type: 'play', position });
@@ -346,7 +422,7 @@ export class SyncEngine {
 	}
 
 	private async handlePause(): Promise<void> {
-		if (this.loadingSource || this.echoGuard.consume('pause')) return;
+		if (this.destroyed || this.loadingSource || this.echoGuard.consume('pause')) return;
 		const position = this.currentPosition();
 		if (this.isHost()) {
 			await this.enqueueImmediate({ type: 'pause', position });
@@ -357,7 +433,8 @@ export class SyncEngine {
 	}
 
 	private async handleSeeked(position: number): Promise<void> {
-		if (this.loadingSource || this.echoGuard.consume('seeked')) return;
+		if (this.destroyed || this.loadingSource || this.echoGuard.consume('seeked')) return;
+		if (!Number.isFinite(position)) return;
 		if (this.isHost()) {
 			this.scheduleSeek(position);
 		} else {
@@ -367,6 +444,7 @@ export class SyncEngine {
 	}
 
 	private scheduleSeek(position: number): void {
+		if (!Number.isFinite(position)) return;
 		this.pendingSeekPosition = this.clampPosition(position);
 		this.cancelPendingSeek?.();
 		this.cancelPendingSeek = scheduleOnce(this.clock, SEEK_DEBOUNCE_MS, () => {
@@ -388,7 +466,13 @@ export class SyncEngine {
 		} else if (command.type === 'seek') {
 			this.pending = this.pending.filter((item) => item.type !== 'seek');
 		} else if (command.type === 'set_source') {
-			this.pending = this.pending.filter((item) => item.type !== 'set_source');
+			this.pending = this.pending.filter(
+				(item) =>
+					item.type !== 'set_source' &&
+					item.type !== 'play' &&
+					item.type !== 'pause' &&
+					item.type !== 'seek'
+			);
 		}
 		this.pending.push(command);
 	}
@@ -405,42 +489,56 @@ export class SyncEngine {
 		while (!this.destroyed && this.isHost() && this.pending.length > 0) {
 			const command = this.pending.shift();
 			if (!command) break;
-			this.inFlight = true;
 			await this.sendCommand(command);
-			this.inFlight = false;
 		}
-		this.inFlight = false;
 	}
 
-	private async sendCommand(command: SyncCommand): Promise<void> {
+	private async sendCommand(command: SyncCommand): Promise<CommandResult | null> {
+		if (this.destroyed) return null;
 		const expectedVersion = this.version;
+		const wasEndedPause =
+			command.type === 'pause' && this.endedNotified && this.player.getStatus() === 'ended';
 		const t0 = this.clock.mono();
 		let raw: unknown;
 		try {
 			raw = await this.transport.applyCommand(this.roomId, expectedVersion, command);
 		} catch {
 			this.emitNotice('command_failed');
-			return;
+			return null;
 		}
+		if (this.destroyed) return null;
 		const t1 = this.clock.mono();
 		const parsed = commandResultSchema.safeParse(raw);
 		if (!parsed.success) {
 			this.emitNotice('command_failed');
-			return;
+			return null;
 		}
 
 		const result = parsed.data;
 		this.clockSync.addSample(t0, t1, result.serverNowMs);
 		if (result.state) await this.applyState(result.state);
+		if (this.destroyed) return null;
 
 		if (!result.ok && result.code === 'version_conflict') {
 			this.emitNotice('version_conflict');
+			if (wasEndedPause && !this.endedConflictRetried) {
+				if (result.state?.status === 'playing' && this.player.getStatus() === 'ended') {
+					this.endedConflictRetried = true;
+					const reportedDuration = this.player.getDuration();
+					const duration =
+						reportedDuration !== null && Number.isFinite(reportedDuration) && reportedDuration > 0
+							? reportedDuration
+							: this.currentPosition();
+					this.mergePending({ type: 'pause', position: this.clampPosition(duration) });
+				}
+			}
 		} else if (!result.ok && result.code === 'not_host') {
 			this.emitNotice('not_host');
 			this.pending = [];
 		} else if (!result.ok) {
 			this.emitNotice('command_failed');
 		}
+		return result;
 	}
 
 	private async claimHost(): Promise<void> {
@@ -449,12 +547,14 @@ export class SyncEngine {
 		try {
 			const t0 = this.clock.mono();
 			const raw = await this.transport.claimHost(this.roomId);
+			if (this.destroyed) return;
 			const t1 = this.clock.mono();
 			const parsed = commandResultSchema.safeParse(raw);
 			if (!parsed.success) return;
 			const result = parsed.data;
 			this.clockSync.addSample(t0, t1, result.serverNowMs);
 			if (result.state) await this.applyState(result.state);
+			if (this.destroyed) return;
 			if (!result.ok && result.code !== 'not_eligible') this.emitNotice('command_failed');
 		} catch {
 			this.emitNotice('command_failed');
@@ -534,6 +634,7 @@ export class SyncEngine {
 	}
 
 	private emitNotice(notice: SyncNotice): void {
+		if (this.destroyed) return;
 		this.onNotice?.(notice);
 	}
 }
