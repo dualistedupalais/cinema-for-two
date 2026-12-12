@@ -5,7 +5,37 @@ export const ru = {
 	joinRoom: 'Присоединиться к комнате',
 	// TODO(T4.1): replace scaffold copy when room screens are implemented.
 	roomLoading: 'Подготовка комнаты…',
-	todoRoom: 'Страница комнаты будет реализована в T4.1.'
+	todoRoom: 'Страница комнаты будет реализована в T4.1.',
+	player: {
+		unsupportedFile: 'Поддерживается только MP4 (H.264 + AAC).',
+		conversionHint:
+			'Сконвертируйте файл: ffmpeg -i input -c:v libx264 -c:a aac -movflags +faststart output.mp4',
+		fileRequired: 'Выберите MP4-файл.',
+		emptyFile: 'Файл пустой.',
+		invalidMedia: 'Не удалось прочитать видеофайл. Проверьте, что это MP4 (H.264 + AAC).',
+		mediaError: 'Ошибка воспроизведения видео.',
+		invalidSource: 'Адаптер локального MP4 принимает только source.type = local_mp4.',
+		loadSuperseded: 'Загрузка видео была заменена другой.',
+		autoplayBlocked: 'Нажмите, чтобы продолжить.'
+	},
+	dev: {
+		playerTitle: 'Проверка адаптера MP4',
+		playerHint:
+			'Служебная страница доступна только в режиме разработки или E2E. Выберите MP4-файл, загрузите его в Video.js и проверьте события.',
+		chooseFile: 'Выбрать файл',
+		load: 'Загрузить',
+		play: 'Играть',
+		pause: 'Пауза',
+		seek: 'Позиция, с',
+		destroy: 'Уничтожить плеер',
+		status: 'Статус',
+		position: 'Позиция',
+		duration: 'Длительность',
+		fingerprint: 'Отпечаток',
+		error: 'Ошибка',
+		noFile: 'Файл не выбран',
+		hashing: 'Считаем отпечаток…'
+	}
 } as const;
 
 export type RuStrings = typeof ru;
