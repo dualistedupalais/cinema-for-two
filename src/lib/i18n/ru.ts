@@ -33,7 +33,8 @@ export const ru = {
 			'VK-плеер не запустился. В Firefox и Safari виджет VK может блокироваться защитой от трекинга — откройте сайт в Chrome или Edge.',
 		vkPlaybackError: 'Ошибка воспроизведения VK Видео.',
 		vkLiveUnsupported: 'Прямые трансляции VK не поддерживаются.',
-		vkFeatureDisabled: 'Источник VK Видео отключён (PUBLIC_FEATURE_VK).'
+		vkFeatureDisabled: 'Источник VK Видео отключён (PUBLIC_FEATURE_VK).',
+		vkEmbedTitle: 'VK Видео'
 	},
 	dev: {
 		playerTitle: 'Проверка адаптера MP4',

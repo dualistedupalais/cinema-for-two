@@ -110,10 +110,12 @@ class FakeVkApi implements VkApi {
 	readonly player = new FakeVkPlayerApi();
 	iframe: HTMLIFrameElement | null = null;
 	emitInited = true;
+	initedEmitted = false;
 
 	VideoPlayer(iframe: HTMLIFrameElement): VkPlayerApi {
 		this.iframe = iframe;
 		queueMicrotask(() => {
+			this.initedEmitted = true;
 			if (this.emitInited) this.player.emit('inited');
 		});
 		return this.player;
@@ -122,12 +124,19 @@ class FakeVkApi implements VkApi {
 
 const source: VideoSource = { type: 'vk', ownerId: '-1', videoId: '2', hash: 'abc123' };
 
-function createHarness(options: { initTimeoutMs?: number; emitInited?: boolean } = {}) {
+function createHarness(
+	options: {
+		initTimeoutMs?: number;
+		emitInited?: boolean;
+		apiLoader?: () => Promise<VkApi>;
+	} = {}
+) {
 	const api = new FakeVkApi();
 	api.emitInited = options.emitInited ?? true;
 	const iframe = document.createElement('iframe');
 	const player = new VkPlayer({
-		api,
+		api: options.apiLoader ? undefined : api,
+		apiLoader: options.apiLoader,
 		iframe,
 		initTimeoutMs: options.initTimeoutMs ?? 1000
 	});
@@ -146,8 +155,11 @@ describePlayerContract('VkPlayer', createHarness);
 
 describe('VkPlayer adaptation details', () => {
 	it('builds the embed from validated parts with the JS API enabled', () => {
-		expect(buildVkEmbedUrl({ type: 'vk', ownerId: '-22822305', videoId: '456', hash: 'h1' })).toBe(
-			'https://vk.ru/video_ext.php?oid=-22822305&id=456&js_api=1&hash=h1'
+		expect(
+			buildVkEmbedUrl({ type: 'vk', ownerId: '-22822305', videoId: '456', hash: 'abcdef' })
+		).toBe('https://vk.ru/video_ext.php?oid=-22822305&id=456&js_api=1&hash=abcdef');
+		expect(buildVkEmbedUrl({ type: 'vk', ownerId: '-1', videoId: '2' })).toBe(
+			'https://vk.ru/video_ext.php?oid=-1&id=2&js_api=1'
 		);
 	});
 
@@ -159,20 +171,94 @@ describe('VkPlayer adaptation details', () => {
 		player.destroy();
 	});
 
-	it('reports an initialization timeout with the browser hint', async () => {
-		const { player, load } = createHarness({ emitInited: false, initTimeoutMs: 20 });
+	it('times out when the script neither loads nor fails', async () => {
+		const { player, load } = createHarness({
+			apiLoader: () => new Promise<VkApi>(() => {}),
+			initTimeoutMs: 20
+		});
 		await expect(load()).rejects.toMatchObject({ code: 'init_timeout' });
 		expect(player.getStatus()).toBe('error');
 		player.destroy();
 	});
 
-	it('maps widget ad events to the ad status', async () => {
+	it('reports a failed script load', async () => {
+		const { player, load } = createHarness({
+			apiLoader: () => Promise.reject(new Error('blocked')),
+			initTimeoutMs: 1000
+		});
+		await expect(load()).rejects.toMatchObject({ code: 'vk_script_failed' });
+		expect(player.getStatus()).toBe('error');
+		player.destroy();
+	});
+
+	it('declares live streams unsupported after the duration wait', async () => {
+		const { player, api, load } = createHarness({ initTimeoutMs: 20 });
+		api.player.duration = 0;
+		await expect(load()).rejects.toMatchObject({ code: 'live_unsupported' });
+		player.destroy();
+	});
+
+	it('waits for a late duration instead of treating a VOD as live', async () => {
+		const { player, api, load } = createHarness({ initTimeoutMs: 1000 });
+		api.player.duration = 0;
+		const loading = load();
+		await vi.waitFor(() => expect(api.initedEmitted).toBe(true));
+		api.player.duration = 120;
+		api.player.emit('timeupdate');
+		await expect(loading).resolves.toBeUndefined();
+		expect(player.getStatus()).toBe('ready');
+		player.destroy();
+	});
+
+	it('maps resumed to a play event', async () => {
 		const { player, api, load } = createHarness();
 		await load();
+		let plays = 0;
+		player.on('play', () => {
+			plays += 1;
+		});
+		api.player.emit('resumed');
+		expect(plays).toBe(1);
+		expect(player.getStatus()).toBe('playing');
+		player.destroy();
+	});
+
+	it('does not forward ad playback transitions as user actions', async () => {
+		const { player, api, load } = createHarness();
+		await load();
+		let plays = 0;
+		let pauses = 0;
+		player.on('play', () => {
+			plays += 1;
+		});
+		player.on('pause', () => {
+			pauses += 1;
+		});
+
 		api.player.emit('adStarted');
+		api.player.emit('paused');
+		api.player.emit('started');
 		expect(player.getStatus()).toBe('ad');
 		api.player.emit('adCompleted');
 		expect(player.getStatus()).toBe('playing');
+		expect(plays).toBe(0);
+		expect(pauses).toBe(0);
+		player.destroy();
+	});
+
+	it('does not turn the natural end into a pause command', async () => {
+		const { player, api, load } = createHarness();
+		await load();
+		let pauses = 0;
+		player.on('pause', () => {
+			pauses += 1;
+		});
+
+		api.player.time = api.player.duration;
+		api.player.emit('paused');
+		expect(pauses).toBe(0);
+		api.player.emit('ended');
+		expect(player.getStatus()).toBe('ended');
 		player.destroy();
 	});
 
@@ -198,6 +284,27 @@ describe('VkPlayer adaptation details', () => {
 		expect(errors[0]).toMatchObject({ code: 'vk_playback_error', recoverable: true });
 		expect(player.getStatus()).toBe('error');
 		player.destroy();
+	});
+
+	it('rejects a superseded load', async () => {
+		const { player, load } = createHarness();
+		const first = load();
+		const second = load();
+		await expect(first).rejects.toMatchObject({ code: 'load_superseded' });
+		await second;
+		player.destroy();
+	});
+
+	it('removes an owned iframe on destroy', () => {
+		const host = document.createElement('div');
+		document.body.appendChild(host);
+		const api = new FakeVkApi();
+		const player = new VkPlayer({ host, api });
+
+		expect(host.querySelector('iframe')).not.toBeNull();
+		player.destroy();
+		expect(host.querySelector('iframe')).toBeNull();
+		host.remove();
 	});
 
 	it('destroys the widget API and stops forwarding events', async () => {

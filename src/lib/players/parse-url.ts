@@ -1,7 +1,7 @@
 /**
- * Parses user-supplied YouTube links into a validated 11-character video id
- * (docs/04-players.md §4). The raw string is never reused to build an embed URL:
- * only the id crosses this boundary.
+ * Parses user-supplied video links (YouTube, VK) into validated ids
+ * (docs/04-players.md §4–§5). The raw string is never reused to build an embed
+ * URL: only validated parts cross this boundary.
  */
 
 export type YouTubeUrlErrorCode =
