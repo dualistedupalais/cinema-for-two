@@ -21,45 +21,29 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+
       - run: npm ci
 
-      # Component tests run in a real browser via @vitest/browser-playwright.
-      - run: npx playwright install --with-deps chromium
-
-      - run: npm run verify
-      - run: npm run docs:links
-
-  e2e:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: verify
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
         with:
-          node-version-file: .nvmrc
-          cache: npm
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: sudo apt-get update -y && sudo apt-get install -y ffmpeg
-      - run: npm run test:e2e
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
 
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 7
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
-  migration-check:
-    runs-on: ubuntu-latest
-    outputs:
-      has-migrations: ${{ steps.detect.outputs.has-migrations }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: detect
+      - name: Detect migrations
+        id: db
         run: |
           if compgen -G 'supabase/migrations/*.sql' >/dev/null; then
             echo 'has-migrations=true' >> "$GITHUB_OUTPUT"
@@ -67,28 +51,38 @@ jobs:
             echo 'has-migrations=false' >> "$GITHUB_OUTPUT"
           fi
 
-  full:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    needs: [verify, migration-check]
-    if: needs.migration-check.outputs.has-migrations == 'true'
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - uses: supabase/setup-cli@v1
-        with:
-          version: 2.122.1
-
-      - run: npm ci
-      - run: npx supabase start
-
-      - name: Export local Supabase public test configuration
+      # Supabase and ffmpeg are slow to install, so warm them up while the
+      # checks below run. Their exit codes are written to marker files and
+      # checked right before the steps that need them.
+      - name: Start Supabase in the background
+        if: steps.db.outputs.has-migrations == 'true'
         run: |
+          (
+            npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor
+            echo $? > /tmp/supabase.exit
+          ) > /tmp/supabase.log 2>&1 &
+
+      - name: Install ffmpeg in the background
+        run: |
+          (
+            sudo apt-get update -y && sudo apt-get install -y ffmpeg
+            echo $? > /tmp/ffmpeg.exit
+          ) > /tmp/ffmpeg.log 2>&1 &
+
+      - run: npm run verify
+      - run: npm run docs:links
+
+      - name: Export local Supabase configuration
+        if: steps.db.outputs.has-migrations == 'true'
+        run: |
+          for _ in $(seq 1 300); do
+            [ -f /tmp/supabase.exit ] && break
+            sleep 2
+          done
+          if [ "$(cat /tmp/supabase.exit 2>/dev/null)" != "0" ]; then
+            cat /tmp/supabase.log
+            exit 1
+          fi
           status_env="$(npx supabase status -o env | tr -d '\r')"
           read_status() {
             printf '%s\n' "$status_env" | sed -n "s/^\(export \)\{0,1\}$1=//p" | tr -d '"' | head -n1
@@ -101,7 +95,20 @@ jobs:
           if [ -n "$anon_key" ]; then printf 'PUBLIC_SUPABASE_KEY=%s\n' "$anon_key" >> "$GITHUB_ENV"; fi
 
       - run: npm run test:db
+        if: steps.db.outputs.has-migrations == 'true'
+
       - run: npm run test:integration
-      - run: npx playwright install --with-deps chromium
-      - run: sudo apt-get update -y && sudo apt-get install -y ffmpeg
+        if: steps.db.outputs.has-migrations == 'true'
+
+      - name: Wait for ffmpeg
+        run: |
+          for _ in $(seq 1 150); do
+            [ -f /tmp/ffmpeg.exit ] && break
+            sleep 2
+          done
+          if [ "$(cat /tmp/ffmpeg.exit 2>/dev/null)" != "0" ]; then
+            cat /tmp/ffmpeg.log
+            exit 1
+          fi
+
       - run: npm run test:e2e
