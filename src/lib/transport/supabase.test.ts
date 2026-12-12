@@ -1,0 +1,266 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it } from 'vitest';
+import { PROTOCOL_VERSION } from '../protocol/constants';
+import type { ChatEvent, RoomState } from '../protocol/schemas';
+import type { Database } from '../supabase/database.types';
+import { SupabaseTransport } from './supabase';
+
+type SubscribeCallback = (status: string, err?: Error) => void;
+type BroadcastHandler = (message: unknown) => void;
+
+interface ChannelOptions {
+	config?: { private?: boolean; [key: string]: unknown };
+}
+
+class FakeChannel {
+	readonly topic: string;
+	readonly options: ChannelOptions;
+	readonly sent: unknown[] = [];
+	readonly tracked: unknown[] = [];
+	presence: Record<string, unknown[]> = {};
+	private readonly callbacks = new Set<SubscribeCallback>();
+	private readonly handlers = new Map<string, BroadcastHandler[]>();
+
+	constructor(topic: string, options: ChannelOptions) {
+		this.topic = topic;
+		this.options = options;
+	}
+
+	on(type: string, filter: { event?: string }, callback: BroadcastHandler): this {
+		const key = `${type}:${filter.event ?? '*'}`;
+		const list = this.handlers.get(key) ?? [];
+		list.push(callback);
+		this.handlers.set(key, list);
+		return this;
+	}
+
+	subscribe(callback: SubscribeCallback): this {
+		this.callbacks.add(callback);
+		return this;
+	}
+
+	emit(status: string, err?: Error): void {
+		for (const callback of [...this.callbacks]) callback(status, err);
+	}
+
+	send(message: unknown): Promise<'ok'> {
+		this.sent.push(message);
+		return Promise.resolve('ok');
+	}
+
+	track(meta: unknown): Promise<'ok'> {
+		this.tracked.push(meta);
+		return Promise.resolve('ok');
+	}
+
+	presenceState(): Record<string, unknown[]> {
+		return this.presence;
+	}
+
+	broadcast(event: string, message: unknown): void {
+		for (const callback of this.handlers.get(`broadcast:${event}`) ?? []) callback(message);
+	}
+
+	syncPresence(): void {
+		for (const callback of this.handlers.get('presence:sync') ?? []) callback({});
+	}
+}
+
+interface FakeClientResult {
+	client: SupabaseClient<Database>;
+	channels: FakeChannel[];
+	setAuthCalls: () => number;
+}
+
+function makeClient(): FakeClientResult {
+	const channels: FakeChannel[] = [];
+	let authCalls = 0;
+	const client = {
+		realtime: {
+			setAuth: () => {
+				authCalls += 1;
+				return Promise.resolve();
+			}
+		},
+		channel: (topic: string, options: ChannelOptions) => {
+			const channel = new FakeChannel(topic, options);
+			channels.push(channel);
+			return channel;
+		},
+		removeChannel: () => Promise.resolve('ok'),
+		rpc: () => Promise.resolve({ data: null, error: null })
+	} as unknown as SupabaseClient<Database>;
+	return { client, channels, setAuthCalls: () => authCalls };
+}
+
+const ROOM_ID = '00000000-0000-4000-8000-000000000001';
+
+function state(version: number): RoomState {
+	return {
+		version,
+		hostId: '00000000-0000-4000-8000-00000000000a',
+		source: null,
+		status: 'paused',
+		anchorPosition: 0,
+		anchorAtMs: 0,
+		rate: 1,
+		updatedAtMs: 0
+	};
+}
+
+function envelope(event: string, payload: unknown): unknown {
+	return { type: 'broadcast', event, payload, meta: {} };
+}
+
+async function flush(turns = 20): Promise<void> {
+	for (let turn = 0; turn < turns; turn += 1) await Promise.resolve();
+}
+
+async function connected() {
+	const fake = makeClient();
+	const drops: string[] = [];
+	const transport = new SupabaseTransport({
+		client: fake.client,
+		userId: '00000000-0000-4000-8000-0000000000b1',
+		onProtocolDrop: (_kind, code) => drops.push(code)
+	});
+	const statuses: string[] = [];
+	transport.onStatusChange((status) => statuses.push(status));
+	const connecting = transport.connect(ROOM_ID);
+	await flush();
+	const stateChannel = fake.channels.find((channel) => channel.topic.endsWith(':state'));
+	const liveChannel = fake.channels.find((channel) => channel.topic.endsWith(':live'));
+	if (!stateChannel || !liveChannel) throw new Error('channels were not created');
+	stateChannel.emit('SUBSCRIBED');
+	liveChannel.emit('SUBSCRIBED');
+	await connecting;
+	return { ...fake, transport, stateChannel, liveChannel, drops, statuses };
+}
+
+describe('SupabaseTransport', () => {
+	it('subscribes to private state and live topics after setAuth', async () => {
+		const { transport, stateChannel, liveChannel, setAuthCalls } = await connected();
+
+		expect(setAuthCalls()).toBe(1);
+		expect(stateChannel.topic).toBe(`room:${ROOM_ID}:state`);
+		expect(liveChannel.topic).toBe(`room:${ROOM_ID}:live`);
+		expect(stateChannel.options.config?.private).toBe(true);
+		expect(liveChannel.options.config?.private).toBe(true);
+		expect(transport.status).toBe('online');
+	});
+
+	it('rejects a non-UUID room id before creating channels', async () => {
+		const fake = makeClient();
+		const transport = new SupabaseTransport({ client: fake.client, userId: 'user' });
+		await expect(transport.connect('room-1')).rejects.toThrow('invalid_room_id');
+		expect(fake.channels).toHaveLength(0);
+	});
+
+	it('accepts the Realtime envelope with a service-added id and drops bad versions once', async () => {
+		const { transport, stateChannel, drops } = await connected();
+		const received: RoomState[] = [];
+		transport.onState((event) => received.push(event.state));
+
+		stateChannel.broadcast(
+			'state',
+			envelope('state', { v: PROTOCOL_VERSION, id: 'service-added', state: state(3) })
+		);
+		expect(received.map((item) => item.version)).toEqual([3]);
+
+		stateChannel.broadcast('state', envelope('state', { v: 99, id: 'x', state: state(4) }));
+		stateChannel.broadcast('state', envelope('state', { id: 'x', state: state(5) }));
+		stateChannel.broadcast('state', { type: 'broadcast', event: 'state', payload: 'text' });
+
+		expect(received.map((item) => item.version)).toEqual([3]);
+		expect(drops).toEqual(['unknown_version', 'invalid_payload']);
+	});
+
+	it('routes chat through the live channel and validates outgoing events', async () => {
+		const { transport, liveChannel, drops } = await connected();
+		const received: ChatEvent[] = [];
+		transport.onChat((event) => received.push(event));
+
+		const event: ChatEvent = {
+			v: PROTOCOL_VERSION,
+			id: '00000000-0000-4000-8000-0000000000c1',
+			nickname: 'Guest',
+			text: 'hello',
+			ts: 1
+		};
+		liveChannel.broadcast('chat', envelope('chat', { ...event, id: event.id }));
+		expect(received).toEqual([event]);
+
+		liveChannel.broadcast('chat', envelope('chat', { v: 2, text: 'bad' }));
+		expect(received).toHaveLength(1);
+		expect(drops).toEqual(['unknown_version']);
+
+		await transport.sendChat(event);
+		expect(liveChannel.sent).toEqual([{ type: 'broadcast', event: 'chat', payload: event }]);
+
+		await transport.sendChat({ ...event, v: 2 } as unknown as ChatEvent);
+		expect(liveChannel.sent).toHaveLength(1);
+	});
+
+	it('parses presence strictly and ignores a missing protocol version', async () => {
+		const { transport, liveChannel, drops } = await connected();
+		const presence: Record<string, unknown>[] = [];
+		transport.onPresence((members) => presence.push({ ...members }));
+
+		liveChannel.presence = {
+			'00000000-0000-4000-8000-0000000000b2': [
+				{
+					v: PROTOCOL_VERSION,
+					nickname: 'Guest',
+					joinedAtMs: 1,
+					fileStatus: 'none',
+					playerStatus: 'idle'
+				}
+			]
+		};
+		liveChannel.syncPresence();
+		expect(presence.at(-1)?.['00000000-0000-4000-8000-0000000000b2']).toMatchObject({
+			nickname: 'Guest'
+		});
+
+		liveChannel.presence = {
+			'00000000-0000-4000-8000-0000000000b3': [
+				{ nickname: 'NoVersion', joinedAtMs: 1, fileStatus: 'none', playerStatus: 'idle' }
+			]
+		};
+		liveChannel.syncPresence();
+		expect(presence.at(-1)).toEqual({});
+		expect(drops).toEqual(['invalid_payload']);
+	});
+
+	it('maps subscribe states to transport status', async () => {
+		const { transport, stateChannel, liveChannel, statuses } = await connected();
+		expect(transport.status).toBe('online');
+
+		stateChannel.emit('CHANNEL_ERROR', new Error('network'));
+		expect(transport.status).toBe('reconnecting');
+
+		stateChannel.emit('SUBSCRIBED');
+		expect(transport.status).toBe('online');
+
+		liveChannel.emit('TIMED_OUT');
+		expect(transport.status).toBe('reconnecting');
+
+		stateChannel.emit('SUBSCRIBED');
+		liveChannel.emit('CLOSED');
+		expect(transport.status).toBe('reconnecting');
+		expect(statuses).toContain('online');
+	});
+
+	it('rejects connect and closes when the first subscribe attempt errors', async () => {
+		const fake = makeClient();
+		const transport = new SupabaseTransport({ client: fake.client, userId: 'user' });
+		const connecting = transport.connect(ROOM_ID);
+		await flush();
+		const stateChannel = fake.channels.find((channel) => channel.topic.endsWith(':state'));
+		if (!stateChannel) throw new Error('state channel missing');
+
+		stateChannel.emit('CHANNEL_ERROR', new Error('subscribe failed'));
+		await expect(connecting).rejects.toThrow('subscribe failed');
+		expect(transport.status).toBe('closed');
+	});
+});

@@ -3,7 +3,8 @@ import {
 	type RealtimeChannel,
 	type SupabaseClient
 } from '@supabase/supabase-js';
-import { PRESENCE_MIN_INTERVAL_MS, PROTOCOL_VERSION } from '../protocol/constants';
+import { z } from 'zod';
+import { PRESENCE_MIN_INTERVAL_MS } from '../protocol/constants';
 import { parseChatEvent, parsePresenceMeta, parseStateEvent } from '../protocol/parse';
 import {
 	commandResultSchema,
@@ -80,6 +81,7 @@ export class SupabaseTransport implements Transport {
 	#pendingPresence: PresenceMeta | null = null;
 	#presenceTimer: ReturnType<typeof setTimeout> | null = null;
 	#dropped = new Set<string>();
+	#connectToken = 0;
 
 	constructor(options: SupabaseTransportOptions) {
 		this.#client = options.client;
@@ -92,13 +94,18 @@ export class SupabaseTransport implements Transport {
 	}
 
 	async connect(roomId: string): Promise<void> {
+		// The topic is interpolated into RLS (`realtime.messages`); keep it UUID-only.
+		if (!z.uuid().safeParse(roomId).success) throw new Error('invalid_room_id');
 		if (this.#roomId === roomId && (this.#status === 'connecting' || this.#status === 'online')) {
 			return;
 		}
 		await this.disconnect();
+		const token = ++this.#connectToken;
+		this.#dropped.clear();
 		this.#roomId = roomId;
 		this.#setStatus('connecting');
 		await this.#client.realtime.setAuth();
+		if (token !== this.#connectToken) return;
 
 		const stateChannel = this.#client.channel(`room:${roomId}:state`, {
 			config: { private: true }
@@ -146,23 +153,26 @@ export class SupabaseTransport implements Transport {
 
 		try {
 			await Promise.all([
-				this.#subscribeChannel(stateChannel, 'state'),
-				this.#subscribeChannel(liveChannel, 'live')
+				this.#subscribeChannel(stateChannel, 'state', token),
+				this.#subscribeChannel(liveChannel, 'live', token)
 			]);
 		} catch (error) {
 			// A failed connect must not leave half-subscribed channels behind.
 			await this.#removeChannels([stateChannel, liveChannel]);
-			if (this.#stateChannel === stateChannel) this.#stateChannel = null;
-			if (this.#liveChannel === liveChannel) this.#liveChannel = null;
-			this.#roomId = null;
-			this.#setStatus('closed');
+			if (token === this.#connectToken) {
+				if (this.#stateChannel === stateChannel) this.#stateChannel = null;
+				if (this.#liveChannel === liveChannel) this.#liveChannel = null;
+				this.#roomId = null;
+				this.#setStatus('closed');
+			}
 			throw error;
 		}
 
-		if (this.#roomId === roomId) this.#setStatus('online');
+		if (token === this.#connectToken && this.#roomId === roomId) this.#setStatus('online');
 	}
 
 	async disconnect(): Promise<void> {
+		this.#connectToken += 1;
 		this.#clearPresenceTimer();
 		this.#pendingPresence = null;
 		this.#lastPresence = null;
@@ -306,10 +316,16 @@ export class SupabaseTransport implements Transport {
 		for (const listener of this.#statusListeners) listener(status);
 	}
 
-	async #subscribeChannel(channel: RealtimeChannel, label: 'state' | 'live'): Promise<void> {
+	async #subscribeChannel(
+		channel: RealtimeChannel,
+		label: 'state' | 'live',
+		token: number
+	): Promise<void> {
 		await new Promise<void>((resolve, reject) => {
 			let settled = false;
 			channel.subscribe((status, err) => {
+				// Ignore callbacks from a superseded connect attempt.
+				if (token !== this.#connectToken) return;
 				if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
 					if (!settled) {
 						settled = true;
@@ -325,7 +341,7 @@ export class SupabaseTransport implements Transport {
 					if (!settled) {
 						settled = true;
 						reject(err ?? new Error(`${label}_channel_${status.toLowerCase()}`));
-					} else {
+					} else if (this.#status !== 'closed') {
 						this.#setStatus('reconnecting');
 					}
 					return;
@@ -350,7 +366,7 @@ export class SupabaseTransport implements Transport {
 			if (!last) continue;
 			const raw = last as Record<string, unknown>;
 			const parsed = parsePresenceMeta({
-				v: raw.v ?? PROTOCOL_VERSION,
+				v: raw.v,
 				nickname: raw.nickname,
 				joinedAtMs: raw.joinedAtMs,
 				fileStatus: raw.fileStatus,

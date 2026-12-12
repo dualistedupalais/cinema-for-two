@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { Player, PlayerEventMap, PlayerStatus } from '../../src/lib/ports/player';
-import type { VideoSource } from '../../src/lib/protocol/schemas';
+import { PROTOCOL_VERSION, RECONNECT_RETRY_MS } from '../../src/lib/protocol/constants';
+import { positionAt } from '../../src/lib/protocol/position';
 import type { Database } from '../../src/lib/supabase/database.types';
 import { SupabaseTransport } from '../../src/lib/transport/supabase';
-import { FakeClock } from '../../src/lib/testing/fake-clock';
 import { RoomSession } from '../../src/lib/rooms/session.svelte';
+import { FakeClock } from '../../src/lib/testing/fake-clock';
+import { FakePlayer } from '../../src/lib/testing/fake-player';
 
 function readLocalEnv(): Record<string, string> {
 	const env: Record<string, string> = { ...process.env } as Record<string, string>;
@@ -67,71 +68,8 @@ async function stackAvailable(): Promise<boolean> {
 	return true;
 }
 
-class FakePlayer implements Player {
-	readonly capabilities = {
-		softRate: true,
-		timePrecisionSec: 0.01,
-		hideNativeControls: true,
-		reliableSeekEvent: true
-	};
-	status: PlayerStatus = 'idle';
-	position = 0;
-	duration: number | null = 120;
-	rate = 1;
-	muted = false;
-	volume = 1;
-	private listeners = new Map<string, Set<(payload: unknown) => void>>();
-	load(_source: VideoSource) {
-		void _source;
-		this.status = 'ready';
-		this.emit('status', { status: 'ready' });
-		return Promise.resolve();
-	}
-	play() {
-		this.status = 'playing';
-		this.emit('status', { status: 'playing' });
-		this.emit('play', undefined);
-		return Promise.resolve();
-	}
-	pause() {
-		this.status = 'paused';
-		this.emit('status', { status: 'paused' });
-		this.emit('pause', undefined);
-	}
-	seek(positionSec: number) {
-		this.position = positionSec;
-		this.emit('seeked', { position: positionSec });
-	}
-	setRate(rate: number) {
-		this.rate = rate;
-	}
-	setMuted(muted: boolean) {
-		this.muted = muted;
-	}
-	setVolume(volume01: number) {
-		this.volume = volume01;
-	}
-	getPosition() {
-		return this.position;
-	}
-	getDuration() {
-		return this.duration;
-	}
-	getStatus() {
-		return this.status;
-	}
-	on<K extends keyof PlayerEventMap>(event: K, cb: (payload: PlayerEventMap[K]) => void) {
-		const set = this.listeners.get(String(event)) ?? new Set();
-		set.add(cb as unknown as (payload: unknown) => void);
-		this.listeners.set(String(event), set);
-		return () => {
-			set.delete(cb as unknown as (payload: unknown) => void);
-		};
-	}
-	destroy() {}
-	private emit(event: string, payload: unknown) {
-		for (const cb of this.listeners.get(event) ?? []) cb(payload);
-	}
+async function flushMicrotasks(turns = 20): Promise<void> {
+	for (let turn = 0; turn < turns; turn += 1) await Promise.resolve();
 }
 
 const available = await stackAvailable();
@@ -147,7 +85,7 @@ describe('RoomSession over real Supabase', () => {
 		}
 	});
 
-	it('syncs host commands to guest and recovers after disconnect', async () => {
+	it('syncs host commands to guest, computes position, and recovers after a real channel loss', async () => {
 		const host = await anonymousClient();
 		const guest = await anonymousClient();
 		clients.push(host.client, guest.client);
@@ -160,14 +98,15 @@ describe('RoomSession over real Supabase', () => {
 		const hostSession = new RoomSession({
 			transport: hostTransport,
 			clock: hostClock,
-			player: new FakePlayer(),
+			player: new FakePlayer(hostClock),
 			userId: host.userId,
 			nickname: 'Host'
 		});
+		const guestPlayer = new FakePlayer(guestClock);
 		const guestSession = new RoomSession({
 			transport: guestTransport,
 			clock: guestClock,
-			player: new FakePlayer(),
+			player: guestPlayer,
 			userId: guest.userId,
 			nickname: 'Guest'
 		});
@@ -187,18 +126,38 @@ describe('RoomSession over real Supabase', () => {
 		await expect.poll(() => guestSession.roomState?.status, { timeout: 5000 }).toBe('paused');
 		await expect.poll(() => guestSession.roomState?.anchorPosition, { timeout: 5000 }).toBe(12);
 
-		// Simulate a transport outage; the browser `online` event drives the recovery.
-		await guestTransport.disconnect();
-		guestSession.handleOnline();
-		await expect.poll(() => guestSession.status, { timeout: 5000 }).toBe('online');
+		// Position: the guest derives the current playhead from anchor + server time and
+		// drives its player towards it.
+		await hostSession.sendCommand({
+			type: 'set_source',
+			source: { type: 'youtube', videoId: 'dQw4w9WgXcQ' }
+		});
 		await expect
-			.poll(() => guestSession.roomState?.version ?? 0, { timeout: 5000 })
-			.toBeGreaterThanOrEqual(1);
+			.poll(() => guestSession.roomState?.source?.type, { timeout: 5000 })
+			.toBe('youtube');
+		await hostSession.sendCommand({ type: 'play', position: 15 });
+		await expect.poll(() => guestSession.roomState?.status, { timeout: 5000 }).toBe('playing');
 
-		// `seek` is debounced on the injected clock; a pause command is immediate and
-		// proves the recovered subscription still delivers host state.
+		guestClock.advance(10_000);
+		await flushMicrotasks();
+		const state = guestSession.roomState;
+		if (!state) throw new Error('guest state missing');
+		const computed = positionAt(state, guestSession.clockSync.serverNow());
+		expect(computed).toBeGreaterThan(15);
+		expect(computed).toBeLessThan(40);
+		expect(Math.abs(guestPlayer.getPosition() - computed)).toBeLessThan(3);
+
+		// Force a real socket loss; the transport status listener must schedule the
+		// retry by itself (no manual `handleOnline`), and recovery must complete in ≤ 5 s.
+		await guest.client.realtime.disconnect();
+		await expect.poll(() => guestSession.status, { timeout: 5000 }).toBe('reconnecting');
+		guestClock.advance(RECONNECT_RETRY_MS);
+		await flushMicrotasks();
+		await expect.poll(() => guestSession.status, { timeout: 5000 }).toBe('online');
+
 		await hostSession.sendCommand({ type: 'pause', position: 33 });
 		await expect.poll(() => guestSession.roomState?.anchorPosition, { timeout: 5000 }).toBe(33);
+		expect(guestSession.roomState?.version).toBeGreaterThan(state.version);
 
 		await guestSession.disconnect();
 		await hostSession.disconnect();
@@ -229,7 +188,7 @@ describe('RoomSession over real Supabase', () => {
 		await hostTransport.connect(created.roomId);
 
 		await hostTransport.sendChat({
-			v: 1,
+			v: PROTOCOL_VERSION,
 			id: randomUUID(),
 			nickname: 'Host',
 			text: 'hello',

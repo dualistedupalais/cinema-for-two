@@ -12,6 +12,8 @@ export const SNAPSHOT_POLL_MS = 30_000;
 export const CLOCK_SAMPLES_ON_ENTRY = 3;
 /** Delay before repeating the subscribe → buffer → snapshot entry after a channel loss. */
 export const RECONNECT_RETRY_MS = 1000;
+/** Consecutive snapshot failures that trigger a full re-entry instead of waiting for a broadcast. */
+export const SNAPSHOT_FAILURES_BEFORE_RECOVER = 2;
 export const SEEK_DEBOUNCE_MS = 250;
 export const SEEK_COOLDOWN_MS = 3000;
 export const ECHO_WINDOW_MS = 1000;

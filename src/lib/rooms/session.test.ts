@@ -1,80 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import type { Player, PlayerEventMap, PlayerStatus } from '../ports/player';
-import { HOST_ABSENT_CLAIM_MS, RECONNECT_RETRY_MS, SNAPSHOT_POLL_MS } from '../protocol/constants';
-import type { SnapshotResult, VideoSource } from '../protocol/schemas';
+import {
+	HOST_ABSENT_CLAIM_MS,
+	PROTOCOL_VERSION,
+	RECONNECT_RETRY_MS,
+	SNAPSHOT_POLL_MS
+} from '../protocol/constants';
+import type { SnapshotResult } from '../protocol/schemas';
 import { FakeClock } from '../testing/fake-clock';
+import { FakePlayer } from '../testing/fake-player';
 import { FakeTransportServer, FakeTransport } from '../testing/fake-transport';
 import { RoomSession } from './session.svelte';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000a1';
 const GUEST_ID = '00000000-0000-4000-8000-0000000000b2';
-
-class FakePlayer implements Player {
-	readonly capabilities = {
-		softRate: true,
-		timePrecisionSec: 0.01,
-		hideNativeControls: true,
-		reliableSeekEvent: true
-	};
-	status: PlayerStatus = 'idle';
-	position = 0;
-	duration: number | null = null;
-	rate = 1;
-	muted = false;
-	volume = 1;
-	private listeners = new Map<string, Set<(payload: unknown) => void>>();
-	load(_source: VideoSource) {
-		void _source;
-		this.status = 'ready';
-		this.emit('status', { status: 'ready' });
-		return Promise.resolve();
-	}
-	play() {
-		this.status = 'playing';
-		this.emit('status', { status: 'playing' });
-		this.emit('play', undefined);
-		return Promise.resolve();
-	}
-	pause() {
-		this.status = 'paused';
-		this.emit('status', { status: 'paused' });
-		this.emit('pause', undefined);
-	}
-	seek(positionSec: number) {
-		this.position = positionSec;
-		this.emit('seeked', { position: positionSec });
-	}
-	setRate(rate: number) {
-		this.rate = rate;
-	}
-	setMuted(muted: boolean) {
-		this.muted = muted;
-	}
-	setVolume(volume01: number) {
-		this.volume = volume01;
-	}
-	getPosition() {
-		return this.position;
-	}
-	getDuration() {
-		return this.duration;
-	}
-	getStatus() {
-		return this.status;
-	}
-	on<K extends keyof PlayerEventMap>(event: K, cb: (payload: PlayerEventMap[K]) => void) {
-		const set = this.listeners.get(String(event)) ?? new Set();
-		set.add(cb as unknown as (payload: unknown) => void);
-		this.listeners.set(String(event), set);
-		return () => {
-			set.delete(cb as unknown as (payload: unknown) => void);
-		};
-	}
-	destroy() {}
-	private emit(event: string, payload: unknown) {
-		for (const cb of this.listeners.get(event) ?? []) cb(payload);
-	}
-}
 
 async function flushMicrotasks(turns = 12): Promise<void> {
 	for (let turn = 0; turn < turns; turn += 1) await Promise.resolve();
@@ -94,7 +32,7 @@ async function joinedGuestSession() {
 	const session = new RoomSession({
 		transport: guestTransport,
 		clock,
-		player: new FakePlayer(),
+		player: new FakePlayer(clock),
 		userId: GUEST_ID,
 		nickname: 'Guest'
 	});
@@ -118,7 +56,7 @@ describe('RoomSession (FakeTransport)', () => {
 		const session = new RoomSession({
 			transport: guestTransport,
 			clock,
-			player: new FakePlayer(),
+			player: new FakePlayer(clock),
 			userId: GUEST_ID,
 			nickname: 'Guest'
 		});
@@ -144,7 +82,7 @@ describe('RoomSession (FakeTransport)', () => {
 		const guestSession = new RoomSession({
 			transport: guestTransport,
 			clock,
-			player: new FakePlayer(),
+			player: new FakePlayer(clock),
 			userId: GUEST_ID,
 			nickname: 'Guest'
 		});
@@ -167,7 +105,7 @@ describe('RoomSession (FakeTransport)', () => {
 		const session = new RoomSession({
 			transport,
 			clock,
-			player: new FakePlayer(),
+			player: new FakePlayer(clock),
 			userId: GUEST_ID,
 			nickname: 'Guest'
 		});
@@ -207,7 +145,7 @@ describe('RoomSession (FakeTransport)', () => {
 		const session = new RoomSession({
 			transport: guestTransport,
 			clock,
-			player: new FakePlayer(),
+			player: new FakePlayer(clock),
 			userId: GUEST_ID,
 			nickname: 'Guest',
 			onStateApplied: (state) => applied.push(state.version)
@@ -283,8 +221,29 @@ describe('RoomSession (FakeTransport)', () => {
 		expect(session.errorCode).toBe('room_not_found');
 	});
 
-	it('claims host after the host is absent longer than HOST_ABSENT_CLAIM_MS', async () => {
-		const { clock, server, hostRoom, session } = await joinedGuestSession();
+	it('claims host only after host presence is lost longer than HOST_ABSENT_CLAIM_MS', async () => {
+		const { clock, server, hostTransport, hostRoom, session } = await joinedGuestSession();
+		await hostTransport.connect(hostRoom.roomId);
+		await hostTransport.trackPresence({
+			v: PROTOCOL_VERSION,
+			nickname: 'Host',
+			joinedAtMs: 0,
+			fileStatus: 'none',
+			playerStatus: 'idle'
+		});
+		await flushMicrotasks();
+		expect(session.hostPresent).toBe(true);
+		expect(session.presence[HOST_ID]?.nickname).toBe('Host');
+
+		// A present host is never replaced, even after the absence timeout.
+		clock.advance(HOST_ABSENT_CLAIM_MS);
+		await flushMicrotasks();
+		expect(session.isHost).toBe(false);
+
+		await hostTransport.disconnect();
+		await flushMicrotasks();
+		expect(session.hostPresent).toBe(false);
+
 		const room = server.rooms.get(hostRoom.roomId);
 		if (!room) throw new Error('room missing');
 		room.members.delete(HOST_ID);
@@ -294,5 +253,100 @@ describe('RoomSession (FakeTransport)', () => {
 
 		expect(session.isHost).toBe(true);
 		expect(session.roomState?.hostId).toBe(GUEST_ID);
+	});
+
+	it('does not report online when the channel dies during the entry snapshot', async () => {
+		const clock = new FakeClock();
+		const server = new FakeTransportServer(clock);
+		const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
+		const hostRoom = await hostTransport.createRoom({
+			title: 'Test',
+			nickname: 'Host',
+			maxParticipants: 8
+		});
+		if (!('roomId' in hostRoom)) throw new Error('create failed');
+
+		const guestTransport = new FakeTransport(clock, { server, userId: GUEST_ID });
+		const originalSnapshot = guestTransport.getSnapshot.bind(guestTransport);
+		guestTransport.getSnapshot = async (roomId) => {
+			guestTransport.simulateDrop();
+			return originalSnapshot(roomId);
+		};
+		const session = new RoomSession({
+			transport: guestTransport,
+			clock,
+			player: new FakePlayer(clock),
+			userId: GUEST_ID,
+			nickname: 'Guest'
+		});
+
+		await session.joinByToken({ token: hostRoom.joinToken });
+		expect(session.status).toBe('reconnecting');
+
+		guestTransport.getSnapshot = originalSnapshot;
+		clock.advance(RECONNECT_RETRY_MS);
+		await flushMicrotasks();
+		expect(session.status).toBe('online');
+	});
+
+	it('re-enters after consecutive snapshot failures', async () => {
+		const { clock, guestTransport, session } = await joinedGuestSession();
+		const originalSnapshot = guestTransport.getSnapshot.bind(guestTransport);
+		guestTransport.getSnapshot = () => Promise.reject(new Error('snapshot failed'));
+
+		clock.advance(SNAPSHOT_POLL_MS);
+		await flushMicrotasks();
+		clock.advance(SNAPSHOT_POLL_MS);
+		await flushMicrotasks();
+		expect(session.status).toBe('reconnecting');
+
+		guestTransport.getSnapshot = originalSnapshot;
+		clock.advance(RECONNECT_RETRY_MS);
+		await flushMicrotasks();
+		expect(session.status).toBe('online');
+	});
+
+	it('leaves the joining state when the join RPC throws', async () => {
+		const clock = new FakeClock();
+		const server = new FakeTransportServer(clock);
+		const transport = new FakeTransport(clock, { server, userId: GUEST_ID });
+		transport.joinRoom = () => Promise.reject(new Error('network'));
+		const session = new RoomSession({
+			transport,
+			clock,
+			player: new FakePlayer(clock),
+			userId: GUEST_ID,
+			nickname: 'Guest'
+		});
+
+		await expect(
+			session.joinByToken({ token: '00000000000000000000000000000000' })
+		).rejects.toThrow('network');
+		expect(session.status).toBe('idle');
+		expect(session.errorCode).toBe('connection_failed');
+	});
+
+	it('stops timers, subscriptions, and the engine on destroy', async () => {
+		const { clock, hostTransport, hostRoom, guestTransport, session } = await joinedGuestSession();
+		expect(clock.pendingTimers()).toBeGreaterThan(0);
+		const versionBefore = session.roomState?.version;
+
+		session.destroy();
+		await flushMicrotasks();
+
+		expect(clock.pendingTimers()).toBe(0);
+		expect(session.engine).toBeNull();
+		expect(guestTransport.status).toBe('closed');
+
+		guestTransport.simulateDrop();
+		const hostResult = await hostTransport.applyCommand(hostRoom.roomId, versionBefore ?? 0, {
+			type: 'pause',
+			position: 4
+		});
+		expect(hostResult.ok).toBe(true);
+		await flushMicrotasks();
+
+		expect(session.status).toBe('closed');
+		expect(session.roomState?.version).toBe(versionBefore);
 	});
 });

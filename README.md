@@ -68,7 +68,7 @@ npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwri
 | `protocol` (типы, схемы, `positionAt`) | ✅ Zod-схемы источников/состояния/команд/presence/чата/RPC, безопасные парсеры, `positionAt`, unit-тесты |
 | `ports` (Clock, Player, Transport) | ✅ контракты без реализации; `sync` общается с миром только через них |
 | `sync` (ClockSync, SyncEngine) | ✅ |
-| `transport` + `rooms` (сессия, переподключение) | ✅ `SupabaseTransport` (private Realtime, Zod, RPC, presence), `RoomSession` (вход «подписка → буфер → снимок», восстановление, автопередача хоста); unit + integration |
+| `transport` + `rooms` (сессия, переподключение) | ✅ `SupabaseTransport` (private Realtime, Zod, RPC, presence), `RoomSession` (вход «подписка → буфер → снимок», восстановление, автопередача хоста); unit + integration. Production `Clock` и подключение сессии к маршрутам — T4.1 |
 | `players` (MP4, YouTube, VK) | ☐ не начато |
 | UI (главная, комната, чат) | ☐ не начато |
 | E2E и устойчивость | ☐ не начато |
