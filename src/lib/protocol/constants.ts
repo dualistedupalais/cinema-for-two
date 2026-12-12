@@ -8,6 +8,10 @@ export const MAX_PARTICIPANTS_MAX = 20;
 
 export const TICK_INTERVAL_MS = 500;
 export const SNAPSHOT_POLL_MS = 30_000;
+/** Clock samples taken back-to-back when entering the live room (docs/02-protocol.md §6.2). */
+export const CLOCK_SAMPLES_ON_ENTRY = 3;
+/** Delay before repeating the subscribe → buffer → snapshot entry after a channel loss. */
+export const RECONNECT_RETRY_MS = 1000;
 export const SEEK_DEBOUNCE_MS = 250;
 export const SEEK_COOLDOWN_MS = 3000;
 export const ECHO_WINDOW_MS = 1000;

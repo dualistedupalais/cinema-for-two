@@ -1,0 +1,417 @@
+import {
+	REALTIME_SUBSCRIBE_STATES,
+	type RealtimeChannel,
+	type SupabaseClient
+} from '@supabase/supabase-js';
+import { PRESENCE_MIN_INTERVAL_MS, PROTOCOL_VERSION } from '../protocol/constants';
+import { parseChatEvent, parsePresenceMeta, parseStateEvent } from '../protocol/parse';
+import {
+	commandResultSchema,
+	createRoomInputSchema,
+	createRoomResultSchema,
+	joinRoomInputSchema,
+	joinRoomResultSchema,
+	leaveRoomResultSchema,
+	roomCommandSchema,
+	serverTimeMsSchema,
+	snapshotResultSchema,
+	type ChatEvent,
+	type CommandResult,
+	type CreateRoomInput,
+	type CreateRoomResult,
+	type JoinRoomInput,
+	type JoinRoomResult,
+	type LeaveRoomResult,
+	type PresenceMeta,
+	type RoomCommand,
+	type SnapshotResult,
+	type StateEvent
+} from '../protocol/schemas';
+import type { Transport, TransportStatus, Unsubscribe } from '../ports/transport';
+import type { Database } from '../supabase/database.types';
+
+function clonePresence(
+	members: Readonly<Record<string, PresenceMeta>>
+): Record<string, PresenceMeta> {
+	const out: Record<string, PresenceMeta> = {};
+	for (const [key, value] of Object.entries(members)) out[key] = { ...value };
+	return out;
+}
+
+function logProtocolDrop(kind: string, code: string): void {
+	// No payload/token logging.
+	console.warn(`[transport] dropped ${kind}: ${code}`);
+}
+
+/**
+ * Realtime delivers `{ type, event, payload, meta }`; the service also adds its own
+ * `id` to the payload. Only protocol fields are handed to the strict Zod schemas.
+ */
+function readBroadcastPayload(message: unknown): Record<string, unknown> | null {
+	if (typeof message !== 'object' || message === null) return null;
+	const payload = (message as { payload?: unknown }).payload;
+	return typeof payload === 'object' && payload !== null && !Array.isArray(payload)
+		? (payload as Record<string, unknown>)
+		: null;
+}
+
+export interface SupabaseTransportOptions {
+	client: SupabaseClient<Database>;
+	/** Presence key (docs/02-protocol.md §4: userId). */
+	userId: string;
+	/** Called for unexpected protocol drops; defaults to console.warn (no payload). */
+	onProtocolDrop?: (kind: string, code: string) => void;
+}
+
+export class SupabaseTransport implements Transport {
+	readonly #client: SupabaseClient<Database>;
+	readonly #userId: string;
+	readonly #onProtocolDrop: (kind: string, code: string) => void;
+	#status: TransportStatus = 'idle';
+	#roomId: string | null = null;
+	#stateChannel: RealtimeChannel | null = null;
+	#liveChannel: RealtimeChannel | null = null;
+	#statusListeners = new Set<(status: TransportStatus) => void>();
+	#stateListeners = new Set<(event: StateEvent) => void>();
+	#presenceListeners = new Set<(members: Readonly<Record<string, PresenceMeta>>) => void>();
+	#chatListeners = new Set<(event: ChatEvent) => void>();
+	#lastPresence: PresenceMeta | null = null;
+	#lastPresenceSentAt = 0;
+	#pendingPresence: PresenceMeta | null = null;
+	#presenceTimer: ReturnType<typeof setTimeout> | null = null;
+	#dropped = new Set<string>();
+
+	constructor(options: SupabaseTransportOptions) {
+		this.#client = options.client;
+		this.#userId = options.userId;
+		this.#onProtocolDrop = options.onProtocolDrop ?? logProtocolDrop;
+	}
+
+	get status(): TransportStatus {
+		return this.#status;
+	}
+
+	async connect(roomId: string): Promise<void> {
+		if (this.#roomId === roomId && (this.#status === 'connecting' || this.#status === 'online')) {
+			return;
+		}
+		await this.disconnect();
+		this.#roomId = roomId;
+		this.#setStatus('connecting');
+		await this.#client.realtime.setAuth();
+
+		const stateChannel = this.#client.channel(`room:${roomId}:state`, {
+			config: { private: true }
+		});
+		const liveChannel = this.#client.channel(`room:${roomId}:live`, {
+			config: {
+				private: true,
+				broadcast: { self: false },
+				presence: { key: this.#userId }
+			}
+		});
+
+		stateChannel.on('broadcast', { event: 'state' }, (message) => {
+			const payload = readBroadcastPayload(message);
+			const parsed = parseStateEvent({ v: payload?.v, state: payload?.state });
+			if (!parsed.ok) {
+				this.#dropOnce(`state:${parsed.code}`, parsed.code);
+				return;
+			}
+			for (const listener of this.#stateListeners) listener(parsed.value);
+		});
+
+		liveChannel.on('broadcast', { event: 'chat' }, (message) => {
+			const payload = readBroadcastPayload(message);
+			const parsed = parseChatEvent({
+				v: payload?.v,
+				id: payload?.id,
+				nickname: payload?.nickname,
+				text: payload?.text,
+				ts: payload?.ts
+			});
+			if (!parsed.ok) {
+				this.#dropOnce(`chat:${parsed.code}`, parsed.code);
+				return;
+			}
+			for (const listener of this.#chatListeners) listener(parsed.value);
+		});
+
+		liveChannel.on('presence', { event: 'sync' }, () => {
+			this.#emitPresence(liveChannel);
+		});
+
+		this.#stateChannel = stateChannel;
+		this.#liveChannel = liveChannel;
+
+		try {
+			await Promise.all([
+				this.#subscribeChannel(stateChannel, 'state'),
+				this.#subscribeChannel(liveChannel, 'live')
+			]);
+		} catch (error) {
+			// A failed connect must not leave half-subscribed channels behind.
+			await this.#removeChannels([stateChannel, liveChannel]);
+			if (this.#stateChannel === stateChannel) this.#stateChannel = null;
+			if (this.#liveChannel === liveChannel) this.#liveChannel = null;
+			this.#roomId = null;
+			this.#setStatus('closed');
+			throw error;
+		}
+
+		if (this.#roomId === roomId) this.#setStatus('online');
+	}
+
+	async disconnect(): Promise<void> {
+		this.#clearPresenceTimer();
+		this.#pendingPresence = null;
+		this.#lastPresence = null;
+		this.#lastPresenceSentAt = 0;
+		const channels = [this.#stateChannel, this.#liveChannel].filter(
+			(channel): channel is RealtimeChannel => channel !== null
+		);
+		this.#stateChannel = null;
+		this.#liveChannel = null;
+		this.#roomId = null;
+		await this.#removeChannels(channels);
+		this.#setStatus('closed');
+	}
+
+	onStatusChange(listener: (status: TransportStatus) => void): Unsubscribe {
+		this.#statusListeners.add(listener);
+		return () => {
+			this.#statusListeners.delete(listener);
+		};
+	}
+
+	onState(listener: (event: StateEvent) => void): Unsubscribe {
+		this.#stateListeners.add(listener);
+		return () => {
+			this.#stateListeners.delete(listener);
+		};
+	}
+
+	onPresence(listener: (members: Readonly<Record<string, PresenceMeta>>) => void): Unsubscribe {
+		this.#presenceListeners.add(listener);
+		return () => {
+			this.#presenceListeners.delete(listener);
+		};
+	}
+
+	onChat(listener: (event: ChatEvent) => void): Unsubscribe {
+		this.#chatListeners.add(listener);
+		return () => {
+			this.#chatListeners.delete(listener);
+		};
+	}
+
+	async trackPresence(meta: PresenceMeta): Promise<void> {
+		this.#pendingPresence = { ...meta };
+		await this.#flushPresence();
+	}
+
+	async sendChat(event: ChatEvent): Promise<void> {
+		const parsed = parseChatEvent(event);
+		if (!parsed.ok) return;
+		const channel = this.#liveChannel;
+		if (!channel) return;
+		await channel.send({ type: 'broadcast', event: 'chat', payload: parsed.value });
+	}
+
+	async serverTimeMs(): Promise<number> {
+		const { data, error } = await this.#client.rpc('server_time_ms');
+		if (error) throw error;
+		const parsed = serverTimeMsSchema.safeParse(data);
+		if (!parsed.success) throw new Error('invalid_server_time');
+		return parsed.data;
+	}
+
+	async createRoom(input: CreateRoomInput): Promise<CreateRoomResult> {
+		const safeInput = createRoomInputSchema.safeParse(input);
+		if (!safeInput.success) return { ok: false, code: 'invalid_input', serverNowMs: 0 };
+		const { data, error } = await this.#client.rpc('create_room', {
+			title: safeInput.data.title,
+			nickname: safeInput.data.nickname,
+			max_participants: safeInput.data.maxParticipants
+		});
+		if (error) throw error;
+		const parsed = createRoomResultSchema.safeParse(data);
+		if (!parsed.success) throw new Error('invalid_create_room_result');
+		return parsed.data;
+	}
+
+	async joinRoom(input: JoinRoomInput): Promise<JoinRoomResult> {
+		const safeInput = joinRoomInputSchema.safeParse(input);
+		if (!safeInput.success) return { ok: false, code: 'invalid_input', serverNowMs: 0 };
+		const { data, error } = await this.#client.rpc('join_room', {
+			token: safeInput.data.token,
+			nickname: safeInput.data.nickname
+		});
+		if (error) throw error;
+		const parsed = joinRoomResultSchema.safeParse(data);
+		if (!parsed.success) throw new Error('invalid_join_room_result');
+		return parsed.data;
+	}
+
+	async getSnapshot(roomId: string): Promise<SnapshotResult> {
+		const { data, error } = await this.#client.rpc('get_room_snapshot', { roomId });
+		if (error) throw error;
+		const parsed = snapshotResultSchema.safeParse(data);
+		if (!parsed.success) throw new Error('invalid_snapshot_result');
+		return parsed.data;
+	}
+
+	async applyCommand(
+		roomId: string,
+		expectedVersion: number,
+		command: RoomCommand
+	): Promise<CommandResult> {
+		const safeCommand = roomCommandSchema.safeParse(command);
+		if (!safeCommand.success) return { ok: false, code: 'invalid_command', serverNowMs: 0 };
+		const { data, error } = await this.#client.rpc('apply_room_command', {
+			roomId,
+			expectedVersion,
+			command: safeCommand.data
+		});
+		if (error) throw error;
+		const parsed = commandResultSchema.safeParse(data);
+		if (!parsed.success) throw new Error('invalid_command_result');
+		return parsed.data;
+	}
+
+	async claimHost(roomId: string): Promise<CommandResult> {
+		const { data, error } = await this.#client.rpc('claim_host', { roomId });
+		if (error) throw error;
+		const parsed = commandResultSchema.safeParse(data);
+		if (!parsed.success) throw new Error('invalid_claim_host_result');
+		return parsed.data;
+	}
+
+	async leaveRoom(roomId: string): Promise<LeaveRoomResult> {
+		const { data, error } = await this.#client.rpc('leave_room', { roomId });
+		if (error) return { ok: true };
+		const parsed = leaveRoomResultSchema.safeParse(data);
+		return parsed.success ? parsed.data : { ok: true };
+	}
+
+	#dropOnce(key: string, code: string): void {
+		if (this.#dropped.has(key)) return;
+		this.#dropped.add(key);
+		this.#onProtocolDrop('payload', code);
+	}
+
+	#setStatus(status: TransportStatus): void {
+		if (this.#status === status) return;
+		this.#status = status;
+		for (const listener of this.#statusListeners) listener(status);
+	}
+
+	async #subscribeChannel(channel: RealtimeChannel, label: 'state' | 'live'): Promise<void> {
+		await new Promise<void>((resolve, reject) => {
+			let settled = false;
+			channel.subscribe((status, err) => {
+				if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
+					if (!settled) {
+						settled = true;
+						resolve();
+					}
+					if (this.#roomId) this.#setStatus('online');
+					return;
+				}
+				if (
+					status === REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR ||
+					status === REALTIME_SUBSCRIBE_STATES.TIMED_OUT
+				) {
+					if (!settled) {
+						settled = true;
+						reject(err ?? new Error(`${label}_channel_${status.toLowerCase()}`));
+					} else {
+						this.#setStatus('reconnecting');
+					}
+					return;
+				}
+				if (status === REALTIME_SUBSCRIBE_STATES.CLOSED) {
+					if (!settled) {
+						settled = true;
+						reject(err ?? new Error(`${label}_channel_closed`));
+					} else if (this.#status !== 'closed') {
+						this.#setStatus('reconnecting');
+					}
+				}
+			});
+		});
+	}
+
+	#emitPresence(channel: RealtimeChannel): void {
+		const state = channel.presenceState<Record<string, unknown>>();
+		const members: Record<string, PresenceMeta> = {};
+		for (const [key, presences] of Object.entries(state)) {
+			const last = presences.at(-1);
+			if (!last) continue;
+			const raw = last as Record<string, unknown>;
+			const parsed = parsePresenceMeta({
+				v: raw.v ?? PROTOCOL_VERSION,
+				nickname: raw.nickname,
+				joinedAtMs: raw.joinedAtMs,
+				fileStatus: raw.fileStatus,
+				playerStatus: raw.playerStatus
+			});
+			if (!parsed.ok) {
+				this.#dropOnce(`presence:${parsed.code}`, parsed.code);
+				continue;
+			}
+			members[key] = parsed.value;
+		}
+		const snapshot = clonePresence(members);
+		for (const listener of this.#presenceListeners) listener(snapshot);
+	}
+
+	async #flushPresence(): Promise<void> {
+		const channel = this.#liveChannel;
+		const meta = this.#pendingPresence;
+		if (!channel || !meta) return;
+		const now = Date.now();
+		const waitMs =
+			this.#lastPresenceSentAt === 0
+				? 0
+				: this.#lastPresenceSentAt + PRESENCE_MIN_INTERVAL_MS - now;
+		if (waitMs > 0) {
+			if (this.#presenceTimer) return;
+			this.#presenceTimer = setTimeout(() => {
+				this.#presenceTimer = null;
+				void this.#flushPresence().catch(() => {});
+			}, waitMs);
+			return;
+		}
+		this.#pendingPresence = null;
+		if (
+			this.#lastPresence &&
+			this.#lastPresence.nickname === meta.nickname &&
+			this.#lastPresence.joinedAtMs === meta.joinedAtMs &&
+			this.#lastPresence.fileStatus === meta.fileStatus &&
+			this.#lastPresence.playerStatus === meta.playerStatus &&
+			this.#lastPresence.v === meta.v
+		) {
+			return;
+		}
+		this.#lastPresence = { ...meta };
+		this.#lastPresenceSentAt = now;
+		await channel.track(meta);
+	}
+
+	#clearPresenceTimer(): void {
+		if (!this.#presenceTimer) return;
+		clearTimeout(this.#presenceTimer);
+		this.#presenceTimer = null;
+	}
+
+	async #removeChannels(channels: RealtimeChannel[]): Promise<void> {
+		for (const channel of channels) {
+			try {
+				await this.#client.removeChannel(channel);
+			} catch {
+				// Best effort; channel may already be closed.
+			}
+		}
+	}
+}
