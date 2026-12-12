@@ -7,6 +7,10 @@ import { sveltekit } from '@sveltejs/kit/vite';
 export default defineConfig({
 	// `PUBLIC_` mirrors SvelteKit's public-env convention; only these values reach the bundle.
 	envPrefix: ['PUBLIC_', 'VITE_'],
+	// Keep the browser test runner from reloading when Video.js elements are first imported.
+	optimizeDeps: {
+		include: ['@videojs/html/video/player', '@videojs/html/ui/container']
+	},
 	plugins: [
 		tailwindcss(),
 		sveltekit({

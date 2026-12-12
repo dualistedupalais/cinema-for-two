@@ -669,7 +669,7 @@ Review protocol/schema changes against docs/02-protocol.md + docs/03-data-and-se
 | T2.2 ClockSync | ✅ | #3 | — |
 | T2.3 SyncEngine и тестовые двойники | ✅ | #4 | — |
 | T2.4 SupabaseTransport и RoomSession | ✅ | #5 | — |
-| T3.1 Локальный MP4, отпечаток, фабрика | ☐ | — | — |
+| T3.1 Локальный MP4, отпечаток, фабрика | ✅ | #6 | — |
 | T3.2 YouTube | ☐ | — | — |
 | T3.3 VK Видео (за флагом) | ☐ | — | — |
 | T4.1 Сессия комнаты, вход и создание | ☐ | — | — |

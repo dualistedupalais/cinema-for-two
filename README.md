@@ -2,7 +2,7 @@
 
 Веб-приложение для синхронного просмотра видео: участники заходят в комнату по ссылке, и воспроизведение (пауза, перемотка, смена видео) синхронизируется у всех. Видео не загружается на сервер: источники — YouTube, VK Видео и локальный MP4-файл у каждого участника.
 
-> **Статус: каркас + БД-фундамент + протокол + ядро синхронизации + транспорт и сессия комнаты.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, порты, `ClockSync`, `SyncEngine`, `SupabaseTransport`, `RoomSession`, `FakeClock`, `FakePlayer`, `FakeTransport` реализованы, `players`, UI и остальная бизнес-логика ещё не реализованы. Остальные документы фиксируют **целевое состояние** и нормативные правила. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
+> **Статус: каркас + БД-фундамент + протокол + ядро синхронизации + транспорт и сессия комнаты + локальный MP4-плеер.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, порты, `ClockSync`, `SyncEngine`, `SupabaseTransport`, `RoomSession`, `FakeClock`, `FakePlayer`, `FakeTransport` и адаптер локального MP4 (Video.js 10, отпечаток файла, фабрика) реализованы, YouTube/VK, UI и остальная бизнес-логика ещё не реализованы. Остальные документы фиксируют **целевое состояние** и нормативные правила. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
 
 **Публичный запуск: не выполнен.**
 
@@ -36,7 +36,7 @@ npm run dev
 Проверки:
 
 ```bash
-npm run verify        # быстрый цикл: check + lint + test:unit + build
+npm run verify        # быстрый цикл: check + lint + test:unit + build + проверка бандла
 npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwright)
 ```
 
@@ -69,7 +69,7 @@ npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwri
 | `ports` (Clock, Player, Transport) | ✅ контракты без реализации; `sync` общается с миром только через них |
 | `sync` (ClockSync, SyncEngine) | ✅ |
 | `transport` + `rooms` (сессия, переподключение) | ✅ `SupabaseTransport` (private Realtime, Zod, RPC, presence), `RoomSession` (вход «подписка → буфер → снимок», восстановление, автопередача хоста); unit + integration. Production `Clock` и подключение сессии к маршрутам — T4.1 |
-| `players` (MP4, YouTube, VK) | ☐ не начато |
+| `players` (MP4, YouTube, VK) | 🟡 MP4 ✅: Video.js 10 адаптер, отпечаток файла, фабрика, контрактный набор тестов; YouTube/VK — T3.2/T3.3 |
 | UI (главная, комната, чат) | ☐ не начато |
 | E2E и устойчивость | ☐ не начато |
 | Деплой, CSP, observability (no external telemetry) | ☐ не начато |

@@ -13,7 +13,7 @@
 | Soak | скрипт (`scripts/test-soak.mjs`; целевое расширение — `scripts/soak.ts`, см. T5.2) | Дрейф за 10+ минут с эмулируемыми помехами. **Сейчас — заглушка `TODO(T5.2)`** | `npm run test:soak` (вручную/по расписанию; пока не proof) | `scripts/` |
 | Ручная матрица | чек-лист | Реальные браузеры и устройства; по желанию перед анонсом, merge не блокирует | — | `docs/06-deployment.md` §8 |
 
-`npm run verify` = `check` + `lint` + `test:unit` + `build`. `npm run verify:full` = `verify` + `test:db` + `test:integration` + `test:e2e`. `npm run docs:links` checks relative links and anchors in repository Markdown.
+`npm run verify` = `check` + `lint` + `test:unit` + `build` + `check:bundle` (production-бандл не должен содержать `FakePlayer`/`FakeTransport`/`__cft`). `npm run verify:full` = `verify` + `test:db` + `test:integration` + `test:e2e`. `npm run docs:links` checks relative links and anchors in repository Markdown.
 
 ## 2. Правила
 
@@ -46,6 +46,8 @@
 **Парсеры URL:** YouTube (все формы), VK (все формы, с `hash`), враждебные строки (`javascript:`, чужие домены, подмена хоста `youtube.com.evil.test`, юникод-омографы, слишком длинные).
 
 **Отпечаток:** детерминированность; чувствительность к размеру и изменению в начале/середине/конце; малые файлы (≤ 8 МиБ — целиком); корректность на пустом/малом файле.
+
+**Адаптеры `Player`:** общий контрактный набор `src/lib/players/contract.test-suite.ts` (capabilities, idle → loading → ready, duration, play/pause/seek события, rate/volume/mute, отписка). Он гоняется для `FakePlayer` в node-проекте Vitest и для `VideoJsLocalPlayer` в browser-проекте на встроенной 1-секундной MP4-фикстуре; полный пользовательский сценарий с `sample.mp4` проверяет `tests/e2e/mp4-adapter.spec.ts`.
 
 **Чат:** лимит длины, лимит частоты отправки, игнор флудера, рендер как текст (нет HTML).
 
