@@ -26,7 +26,15 @@ export const ru = {
 			'YouTube не может воспроизвести видео из-за настроек встраивания. Попробуйте позже или откройте видео на YouTube.',
 		youtubePlaybackError: 'Ошибка воспроизведения YouTube.',
 		youtubeLoadFailed: 'Не удалось загрузить YouTube-плеер. Проверьте подключение к сети.',
-		youtubeLiveUnsupported: 'Прямые трансляции YouTube не поддерживаются.'
+		youtubeLiveUnsupported: 'Прямые трансляции YouTube не поддерживаются.',
+		vkInvalidSource: 'VK-адаптер принимает только source.type = vk.',
+		vkScriptFailed: 'Не удалось загрузить VK-плеер. Проверьте подключение к сети.',
+		vkInitTimeout:
+			'VK-плеер не запустился. В Firefox и Safari виджет VK может блокироваться защитой от трекинга — откройте сайт в Chrome или Edge.',
+		vkPlaybackError: 'Ошибка воспроизведения VK Видео.',
+		vkLiveUnsupported: 'Прямые трансляции VK не поддерживаются.',
+		vkFeatureDisabled: 'Источник VK Видео отключён (PUBLIC_FEATURE_VK).',
+		vkEmbedTitle: 'VK Видео'
 	},
 	dev: {
 		playerTitle: 'Проверка адаптера MP4',

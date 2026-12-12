@@ -47,8 +47,8 @@ Dev и prod — разные проекты Supabase. **Доступ к конс
 
 ```
 default-src 'self';
-script-src 'self' https://www.youtube.com https://s.ytimg.com https://vk.ru https://vk.com;
-frame-src https://www.youtube.com https://www.youtube-nocookie.com https://vk.ru https://vk.com https://vkvideo.ru;
+script-src 'self' https://www.youtube.com https://s.ytimg.com https://vk.ru;
+frame-src https://www.youtube.com https://www.youtube-nocookie.com https://vk.ru;
 connect-src 'self' https://*.supabase.co wss://*.supabase.co;
 img-src 'self' data: blob: https://i.ytimg.com;
 media-src 'self' blob:;
@@ -56,7 +56,7 @@ style-src 'self' 'unsafe-inline';
 object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
 ```
 
-Нюансы: инлайновый загрузочный скрипт SvelteKit требует хэша/nonce. В текущем SvelteKit v3 scaffold конфигурация Kit передаётся в `sveltekit(config)` в `vite.config.ts`; использовать `sveltekit({ csp: … })`, а не `svelte.config.js`. `frame-ancestors` не работает в `<meta>` — только заголовком; домены VK сверить по факту; для локального Supabase в dev CSP не применяется.
+Нюансы: инлайновый загрузочный скрипт SvelteKit требует хэша/nonce. В текущем SvelteKit v3 scaffold конфигурация Kit передаётся в `sveltekit(config)` в `vite.config.ts`; использовать `sveltekit({ csp: … })`, а не `svelte.config.js`. `frame-ancestors` не работает в `<meta>` — только заголовком; для локального Supabase в dev CSP не применяется. VK: скрипт и iframe грузятся только с `https://vk.ru` — `vk.com`/`vkvideo.ru` встречаются лишь в пользовательских ссылках и не подключаются; итоговую CSP сверить в T6.1 по реальным нарушениям.
 
 ## 4. Supabase
 

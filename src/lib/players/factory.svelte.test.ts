@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { VideoSource } from '../protocol/schemas';
-import { createPlayer, PlayerUnsupportedError } from './factory';
+import { createPlayer, isVkEnabled } from './factory';
 import { VideoJsLocalPlayer } from './videojs-local';
 import { YouTubePlayer } from './youtube';
 
@@ -41,12 +41,12 @@ describe('createPlayer', () => {
 		player.destroy();
 	});
 
-	it('does not pretend VK exists outside the E2E seam', async () => {
+	it('gates VK behind PUBLIC_FEATURE_VK and keeps the server schema independent', async () => {
+		expect(isVkEnabled(undefined)).toBe(false);
+		expect(isVkEnabled('0')).toBe(false);
+		expect(isVkEnabled('1')).toBe(true);
+
 		const vk: VideoSource = { type: 'vk', ownerId: '-1', videoId: '2' };
-		await expect(createPlayer(vk)).rejects.toBeInstanceOf(PlayerUnsupportedError);
-		await expect(createPlayer(vk)).rejects.toMatchObject({
-			code: 'player_not_implemented',
-			sourceType: 'vk'
-		});
+		await expect(createPlayer(vk)).rejects.toMatchObject({ code: 'vk_feature_disabled' });
 	});
 });

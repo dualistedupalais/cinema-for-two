@@ -99,10 +99,12 @@ async function correctionEngine(
 	status: 'playing' | 'paused',
 	position: number,
 	drift: number,
-	player?: FakePlayer
+	preset?: 'mp4' | 'youtube' | 'vk'
 ) {
-	const made = makeEngine({ player });
-	const { engine, player: actualPlayer, clock } = made;
+	const clock = new FakeClock();
+	const player = preset ? new FakePlayer(clock, { preset }) : undefined;
+	const made = makeEngine({ player, clock });
+	const { engine, player: actualPlayer } = made;
 	const anchorAtMs = clock.mono();
 	await engine.applyState(makeState({ version: 1, status, anchorPosition: position, anchorAtMs }));
 	resetCalls(actualPlayer);
@@ -193,6 +195,20 @@ describe('SyncEngine correction', () => {
 		await made.engine.tick();
 		expect(made.seek).not.toHaveBeenCalled();
 		expect(made.setRate).toHaveBeenCalledWith(0.95);
+	});
+
+	it('VK profile: 1 s precision raises thresholds and disables soft rate', async () => {
+		const within = await correctionEngine('playing', 0, 1.5, 'vk');
+		await within.engine.tick();
+		expect(within.setRate).not.toHaveBeenCalled();
+		expect(within.seek).not.toHaveBeenCalled();
+		within.engine.destroy();
+
+		const beyond = await correctionEngine('playing', 0, 2.5, 'vk');
+		await beyond.engine.tick();
+		expect(beyond.seek).toHaveBeenCalledWith(0);
+		expect(beyond.setRate).not.toHaveBeenCalled();
+		beyond.engine.destroy();
 	});
 
 	it('does no correction while buffering/ad/loading and resyncs when playing returns', async () => {
