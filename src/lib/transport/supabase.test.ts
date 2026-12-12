@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it } from 'vitest';
-import { PROTOCOL_VERSION } from '../protocol/constants';
-import type { ChatEvent, RoomState } from '../protocol/schemas';
+import { describe, expect, it, vi } from 'vitest';
+import { PRESENCE_MIN_INTERVAL_MS, PROTOCOL_VERSION } from '../protocol/constants';
+import type { ChatEvent, PresenceMeta, RoomState } from '../protocol/schemas';
 import type { Database } from '../supabase/database.types';
 import { SupabaseTransport } from './supabase';
 
@@ -17,6 +17,7 @@ class FakeChannel {
 	readonly options: ChannelOptions;
 	readonly sent: unknown[] = [];
 	readonly tracked: unknown[] = [];
+	failTrack: Error | null = null;
 	presence: Record<string, unknown[]> = {};
 	private readonly callbacks = new Set<SubscribeCallback>();
 	private readonly handlers = new Map<string, BroadcastHandler[]>();
@@ -50,6 +51,11 @@ class FakeChannel {
 
 	track(meta: unknown): Promise<'ok'> {
 		this.tracked.push(meta);
+		if (this.failTrack) {
+			const error = this.failTrack;
+			this.failTrack = null;
+			return Promise.reject(error);
+		}
 		return Promise.resolve('ok');
 	}
 
@@ -70,15 +76,21 @@ interface FakeClientResult {
 	client: SupabaseClient<Database>;
 	channels: FakeChannel[];
 	setAuthCalls: () => number;
+	failNextAuth: () => void;
 }
 
 function makeClient(): FakeClientResult {
 	const channels: FakeChannel[] = [];
 	let authCalls = 0;
+	let authFailures = 0;
 	const client = {
 		realtime: {
 			setAuth: () => {
 				authCalls += 1;
+				if (authFailures > 0) {
+					authFailures -= 1;
+					return Promise.reject(new Error('auth failed'));
+				}
 				return Promise.resolve();
 			}
 		},
@@ -93,7 +105,25 @@ function makeClient(): FakeClientResult {
 		},
 		rpc: () => Promise.resolve({ data: null, error: null })
 	} as unknown as SupabaseClient<Database>;
-	return { client, channels, setAuthCalls: () => authCalls };
+	return {
+		client,
+		channels,
+		setAuthCalls: () => authCalls,
+		failNextAuth: () => {
+			authFailures += 1;
+		}
+	};
+}
+
+function presenceMeta(overrides: Partial<PresenceMeta> = {}): PresenceMeta {
+	return {
+		v: PROTOCOL_VERSION,
+		nickname: 'Guest',
+		joinedAtMs: 1,
+		fileStatus: 'none',
+		playerStatus: 'idle',
+		...overrides
+	};
 }
 
 const ROOM_ID = '00000000-0000-4000-8000-000000000001';
@@ -276,5 +306,57 @@ describe('SupabaseTransport', () => {
 		stateChannel.emit('CHANNEL_ERROR', new Error('subscribe failed'));
 		await expect(connecting).rejects.toThrow('subscribe failed');
 		expect(transport.status).toBe('closed');
+	});
+
+	it('closes after a setup failure so a later connect can succeed', async () => {
+		const fake = makeClient();
+		const transport = new SupabaseTransport({ client: fake.client, userId: 'user' });
+		fake.failNextAuth();
+
+		await expect(transport.connect(ROOM_ID)).rejects.toThrow('auth failed');
+		expect(transport.status).toBe('closed');
+
+		const connecting = transport.connect(ROOM_ID);
+		await flush();
+		const stateChannel = fake.channels.find((channel) => channel.topic.endsWith(':state'));
+		const liveChannel = fake.channels.find((channel) => channel.topic.endsWith(':live'));
+		if (!stateChannel || !liveChannel) throw new Error('channels were not created');
+		stateChannel.emit('SUBSCRIBED');
+		liveChannel.emit('SUBSCRIBED');
+		await connecting;
+
+		expect(transport.status).toBe('online');
+	});
+
+	it('retries a presence track that fails instead of marking it as sent', async () => {
+		const { transport, liveChannel } = await connected();
+		const meta = presenceMeta();
+		vi.useFakeTimers();
+		try {
+			liveChannel.failTrack = new Error('rate limited');
+			await expect(transport.trackPresence(meta)).rejects.toThrow('rate limited');
+			expect(liveChannel.tracked).toEqual([meta]);
+
+			await vi.advanceTimersByTimeAsync(PRESENCE_MIN_INTERVAL_MS);
+			expect(liveChannel.tracked).toEqual([meta, meta]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('skips an identical presence update once it was sent', async () => {
+		const { transport, liveChannel } = await connected();
+		const meta = presenceMeta();
+		vi.useFakeTimers();
+		try {
+			await transport.trackPresence(meta);
+			await transport.trackPresence(meta);
+			expect(liveChannel.tracked).toEqual([meta]);
+
+			await vi.advanceTimersByTimeAsync(PRESENCE_MIN_INTERVAL_MS);
+			expect(liveChannel.tracked).toEqual([meta]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

@@ -81,8 +81,10 @@ export class RoomSession {
 	#recoveryCancel: (() => void) | null = null;
 	#recoverInFlight = false;
 	#snapshotTickRunning = false;
+	#snapshotPollToken = 0;
 	#snapshotFailures = 0;
 	#joinedAtMs: number | null = null;
+	#lastPresence: PresenceMeta | null = null;
 	#e2eHookInstalled = false;
 	#onNotice?: (notice: SyncNotice | 'room_not_found' | 'room_closed') => void;
 	#onStateApplied?: (state: RoomState) => void;
@@ -271,7 +273,21 @@ export class RoomSession {
 			fileStatus: meta.fileStatus,
 			playerStatus: meta.playerStatus
 		};
+		// Remember the real local presence: re-entry after a transport reconnect must not
+		// overwrite it with the idle defaults.
+		this.#lastPresence = full;
 		void this.#transport.trackPresence(full).catch(() => {});
+	}
+
+	#sendPresence(): void {
+		const meta: PresenceMeta = this.#lastPresence ?? {
+			v: PROTOCOL_VERSION,
+			nickname: this.nickname,
+			joinedAtMs: this.#joinedAtMs ?? Date.now(),
+			fileStatus: 'none',
+			playerStatus: 'idle'
+		};
+		void this.#transport.trackPresence(meta).catch(() => {});
 	}
 
 	handleVisibilityChange(): void {
@@ -287,7 +303,10 @@ export class RoomSession {
 		this.leaveBestEffort();
 	}
 
-	/** docs/01 §5.5: any wake-up repeats the subscribe → snapshot entry. */
+	/**
+	 * docs/01 §5.5: a dead transport repeats the full subscribe → snapshot entry; if the
+	 * socket still reports `online`, a suspended tab only needs a fresh snapshot.
+	 */
 	#wake(): void {
 		if (this.#destroyed || !this.roomId) return;
 		if (this.status === 'closed' || this.status === 'syncing') return;
@@ -330,6 +349,10 @@ export class RoomSession {
 			await this.#transport.connect(roomId);
 		} catch {
 			if (this.#destroyed || generation !== this.#connectGeneration) return;
+			// A private-channel join is denied for non-members, so a subscribe failure alone
+			// cannot distinguish "offline" from "removed from the room". Ask the RPC.
+			if (await this.#closeIfRemoved(roomId, generation)) return;
+			if (this.#destroyed || generation !== this.#connectGeneration) return;
 			this.errorCode = 'connection_failed';
 			this.status = 'reconnecting';
 			this.#scheduleRecover();
@@ -338,6 +361,49 @@ export class RoomSession {
 		if (this.#destroyed || generation !== this.#connectGeneration) return;
 
 		await this.#syncSnapshotAndFlush(roomId, generation);
+	}
+
+	/**
+	 * `get_room_snapshot` is security definer, so it reports `not_member`/`room_not_found`
+	 * even when the private channel cannot be joined. Returns true when the session closed.
+	 */
+	async #closeIfRemoved(roomId: string, generation: number): Promise<boolean> {
+		let raw: SnapshotResult;
+		try {
+			raw = await this.#transport.getSnapshot(roomId);
+		} catch {
+			return false;
+		}
+		const parsed = snapshotResultSchema.safeParse(raw);
+		if (!parsed.success || !isFailure(parsed.data)) return false;
+		const code = parsed.data.code;
+		if (code !== 'room_not_found' && code !== 'not_member') return false;
+		if (this.#destroyed || generation !== this.#connectGeneration) return true;
+		this.#goClosed(code);
+		return true;
+	}
+
+	/** Applies state during recovery; a failing adapter becomes a retry, not a stuck entry. */
+	async #applyStateForRecovery(state: RoomState, generation: number): Promise<boolean> {
+		try {
+			await this.#engine?.applyState(state);
+		} catch {
+			if (this.#destroyed || generation !== this.#connectGeneration) return false;
+			this.errorCode = 'player_error';
+			this.status = 'reconnecting';
+			this.#scheduleRecover();
+			return false;
+		}
+		return !this.#destroyed && generation === this.#connectGeneration;
+	}
+
+	#applyInBackground(state: RoomState): void {
+		const engine = this.#engine;
+		if (!engine) return;
+		void engine.applyState(state).catch(() => {
+			if (this.#destroyed || this.status === 'closed') return;
+			this.errorCode = 'player_error';
+		});
 	}
 
 	async #syncSnapshotAndFlush(roomId: string, generation: number): Promise<void> {
@@ -382,16 +448,14 @@ export class RoomSession {
 		this.#ensureEngine(roomId);
 		this.#engine?.setHostPresent(this.hostPresent);
 		this.#engine?.start();
-		await this.#engine?.applyState(snapshot.state);
-		if (this.#destroyed || generation !== this.#connectGeneration) return;
+		if (!(await this.#applyStateForRecovery(snapshot.state, generation))) return;
 
 		const buffered = this.#bufferedState.splice(0);
 		this.#buffering = false;
 		for (const event of buffered) {
 			if (this.#destroyed || generation !== this.#connectGeneration) return;
 			if (event.state.version > (this.roomState?.version ?? -1)) {
-				await this.#engine?.applyState(event.state);
-				if (this.#destroyed || generation !== this.#connectGeneration) return;
+				if (!(await this.#applyStateForRecovery(event.state, generation))) return;
 				this.roomState = cloneState(event.state);
 				this.#onStateApplied?.(event.state);
 			}
@@ -409,15 +473,7 @@ export class RoomSession {
 		this.status = 'online';
 		this.#cancelRecovery();
 		this.#startSnapshotPoll(roomId, generation);
-		void this.#transport
-			.trackPresence({
-				v: PROTOCOL_VERSION,
-				nickname: this.nickname,
-				joinedAtMs: this.#joinedAtMs ?? Date.now(),
-				fileStatus: 'none',
-				playerStatus: 'idle'
-			})
-			.catch(() => {});
+		this.#sendPresence();
 	}
 
 	/** docs/02-protocol.md §6.2: a few back-to-back measurements on entry. */
@@ -466,7 +522,7 @@ export class RoomSession {
 		this.roomState = cloneState(event.state);
 		this.#engine?.setHostPresent(this.hostPresent);
 		this.#onStateApplied?.(event.state);
-		void this.#engine?.applyState(event.state);
+		this.#applyInBackground(event.state);
 	}
 
 	#handleTransportStatus(status: TransportStatus): void {
@@ -533,6 +589,7 @@ export class RoomSession {
 		if (this.#destroyed || generation !== this.#connectGeneration) return;
 		if (this.status === 'closed') return;
 		if (this.#snapshotTickRunning) return;
+		const pollToken = ++this.#snapshotPollToken;
 		this.#snapshotTickRunning = true;
 		try {
 			const t0 = this.#clock.mono();
@@ -559,8 +616,7 @@ export class RoomSession {
 			if (self) this.#joinedAtMs = self.joinedAtMs;
 			if (!this.roomState || parsed.data.state.version > this.roomState.version) {
 				this.roomState = cloneState(parsed.data.state);
-				await this.#engine?.applyState(parsed.data.state);
-				if (this.#destroyed || generation !== this.#connectGeneration) return;
+				if (!(await this.#applyStateForRecovery(parsed.data.state, generation))) return;
 				this.#onStateApplied?.(parsed.data.state);
 			}
 			this.#engine?.setHostPresent(this.hostPresent);
@@ -569,7 +625,8 @@ export class RoomSession {
 				this.#noteSnapshotFailure();
 			}
 		} finally {
-			this.#snapshotTickRunning = false;
+			// A stale poll must not clear the guard while a newer poll is running.
+			if (this.#snapshotPollToken === pollToken) this.#snapshotTickRunning = false;
 		}
 	}
 
@@ -587,6 +644,9 @@ export class RoomSession {
 	}
 
 	#goClosed(code: string): void {
+		if (this.status === 'closed') return;
+		// Invalidate any in-flight entry or poll first: it must not revive the session.
+		this.#connectGeneration += 1;
 		this.errorCode = code;
 		this.status = 'closed';
 		this.#onNotice?.('room_closed');
@@ -601,6 +661,7 @@ export class RoomSession {
 		for (const unsubscribe of this.#unsubscribers.splice(0)) unsubscribe();
 		this.#bufferedState = [];
 		this.#buffering = false;
+		this.#snapshotPollToken += 1;
 		this.#snapshotTickRunning = false;
 		this.#snapshotFailures = 0;
 		this.#engine?.destroy();

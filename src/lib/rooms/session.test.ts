@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	HOST_ABSENT_CLAIM_MS,
 	PROTOCOL_VERSION,
@@ -324,6 +324,79 @@ describe('RoomSession (FakeTransport)', () => {
 		).rejects.toThrow('network');
 		expect(session.status).toBe('idle');
 		expect(session.errorCode).toBe('connection_failed');
+	});
+
+	it('closes when re-entry is denied and ignores a stale snapshot that resolves later', async () => {
+		const { clock, guestTransport, session } = await joinedGuestSession();
+		const roomId = session.roomId;
+		if (!roomId) throw new Error('room missing');
+		const originalSnapshot = guestTransport.getSnapshot.bind(guestTransport);
+		const valid = await originalSnapshot(roomId);
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let calls = 0;
+		guestTransport.getSnapshot = () => {
+			calls += 1;
+			if (calls === 1) return gate.then(() => valid);
+			return Promise.resolve({ ok: false, code: 'not_member', serverNowMs: clock.mono() });
+		};
+		guestTransport.connect = () => Promise.reject(new Error('channel denied'));
+
+		// A poll is in flight when the channel drops and recovery is denied.
+		clock.advance(SNAPSHOT_POLL_MS);
+		await flushMicrotasks();
+		expect(calls).toBe(1);
+
+		guestTransport.simulateDrop();
+		clock.advance(RECONNECT_RETRY_MS);
+		await flushMicrotasks();
+
+		expect(session.status).toBe('closed');
+		expect(session.errorCode).toBe('not_member');
+
+		release();
+		await flushMicrotasks();
+		expect(session.status).toBe('closed');
+		expect(session.engine).toBeNull();
+	});
+
+	it('resends the last local presence on re-entry', async () => {
+		const { clock, guestTransport, session } = await joinedGuestSession();
+		const roomId = session.roomId;
+		if (!roomId) throw new Error('room missing');
+
+		session.updateLocalPresence({ fileStatus: 'ready', playerStatus: 'paused' });
+		await flushMicrotasks();
+		expect(guestTransport.presenceFor(roomId)?.fileStatus).toBe('ready');
+
+		guestTransport.simulateDrop();
+		clock.advance(RECONNECT_RETRY_MS);
+		await flushMicrotasks();
+
+		expect(session.status).toBe('online');
+		expect(guestTransport.presenceFor(roomId)).toMatchObject({
+			fileStatus: 'ready',
+			playerStatus: 'paused'
+		});
+	});
+
+	it('records a player error instead of throwing on a background apply failure', async () => {
+		const { hostTransport, hostRoom, session } = await joinedGuestSession();
+		const engine = session.engine;
+		if (!engine) throw new Error('engine missing');
+		vi.spyOn(engine, 'applyState').mockRejectedValue(new Error('player disposed'));
+
+		const hostResult = await hostTransport.applyCommand(hostRoom.roomId, 0, {
+			type: 'pause',
+			position: 3
+		});
+		expect(hostResult.ok).toBe(true);
+		await flushMicrotasks();
+
+		expect(session.status).toBe('online');
+		expect(session.errorCode).toBe('player_error');
 	});
 
 	it('stops timers, subscriptions, and the engine on destroy', async () => {

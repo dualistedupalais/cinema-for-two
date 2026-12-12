@@ -79,6 +79,7 @@ export class SupabaseTransport implements Transport {
 	#lastPresence: PresenceMeta | null = null;
 	#lastPresenceSentAt = 0;
 	#pendingPresence: PresenceMeta | null = null;
+	#presenceInFlight = false;
 	#presenceTimer: ReturnType<typeof setTimeout> | null = null;
 	#dropped = new Set<string>();
 	#connectToken = 0;
@@ -105,67 +106,74 @@ export class SupabaseTransport implements Transport {
 		this.#dropped.clear();
 		this.#roomId = roomId;
 		this.#setStatus('connecting');
-		await this.#client.realtime.setAuth();
-		if (token !== this.#connectToken) return;
-
-		const stateChannel = this.#client.channel(`room:${roomId}:state`, {
-			config: { private: true }
-		});
-		const liveChannel = this.#client.channel(`room:${roomId}:live`, {
-			config: {
-				private: true,
-				broadcast: { self: false },
-				presence: { key: this.#userId }
-			}
-		});
-
-		stateChannel.on('broadcast', { event: 'state' }, (message) => {
-			const payload = readBroadcastPayload(message);
-			const parsed = parseStateEvent({ v: payload?.v, state: payload?.state });
-			if (!parsed.ok) {
-				this.#dropOnce(`state:${parsed.code}`, parsed.code);
-				return;
-			}
-			for (const listener of this.#stateListeners) listener(parsed.value);
-		});
-
-		liveChannel.on('broadcast', { event: 'chat' }, (message) => {
-			const payload = readBroadcastPayload(message);
-			const parsed = parseChatEvent({
-				v: payload?.v,
-				id: payload?.id,
-				nickname: payload?.nickname,
-				text: payload?.text,
-				ts: payload?.ts
-			});
-			if (!parsed.ok) {
-				this.#dropOnce(`chat:${parsed.code}`, parsed.code);
-				return;
-			}
-			for (const listener of this.#chatListeners) listener(parsed.value);
-		});
-
-		liveChannel.on('presence', { event: 'sync' }, () => {
-			this.#emitPresence(liveChannel);
-		});
-
-		this.#channelUp = { state: false, live: false };
-		this.#stateChannel = stateChannel;
-		this.#liveChannel = liveChannel;
+		const channels: RealtimeChannel[] = [];
 
 		try {
+			await this.#client.realtime.setAuth();
+			if (token !== this.#connectToken) return;
+
+			const stateChannel = this.#client.channel(`room:${roomId}:state`, {
+				config: { private: true }
+			});
+			channels.push(stateChannel);
+			const liveChannel = this.#client.channel(`room:${roomId}:live`, {
+				config: {
+					private: true,
+					broadcast: { self: false },
+					presence: { key: this.#userId }
+				}
+			});
+			channels.push(liveChannel);
+
+			stateChannel.on('broadcast', { event: 'state' }, (message) => {
+				const payload = readBroadcastPayload(message);
+				const parsed = parseStateEvent({ v: payload?.v, state: payload?.state });
+				if (!parsed.ok) {
+					this.#dropOnce(`state:${parsed.code}`, parsed.code);
+					return;
+				}
+				for (const listener of this.#stateListeners) listener(parsed.value);
+			});
+
+			liveChannel.on('broadcast', { event: 'chat' }, (message) => {
+				const payload = readBroadcastPayload(message);
+				const parsed = parseChatEvent({
+					v: payload?.v,
+					id: payload?.id,
+					nickname: payload?.nickname,
+					text: payload?.text,
+					ts: payload?.ts
+				});
+				if (!parsed.ok) {
+					this.#dropOnce(`chat:${parsed.code}`, parsed.code);
+					return;
+				}
+				for (const listener of this.#chatListeners) listener(parsed.value);
+			});
+
+			liveChannel.on('presence', { event: 'sync' }, () => {
+				this.#emitPresence(liveChannel);
+			});
+
+			this.#channelUp = { state: false, live: false };
+			this.#stateChannel = stateChannel;
+			this.#liveChannel = liveChannel;
+
 			await Promise.all([
 				this.#subscribeChannel(stateChannel, 'state', token),
 				this.#subscribeChannel(liveChannel, 'live', token)
 			]);
 		} catch (error) {
-			// A failed connect must not leave half-subscribed channels behind.
-			await this.#removeChannels([stateChannel, liveChannel]);
+			// A failed connect must not leave half-subscribed channels behind, nor a
+			// `connecting` status that blocks the next attempt.
+			await this.#removeChannels(channels);
 			if (token === this.#connectToken) {
-				if (this.#stateChannel === stateChannel) this.#stateChannel = null;
-				if (this.#liveChannel === liveChannel) this.#liveChannel = null;
+				this.#stateChannel = null;
+				this.#liveChannel = null;
+				this.#channelUp = { state: false, live: false };
 				this.#roomId = null;
 				this.#setStatus('closed');
+				this.#connectToken += 1;
 			}
 			throw error;
 		}
@@ -397,36 +405,63 @@ export class SupabaseTransport implements Transport {
 	}
 
 	async #flushPresence(): Promise<void> {
+		if (this.#presenceInFlight) return;
 		const channel = this.#liveChannel;
-		const meta = this.#pendingPresence;
-		if (!channel || !meta) return;
-		const now = Date.now();
-		const waitMs =
-			this.#lastPresenceSentAt === 0
-				? 0
-				: this.#lastPresenceSentAt + PRESENCE_MIN_INTERVAL_MS - now;
-		if (waitMs > 0) {
-			if (this.#presenceTimer) return;
-			this.#presenceTimer = setTimeout(() => {
-				this.#presenceTimer = null;
-				void this.#flushPresence().catch(() => {});
-			}, waitMs);
-			return;
+		if (!channel) return;
+		this.#presenceInFlight = true;
+		try {
+			// Coalesce updates that arrive while a track request is in flight.
+			while (this.#pendingPresence && this.#liveChannel === channel) {
+				const meta = this.#pendingPresence;
+				const now = Date.now();
+				const waitMs =
+					this.#lastPresenceSentAt === 0
+						? 0
+						: this.#lastPresenceSentAt + PRESENCE_MIN_INTERVAL_MS - now;
+				if (waitMs > 0) {
+					this.#schedulePresenceFlush(waitMs);
+					return;
+				}
+				this.#pendingPresence = null;
+				if (this.#sameAsLastPresence(meta)) continue;
+				try {
+					await channel.track(meta);
+				} catch (error) {
+					if (this.#liveChannel === channel) {
+						// Keep the newest value (a newer pending update wins) and retry.
+						this.#pendingPresence ??= meta;
+						this.#lastPresenceSentAt = 0;
+						this.#schedulePresenceFlush(PRESENCE_MIN_INTERVAL_MS);
+					}
+					throw error;
+				}
+				if (this.#liveChannel === channel) {
+					this.#lastPresence = { ...meta };
+					this.#lastPresenceSentAt = Date.now();
+				}
+			}
+		} finally {
+			this.#presenceInFlight = false;
 		}
-		this.#pendingPresence = null;
-		if (
-			this.#lastPresence &&
+	}
+
+	#sameAsLastPresence(meta: PresenceMeta): boolean {
+		return (
+			this.#lastPresence !== null &&
 			this.#lastPresence.nickname === meta.nickname &&
 			this.#lastPresence.joinedAtMs === meta.joinedAtMs &&
 			this.#lastPresence.fileStatus === meta.fileStatus &&
 			this.#lastPresence.playerStatus === meta.playerStatus &&
 			this.#lastPresence.v === meta.v
-		) {
-			return;
-		}
-		this.#lastPresence = { ...meta };
-		this.#lastPresenceSentAt = now;
-		await channel.track(meta);
+		);
+	}
+
+	#schedulePresenceFlush(delayMs: number): void {
+		if (this.#presenceTimer) return;
+		this.#presenceTimer = setTimeout(() => {
+			this.#presenceTimer = null;
+			void this.#flushPresence().catch(() => {});
+		}, delayMs);
 	}
 
 	#clearPresenceTimer(): void {
