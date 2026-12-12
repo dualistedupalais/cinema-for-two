@@ -62,3 +62,88 @@ export function parseYouTubeUrl(input: string): YouTubeUrlResult {
 	if (videoId === null || !VIDEO_ID.test(videoId)) return { ok: false, code: 'invalid_id' };
 	return { ok: true, value: { videoId } };
 }
+
+export type VkUrlErrorCode =
+	'empty' | 'too_long' | 'unsupported_url' | 'unsupported_host' | 'invalid_id';
+
+export interface VkVideoRef {
+	ownerId: string;
+	videoId: string;
+	hash?: string;
+}
+
+export type VkUrlResult = { ok: true; value: VkVideoRef } | { ok: false; code: VkUrlErrorCode };
+
+const VK_HOSTS: ReadonlySet<string> = new Set([
+	'vk.com',
+	'www.vk.com',
+	'm.vk.com',
+	'vk.ru',
+	'www.vk.ru',
+	'm.vk.ru',
+	'vkvideo.ru',
+	'www.vkvideo.ru',
+	'm.vkvideo.ru'
+]);
+const VK_OWNER_ID = /^-?[0-9]{1,20}$/;
+const VK_VIDEO_ID = /^[0-9]{1,20}$/;
+const VK_HASH = /^[A-Za-z0-9]{6,64}$/;
+const VK_PATH = /^\/video(-?[0-9]+)_([0-9]+)(?:_([A-Za-z0-9]+))?\/?$/;
+const VK_Z = /^video(-?[0-9]+)_([0-9]+)(?:_([A-Za-z0-9]+))?$/;
+
+/**
+ * Parses VK video links into owner/video ids plus the optional access hash
+ * (docs/04-players.md §5). Accepts `/video-OID_ID[_HASH]`, `?z=video-...` and
+ * `video_ext.php?oid=&id=&hash=`.
+ */
+export function parseVkUrl(input: string): VkUrlResult {
+	const raw = input.trim();
+	if (raw.length === 0) return { ok: false, code: 'empty' };
+	if (raw.length > MAX_URL_LENGTH) return { ok: false, code: 'too_long' };
+
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		return { ok: false, code: 'unsupported_url' };
+	}
+	if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+		return { ok: false, code: 'unsupported_url' };
+	}
+	if (url.username !== '' || url.password !== '' || url.port !== '') {
+		return { ok: false, code: 'unsupported_url' };
+	}
+	if (!VK_HOSTS.has(url.hostname.toLowerCase())) return { ok: false, code: 'unsupported_host' };
+
+	let ownerId: string | null = null;
+	let videoId: string | null = null;
+	let hash: string | null = null;
+
+	const pathMatch = VK_PATH.exec(url.pathname);
+	if (pathMatch) {
+		ownerId = pathMatch[1] ?? null;
+		videoId = pathMatch[2] ?? null;
+		hash = pathMatch[3] ?? null;
+	} else if (url.pathname === '/video_ext.php') {
+		ownerId = url.searchParams.get('oid');
+		videoId = url.searchParams.get('id');
+		hash = url.searchParams.get('hash');
+	} else {
+		const zMatch = VK_Z.exec(url.searchParams.get('z') ?? '');
+		if (zMatch) {
+			ownerId = zMatch[1] ?? null;
+			videoId = zMatch[2] ?? null;
+			hash = zMatch[3] ?? null;
+		}
+	}
+
+	if (ownerId === null || videoId === null) return { ok: false, code: 'invalid_id' };
+	if (!VK_OWNER_ID.test(ownerId) || !VK_VIDEO_ID.test(videoId)) {
+		return { ok: false, code: 'invalid_id' };
+	}
+	if (hash !== null && hash !== '' && !VK_HASH.test(hash)) return { ok: false, code: 'invalid_id' };
+
+	return hash
+		? { ok: true, value: { ownerId, videoId, hash } }
+		: { ok: true, value: { ownerId, videoId } };
+}

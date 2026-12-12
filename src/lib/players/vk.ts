@@ -1,0 +1,448 @@
+import { ru } from '../i18n/ru';
+import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '../ports/player';
+import type { VideoSource } from '../protocol/schemas';
+import { PlayerLoadError } from './errors';
+
+/** Official widget endpoints (dev.vk.ru/en/widgets/video). */
+export const VK_SCRIPT_URL = 'https://vk.ru/js/api/videoplayer.js';
+export const VK_EMBED_URL = 'https://vk.ru/video_ext.php';
+
+/**
+ * docs/04-players.md §2: VK reports whole seconds, has no playback-rate control
+ * and cannot hide its native controls.
+ */
+export const VK_CAPABILITIES: PlayerCapabilities = {
+	softRate: false,
+	timePrecisionSec: 1,
+	hideNativeControls: false,
+	reliableSeekEvent: false
+};
+
+const INIT_TIMEOUT_MS = 10_000;
+const SEEK_CONFIRM_TOLERANCE_SEC = 1;
+
+export interface VkPlayerState {
+	state?: string;
+	volume?: number;
+	muted?: boolean;
+	time?: number;
+	duration?: number;
+}
+
+export type VkEventListener = (state?: VkPlayerState) => void;
+
+/** Subset of the widget API documented at dev.vk.ru/en/widgets/video. */
+export interface VkPlayerApi {
+	play(): void;
+	pause(): void;
+	seek(time: number): void;
+	setVolume(volume: number): void;
+	getVolume(): number;
+	getCurrentTime(): number;
+	getDuration(): number;
+	mute(): void;
+	unmute(): void;
+	isMuted(): boolean;
+	getState(): string;
+	on(event: string, listener: VkEventListener): void;
+	off(event: string, listener: VkEventListener): void;
+	destroy(): void;
+}
+
+export interface VkApi {
+	VideoPlayer(iframe: HTMLIFrameElement): VkPlayerApi;
+}
+
+export interface VkPlayerOptions {
+	/** Mount point for the iframe. */
+	host?: HTMLElement;
+	/** Test seam: use a prepared iframe instead of creating one. */
+	iframe?: HTMLIFrameElement;
+	/** Test seam: use the widget API without loading the script. */
+	api?: VkApi;
+	/** Test seam: shorten the initialization timeout. */
+	initTimeoutMs?: number;
+}
+
+type VkVideoSource = Extract<VideoSource, { type: 'vk' }>;
+
+type ListenerMap = {
+	[K in keyof PlayerEventMap]: Set<(payload: PlayerEventMap[K]) => void>;
+};
+
+interface PendingLoad {
+	resolve: () => void;
+	reject: (error: Error) => void;
+}
+
+function vkGlobal(): VkApi | undefined {
+	return (window as Window & { VK?: VkApi }).VK;
+}
+
+let vkApiPromise: Promise<VkApi> | null = null;
+
+/**
+ * Loads `videoplayer.js` once per page, only when a VK source is selected.
+ * Failed loads are not cached so a network retry can succeed.
+ */
+export function loadVkApi(): Promise<VkApi> {
+	if (vkApiPromise) return vkApiPromise;
+	vkApiPromise = new Promise<VkApi>((resolve, reject) => {
+		const existing = vkGlobal();
+		if (existing?.VideoPlayer) {
+			resolve(existing);
+			return;
+		}
+		const script = document.createElement('script');
+		script.src = VK_SCRIPT_URL;
+		script.async = true;
+		script.onload = () => {
+			const api = vkGlobal();
+			if (api?.VideoPlayer) {
+				resolve(api);
+			} else {
+				vkApiPromise = null;
+				reject(new Error('VK VideoPlayer API is unavailable'));
+			}
+		};
+		script.onerror = () => {
+			vkApiPromise = null;
+			script.remove();
+			reject(new Error('VK player script failed to load'));
+		};
+		document.head.appendChild(script);
+	});
+	return vkApiPromise;
+}
+
+/** Builds the widget URL from validated parts; the raw user string never reaches it. */
+export function buildVkEmbedUrl(source: VkVideoSource): string {
+	const params = new URLSearchParams({
+		oid: source.ownerId,
+		id: source.videoId,
+		js_api: '1'
+	});
+	if (source.hash) params.set('hash', source.hash);
+	return `${VK_EMBED_URL}?${params.toString()}`;
+}
+
+/**
+ * VK Video adapter over the widget iframe + JS API (docs/04-players.md §5).
+ * The widget owns the picture and its native controls; this adapter only
+ * mirrors its state into the Player contract.
+ */
+export class VkPlayer implements Player {
+	readonly capabilities: PlayerCapabilities = VK_CAPABILITIES;
+
+	#iframe: HTMLIFrameElement;
+	#ownsIframe: boolean;
+	#injectedApi: VkApi | null;
+	#initTimeoutMs: number;
+	#vk: VkPlayerApi | null = null;
+	#boundEvents: Array<[string, VkEventListener]> = [];
+	#destroyed = false;
+	#loading = false;
+	#status: PlayerStatus = 'idle';
+	#pendingSeek: number | null = null;
+	#lastDuration: number | null = null;
+	#pendingLoad: PendingLoad | null = null;
+	#initTimer: ReturnType<typeof setTimeout> | null = null;
+	#loadGeneration = 0;
+	readonly #listeners: ListenerMap = {
+		status: new Set(),
+		play: new Set(),
+		pause: new Set(),
+		seeked: new Set(),
+		duration: new Set(),
+		error: new Set()
+	};
+
+	constructor(options: VkPlayerOptions = {}) {
+		this.#injectedApi = options.api ?? null;
+		this.#initTimeoutMs = options.initTimeoutMs ?? INIT_TIMEOUT_MS;
+		if (options.iframe) {
+			this.#iframe = options.iframe;
+			this.#ownsIframe = false;
+		} else {
+			const iframe = document.createElement('iframe');
+			iframe.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+			iframe.allowFullscreen = true;
+			iframe.style.border = '0';
+			iframe.style.width = '100%';
+			iframe.style.height = '100%';
+			options.host?.appendChild(iframe);
+			this.#iframe = iframe;
+			this.#ownsIframe = true;
+		}
+	}
+
+	load(source: VideoSource): Promise<void> {
+		this.#assertAlive();
+		if (source.type !== 'vk') {
+			return Promise.reject(this.#fail('invalid_source', ru.player.vkInvalidSource, false));
+		}
+		this.#rejectPending(new PlayerLoadError('load_superseded', ru.player.loadSuperseded));
+		this.#teardownApi();
+		this.#clearInitTimer();
+		this.#loadGeneration += 1;
+		const generation = this.#loadGeneration;
+		this.#loading = true;
+		this.#pendingSeek = null;
+		this.#lastDuration = null;
+		this.#setStatus('loading');
+		this.#iframe.src = buildVkEmbedUrl(source);
+
+		return new Promise<void>((resolve, reject) => {
+			this.#pendingLoad = { resolve, reject };
+			void this.#attach(generation);
+		});
+	}
+
+	async #attach(generation: number): Promise<void> {
+		try {
+			const api = this.#injectedApi ?? (await loadVkApi());
+			if (this.#destroyed || !this.#loading || generation !== this.#loadGeneration) return;
+			this.#vk = api.VideoPlayer(this.#iframe);
+			this.#bind();
+			this.#armInitTimer();
+		} catch {
+			if (this.#destroyed || generation !== this.#loadGeneration) return;
+			this.#fail('vk_script_failed', ru.player.vkScriptFailed, true);
+		}
+	}
+
+	play(): Promise<void> {
+		if (this.#destroyed) return Promise.reject(new Error('VkPlayer is destroyed'));
+		this.#vk?.play();
+		return Promise.resolve();
+	}
+
+	pause(): void {
+		if (this.#destroyed) return;
+		this.#vk?.pause();
+	}
+
+	seek(positionSec: number): void {
+		if (this.#destroyed || !this.#vk) return;
+		const duration = this.getDuration();
+		const max = duration ?? Number.POSITIVE_INFINITY;
+		const target = Math.min(max, Math.max(0, Number.isFinite(positionSec) ? positionSec : 0));
+		this.#pendingSeek = target;
+		this.#vk.seek(target);
+	}
+
+	/**
+	 * The widget has no playback-rate API. `SyncEngine` only ever calls this with
+	 * the normal rate for VK (softRate is false), so it is a deliberate no-op.
+	 */
+	setRate(_rate: number): void {
+		void _rate;
+	}
+
+	setMuted(muted: boolean): void {
+		if (this.#destroyed || !this.#vk) return;
+		if (muted) this.#vk.mute();
+		else this.#vk.unmute();
+	}
+
+	setVolume(volume01: number): void {
+		if (this.#destroyed || !this.#vk) return;
+		if (!Number.isFinite(volume01)) throw new RangeError('VkPlayer volume must be finite');
+		this.#vk.setVolume(Math.max(0, Math.min(1, volume01)));
+	}
+
+	getPosition(): number {
+		const position = this.#vk?.getCurrentTime();
+		return typeof position === 'number' && Number.isFinite(position) ? Math.max(0, position) : 0;
+	}
+
+	getDuration(): number | null {
+		const duration = this.#vk?.getDuration();
+		return typeof duration === 'number' && Number.isFinite(duration) && duration > 0
+			? duration
+			: null;
+	}
+
+	getStatus(): PlayerStatus {
+		return this.#status;
+	}
+
+	on<K extends keyof PlayerEventMap>(
+		event: K,
+		callback: (payload: PlayerEventMap[K]) => void
+	): () => void {
+		this.#listeners[event].add(callback);
+		return () => {
+			this.#listeners[event].delete(callback);
+		};
+	}
+
+	destroy(): void {
+		if (this.#destroyed) return;
+		this.#destroyed = true;
+		this.#clearInitTimer();
+		this.#teardownApi();
+		this.#rejectPending(new PlayerLoadError('player_destroyed', 'Player destroyed'));
+		for (const listeners of Object.values(this.#listeners)) listeners.clear();
+		if (this.#ownsIframe) this.#iframe.remove();
+	}
+
+	#assertAlive(): void {
+		if (this.#destroyed) throw new Error('VkPlayer is destroyed');
+	}
+
+	#setStatus(status: PlayerStatus): void {
+		if (this.#status === status) return;
+		this.#status = status;
+		this.#emit('status', { status });
+	}
+
+	#emit<K extends keyof PlayerEventMap>(event: K, payload: PlayerEventMap[K]): void {
+		for (const listener of this.#listeners[event]) listener(payload);
+	}
+
+	#rejectPending(error: Error): void {
+		const pending = this.#pendingLoad;
+		this.#pendingLoad = null;
+		pending?.reject(error);
+	}
+
+	#resolvePending(): void {
+		const pending = this.#pendingLoad;
+		this.#pendingLoad = null;
+		pending?.resolve();
+	}
+
+	#armInitTimer(): void {
+		this.#clearInitTimer();
+		this.#initTimer = setTimeout(() => {
+			this.#initTimer = null;
+			if (this.#destroyed || !this.#loading) return;
+			// Firefox/Safari tracking protection can block the widget entirely.
+			this.#fail('init_timeout', ru.player.vkInitTimeout, true);
+		}, this.#initTimeoutMs);
+	}
+
+	#clearInitTimer(): void {
+		if (this.#initTimer === null) return;
+		clearTimeout(this.#initTimer);
+		this.#initTimer = null;
+	}
+
+	#bind(): void {
+		const vk = this.#vk;
+		if (!vk) return;
+		this.#boundEvents = [
+			['inited', this.#onInited],
+			['timeupdate', this.#onTimeUpdate],
+			['started', this.#onStarted],
+			['resumed', this.#onStarted],
+			['paused', this.#onPaused],
+			['ended', this.#onEnded],
+			['adStarted', this.#onAdStarted],
+			['adCompleted', this.#onAdCompleted],
+			['error', this.#onError]
+		];
+		for (const [event, handler] of this.#boundEvents) vk.on(event, handler);
+	}
+
+	#teardownApi(): void {
+		const vk = this.#vk;
+		if (!vk) return;
+		for (const [event, handler] of this.#boundEvents) vk.off(event, handler);
+		this.#boundEvents = [];
+		vk.destroy();
+		this.#vk = null;
+	}
+
+	#fail(code: string, message: string, recoverable: boolean): PlayerLoadError {
+		const error = new PlayerLoadError(code, message);
+		if (this.#destroyed) return error;
+		if (this.#status === 'error') return error;
+		this.#clearInitTimer();
+		this.#loading = false;
+		this.#pendingSeek = null;
+		this.#emit('error', { code, message, recoverable });
+		this.#setStatus('error');
+		this.#rejectPending(error);
+		return error;
+	}
+
+	// Widget events are the source of truth; the port only translates them.
+	readonly #onInited: VkEventListener = () => {
+		if (this.#destroyed || !this.#loading) return;
+		this.#clearInitTimer();
+		const duration = this.getDuration();
+		if (duration === null) {
+			// Live broadcasts have no finite duration and are outside the MVP.
+			this.#fail('live_unsupported', ru.player.vkLiveUnsupported, false);
+			return;
+		}
+		this.#loading = false;
+		this.#lastDuration = duration;
+		this.#emit('duration', { duration });
+		this.#setStatus('ready');
+		this.#resolvePending();
+	};
+
+	readonly #onTimeUpdate: VkEventListener = () => {
+		if (this.#destroyed || this.#loading) return;
+		if (this.#pendingSeek !== null) {
+			const position = this.getPosition();
+			if (Math.abs(position - this.#pendingSeek) <= SEEK_CONFIRM_TOLERANCE_SEC) {
+				this.#pendingSeek = null;
+				this.#emit('seeked', { position });
+				this.#setStatus(this.#vk?.getState() === 'playing' ? 'playing' : 'paused');
+			}
+		}
+		const duration = this.getDuration();
+		if (duration !== null && duration !== this.#lastDuration) {
+			this.#lastDuration = duration;
+			this.#emit('duration', { duration });
+		}
+	};
+
+	readonly #onStarted: VkEventListener = () => {
+		if (this.#destroyed || this.#loading) return;
+		if (this.#status === 'ad') {
+			// Ad finished: resync via the playing status, not a fake user play.
+			this.#setStatus('playing');
+			return;
+		}
+		this.#setStatus('playing');
+		this.#emit('play', undefined);
+	};
+
+	readonly #onPaused: VkEventListener = () => {
+		if (this.#destroyed || this.#loading) return;
+		const duration = this.getDuration();
+		const atEnd = duration !== null && this.getPosition() >= duration - 1;
+		if (atEnd) {
+			// A natural end pauses before `ended`; do not turn it into a command.
+			this.#setStatus('paused');
+			return;
+		}
+		this.#setStatus('paused');
+		this.#emit('pause', undefined);
+	};
+
+	readonly #onEnded: VkEventListener = () => {
+		if (this.#destroyed || this.#loading) return;
+		this.#setStatus('ended');
+	};
+
+	readonly #onAdStarted: VkEventListener = () => {
+		if (this.#destroyed || this.#loading) return;
+		this.#setStatus('ad');
+	};
+
+	readonly #onAdCompleted: VkEventListener = () => {
+		if (this.#destroyed || this.#loading) return;
+		this.#setStatus('playing');
+	};
+
+	readonly #onError: VkEventListener = () => {
+		if (this.#destroyed) return;
+		this.#fail('vk_playback_error', ru.player.vkPlaybackError, true);
+	};
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseYouTubeUrl } from './parse-url';
+import { parseVkUrl, parseYouTubeUrl } from './parse-url';
 
 describe('parseYouTubeUrl', () => {
 	it.each([
@@ -42,5 +42,51 @@ describe('parseYouTubeUrl', () => {
 		[`https://youtube.com/watch?v=${'a'.repeat(2100)}`, 'too_long']
 	])('rejects %s with %s', (input, code) => {
 		expect(parseYouTubeUrl(input)).toEqual({ ok: false, code });
+	});
+});
+
+describe('parseVkUrl', () => {
+	it.each([
+		['https://vk.com/video-22822305_456241864', { ownerId: '-22822305', videoId: '456241864' }],
+		[
+			'https://vk.ru/video-22822305_456241864_hash123',
+			{ ownerId: '-22822305', videoId: '456241864', hash: 'hash123' }
+		],
+		['https://vkvideo.ru/video123_456', { ownerId: '123', videoId: '456' }],
+		['https://m.vk.ru/video-1_2/', { ownerId: '-1', videoId: '2' }],
+		['http://vk.com/video1_2', { ownerId: '1', videoId: '2' }],
+		['https://vk.com/wall-1_2?z=video-1_2', { ownerId: '-1', videoId: '2' }],
+		[
+			'https://vk.com/feed?z=video-22822305_456241864_abcDEF12',
+			{ ownerId: '-22822305', videoId: '456241864', hash: 'abcDEF12' }
+		],
+		[
+			'https://vk.com/video_ext.php?oid=-22822305&id=456241864&hash=abc123',
+			{ ownerId: '-22822305', videoId: '456241864', hash: 'abc123' }
+		],
+		['https://vk.com/video_ext.php?oid=-1&id=2', { ownerId: '-1', videoId: '2' }],
+		['https://vk.com/video-1_2?js_api=1&t=10s', { ownerId: '-1', videoId: '2' }]
+	])('accepts %s', (input, expected) => {
+		expect(parseVkUrl(input)).toEqual({ ok: true, value: expected });
+	});
+
+	it.each([
+		['', 'empty'],
+		['   ', 'empty'],
+		['javascript:alert(1)', 'unsupported_url'],
+		['ftp://vk.com/video-1_2', 'unsupported_url'],
+		['https://user@vk.com/video-1_2', 'unsupported_url'],
+		['https://vk.com:8443/video-1_2', 'unsupported_url'],
+		['https://vk.com.evil.test/video-1_2', 'unsupported_host'],
+		['https://youtube.com/video-1_2', 'unsupported_host'],
+		['https://vk.соm/video-1_2', 'unsupported_host'],
+		['https://vk.com/video-abc_2', 'invalid_id'],
+		['https://vk.com/video-1_', 'invalid_id'],
+		['https://vk.com/video-1_2_short', 'invalid_id'],
+		['https://vk.com/video_ext.php?oid=-1&id=', 'invalid_id'],
+		['https://vk.com/wall-1_2', 'invalid_id'],
+		[`https://vk.com/video-1_2?z=${'a'.repeat(2100)}`, 'too_long']
+	])('rejects %s with %s', (input, code) => {
+		expect(parseVkUrl(input)).toEqual({ ok: false, code });
 	});
 });
