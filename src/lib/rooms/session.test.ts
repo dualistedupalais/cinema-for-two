@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
 	HOST_ABSENT_CLAIM_MS,
+	HOST_ABSENT_SERVER_MS,
 	PROTOCOL_VERSION,
 	RECONNECT_RETRY_MS,
 	SNAPSHOT_POLL_MS
@@ -220,7 +221,7 @@ describe('RoomSession (FakeTransport)', () => {
 		expect(session.errorCode).toBe('room_not_found');
 	});
 
-	it('claims host only after host presence is lost longer than HOST_ABSENT_CLAIM_MS', async () => {
+	it('claims host only after host presence is lost longer than HOST_ABSENT_SERVER_MS', async () => {
 		const { clock, server, hostTransport, hostRoom, session } = await joinedGuestSession();
 		await hostTransport.connect(hostRoom.roomId);
 		await hostTransport.trackPresence({
@@ -247,7 +248,7 @@ describe('RoomSession (FakeTransport)', () => {
 		if (!room) throw new Error('room missing');
 		room.members.delete(HOST_ID);
 
-		clock.advance(HOST_ABSENT_CLAIM_MS);
+		clock.advance(HOST_ABSENT_SERVER_MS);
 		await flushMicrotasks();
 
 		expect(session.isHost).toBe(true);

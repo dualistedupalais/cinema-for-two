@@ -2,7 +2,6 @@
 
 export const PROTOCOL_VERSION = 1 as const;
 
-export const MIN_PARTICIPANTS = 2;
 /** The app is for exactly two people (owner decision 13.12.2026, design/roadmap.md §2). */
 export const MAX_PARTICIPANTS_DEFAULT = 2;
 export const MAX_PARTICIPANTS_MAX = 2;
@@ -17,12 +16,13 @@ export const RECONNECT_RETRY_MS = 1000;
 export const SNAPSHOT_FAILURES_BEFORE_RECOVER = 2;
 export const SEEK_DEBOUNCE_MS = 250;
 export const SEEK_COOLDOWN_MS = 3000;
+/** Position within this distance of the duration counts as "at the end". */
+export const END_TOLERANCE_SEC = 0.5;
 export const ECHO_WINDOW_MS = 1000;
 export const HOST_ABSENT_CLAIM_MS = 150_000;
 export const HOST_ABSENT_SERVER_MS = 180_000;
 
 export const NICKNAME_MAX_LEN = 32;
-export const TITLE_MAX_LEN = 80;
 export const CHAT_MAX_LEN = 500;
 export const CHAT_RATE_MAX = 5;
 export const CHAT_RATE_WINDOW_MS = 10_000;

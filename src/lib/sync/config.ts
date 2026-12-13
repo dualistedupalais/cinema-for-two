@@ -11,7 +11,6 @@ export interface SyncConfig {
 	softRate: boolean;
 }
 
-export const PAUSED_DRIFT_SEC = 0.5;
 export const SOFT_RATE_DELTA = 0.05;
 export const RATE_SLOW = 1 - SOFT_RATE_DELTA;
 export const RATE_FAST = 1 + SOFT_RATE_DELTA;

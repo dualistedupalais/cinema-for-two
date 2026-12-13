@@ -340,9 +340,9 @@ export class VideoJsLocalPlayer implements Player {
 	readonly #onSeeked: EventListener = () => {
 		if (this.#destroyed || this.#loading) return;
 		this.#emit('seeked', { position: this.getPosition() });
-		if (this.#status !== 'ended' && this.#status !== 'error') {
-			this.#setStatus(this.#video.paused ? 'paused' : 'playing');
-		}
+		// A seek clears the media element's `ended` flag; only then may the status leave `ended`.
+		if (this.#status === 'error' || (this.#status === 'ended' && this.#video.ended)) return;
+		this.#setStatus(this.#video.paused ? 'paused' : 'playing');
 	};
 
 	readonly #onLoadedMetadata: EventListener = () => {

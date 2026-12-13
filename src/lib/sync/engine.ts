@@ -2,7 +2,9 @@ import type { Player, PlayerStatus } from '../ports/player';
 import type { Clock, ClockCanceller } from '../ports/clock';
 import type { Transport } from '../ports/transport';
 import {
+	END_TOLERANCE_SEC,
 	HOST_ABSENT_CLAIM_MS,
+	HOST_ABSENT_SERVER_MS,
 	POSITION_MAX_SEC,
 	SEEK_DEBOUNCE_MS,
 	SEEK_COOLDOWN_MS,
@@ -21,14 +23,7 @@ import {
 	type VideoSource
 } from '../protocol/schemas';
 import { ClockSync } from './clock';
-import {
-	NORMAL_RATE,
-	PAUSED_DRIFT_SEC,
-	RATE_FAST,
-	RATE_SLOW,
-	syncConfigFor,
-	type SyncConfig
-} from './config';
+import { NORMAL_RATE, RATE_FAST, RATE_SLOW, syncConfigFor, type SyncConfig } from './config';
 import { EchoGuard } from './echo-guard';
 
 export type SyncNotice =
@@ -133,6 +128,7 @@ export class SyncEngine {
 	private softCorrectionActive = false;
 	private endedNotified = false;
 	private endedConflictRetried = false;
+	private endedPauseFailed = false;
 	private hostAbsentSinceMs: number | null = null;
 	private lastClaimAttemptMs: number | null = null;
 	private claimHostInFlight = false;
@@ -322,10 +318,34 @@ export class SyncEngine {
 			}
 			const drift = rawPlayerPosition - expected;
 			const absDrift = Math.abs(drift);
+			const config = this.configForCurrentPlayer();
+			const inCooldown = !immediateResync && this.clock.mono() < this.cooldownUntilMs;
+
+			// An ended player never advances on its own, so the branches below would ignore it.
+			if (playerStatus === 'ended') {
+				const duration = this.durationSec(state);
+				const atEnd = duration !== null && expected >= duration - END_TOLERANCE_SEC;
+				if (this.isHost()) {
+					// The ended pause failed in transport: retry it instead of staying "playing".
+					if (this.endedPauseFailed) {
+						if (inCooldown) return;
+						this.endedPauseFailed = false;
+						await this.handleEnded();
+					}
+					return;
+				}
+				if (!inCooldown && absDrift > config.ignoreBelow) {
+					this.seekPlayer(expected);
+					this.cooldownUntilMs = this.clock.mono() + SEEK_COOLDOWN_MS;
+				}
+				// Playing at the very end would end again immediately.
+				if (state.status === 'playing' && !atEnd) await this.playPlayer();
+				return;
+			}
 
 			if (state.status === 'paused') {
 				if (playerStatus === 'playing') this.pausePlayer();
-				if (absDrift > PAUSED_DRIFT_SEC) this.seekPlayer(expected);
+				if (!inCooldown && absDrift > config.ignoreBelow) this.seekPlayer(expected);
 				if (this.softCorrectionActive) this.resetRate();
 				return;
 			}
@@ -336,8 +356,6 @@ export class SyncEngine {
 			}
 			if (playerStatus !== 'playing') return;
 
-			const config = this.configForCurrentPlayer();
-			const inCooldown = !immediateResync && this.clock.mono() < this.cooldownUntilMs;
 			if (inCooldown) return;
 
 			if (absDrift < config.ignoreBelow) {
@@ -355,7 +373,7 @@ export class SyncEngine {
 		}
 	}
 
-	/** Re-reads a snapshot; RoomSession uses this after reconnection or re-entry. */
+	/** Re-reads the room snapshot for a caller that reconnected or re-entered the room. */
 	async resync(): Promise<void> {
 		if (this.destroyed) return;
 		const t0 = this.clock.mono();
@@ -376,7 +394,8 @@ export class SyncEngine {
 		this.clockSync.addSample(t0, t1, snapshot.serverNowMs);
 		if ('ok' in snapshot) return;
 		// `applyState` intentionally ignores duplicates; reconnection relies on snapshot reconciliation.
-		if (snapshot.state.version <= this.version) {
+		// -1 lets a first snapshot for a brand-new room (version 0) through the version gate.
+		if (snapshot.state.version <= (this.state ? this.state.version : -1)) {
 			// A replayed snapshot can restore drift even when version is unchanged.
 			if (this.state?.version === snapshot.state.version) await this.tick(true);
 			return;
@@ -402,6 +421,8 @@ export class SyncEngine {
 	setHostPresent(present: boolean): void {
 		if (present || this.isHost()) {
 			this.hostAbsentSinceMs = null;
+			// A returning host invalidates the retry window of a previous claim attempt.
+			this.lastClaimAttemptMs = null;
 		} else {
 			this.hostAbsentSinceMs ??= this.clock.mono();
 		}
@@ -541,6 +562,7 @@ export class SyncEngine {
 		try {
 			raw = await this.transport.applyCommand(this.roomId, expectedVersion, command);
 		} catch {
+			this.failEndedPause(wasEndedPause);
 			this.emitNotice('command_failed');
 			return null;
 		}
@@ -548,6 +570,7 @@ export class SyncEngine {
 		const t1 = this.clock.mono();
 		const parsed = commandResultSchema.safeParse(raw);
 		if (!parsed.success) {
+			this.failEndedPause(wasEndedPause);
 			this.emitNotice('command_failed');
 			return null;
 		}
@@ -574,9 +597,18 @@ export class SyncEngine {
 			this.emitNotice('not_host');
 			this.pending = [];
 		} else if (!result.ok) {
+			this.failEndedPause(wasEndedPause);
 			this.emitNotice('command_failed');
 		}
 		return result;
+	}
+
+	/** A lost ended-pause must be retried by `tick`, not forgotten until the next play. */
+	private failEndedPause(wasEndedPause: boolean): void {
+		if (!wasEndedPause) return;
+		this.endedNotified = false;
+		this.endedPauseFailed = true;
+		this.cooldownUntilMs = this.clock.mono() + SEEK_COOLDOWN_MS;
 	}
 
 	private async claimHost(): Promise<void> {
@@ -608,9 +640,13 @@ export class SyncEngine {
 		}
 		if (this.hostAbsentSinceMs === null) return;
 		const now = this.clock.mono();
-		if (now - this.hostAbsentSinceMs < HOST_ABSENT_CLAIM_MS) return;
-		if (this.lastClaimAttemptMs !== null && now - this.lastClaimAttemptMs < HOST_ABSENT_CLAIM_MS)
+		// The server only hands over the host after its own longer absence window, so the
+		// first attempt waits for that; a refusal is retried once the remaining time passes.
+		if (this.lastClaimAttemptMs === null) {
+			if (now - this.hostAbsentSinceMs < HOST_ABSENT_SERVER_MS) return;
+		} else if (now - this.lastClaimAttemptMs < HOST_ABSENT_SERVER_MS - HOST_ABSENT_CLAIM_MS) {
 			return;
+		}
 		this.lastClaimAttemptMs = now;
 		void this.claimHost();
 	}
