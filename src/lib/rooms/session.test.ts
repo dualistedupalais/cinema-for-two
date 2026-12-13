@@ -616,4 +616,41 @@ describe('RoomSession (FakeTransport)', () => {
 		session.destroy();
 		await flushMicrotasks();
 	});
+
+	it('keeps chat ephemeral: one copy per message and no replay after re-entry', async () => {
+		const { clock, guestTransport, session } = await joinedGuestSession();
+
+		const result = await session.sendChat('  Привет  ');
+		await flushMicrotasks();
+		expect(result).toMatchObject({ ok: true });
+		// FakeTransport echoes to the sender like any other client; the store dedupes by id.
+		expect(session.chat.messages.map((message) => message.text)).toEqual(['Привет']);
+
+		guestTransport.simulateDrop();
+		clock.advance(RECONNECT_RETRY_MS);
+		await flushMicrotasks();
+
+		expect(session.status).toBe('online');
+		expect(session.chat.messages).toHaveLength(1);
+		session.destroy();
+		await flushMicrotasks();
+	});
+
+	it('starts the chat buffer empty in a different room', async () => {
+		const { hostTransport, session } = await joinedGuestSession();
+		await session.sendChat('Старая комната');
+		await flushMicrotasks();
+
+		const second = await hostTransport.createRoom({
+			title: 'Second',
+			nickname: 'Host',
+			maxParticipants: 8
+		});
+		if (!('roomId' in second)) throw new Error('create failed');
+		await session.joinByToken({ token: second.joinToken });
+
+		expect(session.chat.messages).toHaveLength(0);
+		session.destroy();
+		await flushMicrotasks();
+	});
 });

@@ -10,7 +10,6 @@ import {
 } from '../protocol/constants';
 import {
 	snapshotResultSchema,
-	type ChatEvent,
 	type CreateRoomInput,
 	type CreateRoomResult,
 	type JoinRoomInput,
@@ -22,9 +21,11 @@ import {
 	type SnapshotResult,
 	type StateEvent
 } from '../protocol/schemas';
+import { ChatStore, type ChatSendResult } from '../chat/chat-store.svelte';
 import { ClockSync } from '../sync/clock';
 import { SyncEngine, type LoadContextResolver, type SyncNotice } from '../sync/engine';
 import { IdlePlayer } from './idle-player';
+import { mergeParticipants, type ParticipantRow } from './participants';
 
 /** A host command that could not be dispatched because no player adapter is attached yet. */
 export type CommandDispatch = { ok: true } | { ok: false; code: 'not_ready' };
@@ -73,6 +74,8 @@ export class RoomSession {
 	members = $state<RoomMember[]>([]);
 	presence = $state<Record<string, PresenceMeta>>({});
 	errorCode = $state<string | null>(null);
+	/** Ephemeral chat buffer; the store owns its rate and flood limits (T4.3). */
+	readonly chat: ChatStore;
 	readonly nickname: string;
 	readonly userId: string;
 
@@ -96,6 +99,7 @@ export class RoomSession {
 	#joinedAtMs: number | null = null;
 	#lastPresence: PresenceMeta | null = null;
 	#presenceRoomId: string | null = null;
+	#chatRoomId: string | null = null;
 	#e2eHookInstalled = false;
 	/** Set while a freshly created engine is applying the confirmed state. */
 	#engineInit: Promise<void> | null = null;
@@ -109,6 +113,10 @@ export class RoomSession {
 		this.userId = options.userId;
 		this.nickname = options.nickname;
 		this.#clockSync = new ClockSync(options.clock);
+		this.chat = new ChatStore({
+			nickname: options.nickname,
+			send: (event) => this.#transport.sendChat(event)
+		});
 		this.#onNotice = options.onNotice;
 		this.#onStateApplied = options.onStateApplied;
 		this.#installE2EHook();
@@ -198,6 +206,15 @@ export class RoomSession {
 
 	get onlineMembers(): PresenceEntry[] {
 		return Object.entries(this.presence).map(([userId, meta]) => ({ userId, meta }));
+	}
+
+	/** Roster (snapshot members) merged with live presence, host first. */
+	get participants(): ParticipantRow[] {
+		return mergeParticipants({
+			members: this.members,
+			presence: this.presence,
+			hostId: this.roomState?.hostId ?? null
+		});
 	}
 
 	get hostPresent(): boolean {
@@ -333,18 +350,8 @@ export class RoomSession {
 		return this.#engine;
 	}
 
-	async sendChat(text: string): Promise<void> {
-		const trimmed = text.trim();
-		if (!trimmed) return;
-		// TODO(T4.3): enforce CHAT_RATE_MAX/CHAT_RATE_WINDOW_MS and flood filtering in the chat UI.
-		const event: ChatEvent = {
-			v: PROTOCOL_VERSION,
-			id: crypto.randomUUID(),
-			nickname: this.nickname,
-			text: trimmed.slice(0, 500),
-			ts: Date.now()
-		};
-		await this.#transport.sendChat(event);
+	async sendChat(text: string): Promise<ChatSendResult> {
+		return this.chat.send(text);
 	}
 
 	updateLocalPresence(
@@ -422,6 +429,11 @@ export class RoomSession {
 		this.status = 'syncing';
 		this.errorCode = null;
 		this.#snapshotFailures = 0;
+		// Re-entry into the same room keeps the conversation; a room switch starts empty.
+		if (this.#chatRoomId !== roomId) {
+			this.#chatRoomId = roomId;
+			this.chat.reset();
+		}
 		this.#cleanupLive();
 		this.#bufferedState = [];
 		this.#buffering = true;
@@ -440,6 +452,11 @@ export class RoomSession {
 			this.#transport.onPresence((members) => {
 				this.presence = { ...members };
 				this.#engine?.setHostPresent(this.hostPresent);
+			})
+		);
+		this.#unsubscribers.push(
+			this.#transport.onChat((event) => {
+				this.chat.receive(event);
 			})
 		);
 

@@ -17,6 +17,7 @@
 | `HOST_ABSENT_SERVER_MS` | `180000` | серверное условие `claim_host` (хост не виден) |
 | `CHAT_MAX_LEN` | `500` | символов |
 | `CHAT_RATE` | `5 / 10 с` | клиентский лимит отправки |
+| `CHAT_BUFFER_MAX` | `200` | клиентский буфер чата; история не хранится |
 | `PRESENCE_MIN_INTERVAL_MS` | `6000` | минимум между `track()` (лимит Free: 5 вызовов за 30 с) |
 | `CLOCK_SAMPLES_ON_ENTRY` | `3` | замеры `server_time_ms` подряд при входе (§6.2) |
 | `RECONNECT_RETRY_MS` | `1000` | повтор входа «подписка → снимок» после CLOSED/ERROR/TIMED_OUT (`01-architecture.md` §5.5) |
