@@ -54,7 +54,13 @@ export interface YouTubeMediaElementLike extends EventTarget {
 export interface YouTubeTimeouts {
 	playConfirmMs: number;
 	durationWaitMs: number;
+	/** How long an unsolicited pause stays "probably an ad" without progress. */
+	adSuspectMs: number;
 }
+
+/** Position advance that proves the ad (or the video) is actually playing. */
+const AD_PROGRESS_EPSILON_SEC = 0.25;
+const DEFAULT_AD_SUSPECT_MS = 2000;
 
 export interface YouTubePlayerOptions {
 	/** Mount point for the real `<youtube-video>` element. */
@@ -105,15 +111,18 @@ export class YouTubePlayer implements Player {
 	#status: PlayerStatus = 'idle';
 	#expectedPlaying = false;
 	#adSuspected = false;
+	#adPosition: number | null = null;
 	#seeking = false;
 	#pendingSeek: number | null = null;
 	#seekOrigin: number | null = null;
 	#pendingLoad: PendingLoad | null = null;
 	#playTimer: ReturnType<typeof setTimeout> | null = null;
+	#adTimer: ReturnType<typeof setTimeout> | null = null;
 	#durationTimer: ReturnType<typeof setTimeout> | null = null;
 	readonly #timeouts: YouTubeTimeouts = {
 		playConfirmMs: PLAY_CONFIRM_TIMEOUT_MS,
-		durationWaitMs: DURATION_WAIT_TIMEOUT_MS
+		durationWaitMs: DURATION_WAIT_TIMEOUT_MS,
+		adSuspectMs: DEFAULT_AD_SUSPECT_MS
 	};
 	readonly #listeners: ListenerMap = {
 		status: new Set(),
@@ -131,6 +140,9 @@ export class YouTubePlayer implements Player {
 		}
 		if (options.timeouts?.durationWaitMs !== undefined) {
 			this.#timeouts.durationWaitMs = options.timeouts.durationWaitMs;
+		}
+		if (options.timeouts?.adSuspectMs !== undefined) {
+			this.#timeouts.adSuspectMs = options.timeouts.adSuspectMs;
 		}
 		if (options.element) {
 			this.#element = options.element;
@@ -175,7 +187,7 @@ export class YouTubePlayer implements Player {
 		this.#rejectPending(new PlayerLoadError('load_superseded', ru.player.loadSuperseded));
 		this.#clearTimers();
 		this.#loading = true;
-		this.#adSuspected = false;
+		this.#clearAdSuspicion();
 		this.#seeking = false;
 		this.#pendingSeek = null;
 		this.#seekOrigin = null;
@@ -235,7 +247,7 @@ export class YouTubePlayer implements Player {
 		if (this.#destroyed) return;
 		this.#clearPlayTimer();
 		this.#expectedPlaying = false;
-		this.#adSuspected = false;
+		this.#clearAdSuspicion();
 		this.#element.pause();
 	}
 
@@ -353,8 +365,49 @@ export class YouTubePlayer implements Player {
 		this.#durationTimer = null;
 	}
 
+	#clearAdTimer(): void {
+		if (this.#adTimer === null) return;
+		clearTimeout(this.#adTimer);
+		this.#adTimer = null;
+	}
+
+	#clearAdSuspicion(): void {
+		this.#clearAdTimer();
+		this.#adSuspected = false;
+		this.#adPosition = null;
+	}
+
+	/**
+	 * A pause we did not ask for is probably an ad, but ads are not exposed by
+	 * the iframe API (docs/04-players.md §4). Keep the suspicion only while the
+	 * position advances or a real ad resumes; otherwise treat it as a pause.
+	 */
+	#suspectAd(): void {
+		this.#adSuspected = true;
+		this.#adPosition = this.getPosition();
+		this.#armAdTimer();
+		this.#setStatus('ad');
+	}
+
+	#armAdTimer(): void {
+		this.#clearAdTimer();
+		this.#adTimer = setTimeout(() => {
+			this.#adTimer = null;
+			if (this.#destroyed || !this.#adSuspected) return;
+			this.#settleAdAsPause();
+		}, this.#timeouts.adSuspectMs);
+	}
+
+	#settleAdAsPause(): void {
+		this.#clearAdSuspicion();
+		this.#expectedPlaying = false;
+		this.#setStatus(this.#element.ended ? 'ended' : 'paused');
+		this.#emit('pause', undefined);
+	}
+
 	#clearTimers(): void {
 		this.#clearPlayTimer();
+		this.#clearAdTimer();
 		this.#clearDurationTimer();
 	}
 
@@ -422,7 +475,7 @@ export class YouTubePlayer implements Player {
 		this.#clearTimers();
 		this.#loading = false;
 		this.#expectedPlaying = false;
-		this.#adSuspected = false;
+		this.#clearAdSuspicion();
 		this.#seeking = false;
 		this.#pendingSeek = null;
 		this.#emit('error', { code, message, recoverable });
@@ -459,7 +512,7 @@ export class YouTubePlayer implements Player {
 		if (this.#adSuspected) {
 			// An ad finishing emits `play` too. Do not report it as a user action:
 			// the `playing` status is enough for SyncEngine to resync immediately.
-			this.#adSuspected = false;
+			this.#clearAdSuspicion();
 			this.#setStatus('playing');
 			return;
 		}
@@ -471,7 +524,7 @@ export class YouTubePlayer implements Player {
 	readonly #onPlaying: EventListener = () => {
 		if (this.#destroyed || this.#loading) return;
 		this.#clearPlayTimer();
-		this.#adSuspected = false;
+		this.#clearAdSuspicion();
 		this.#setStatus('playing');
 	};
 
@@ -483,8 +536,7 @@ export class YouTubePlayer implements Player {
 			if (!atEnd) {
 				// We did not ask for this pause, so it is probably an ad. Ads are
 				// not exposed by the iframe API (docs/04-players.md §4).
-				this.#adSuspected = true;
-				this.#setStatus('ad');
+				this.#suspectAd();
 				return;
 			}
 			// A natural end pauses before `ended`; do not turn it into a command.
@@ -514,7 +566,21 @@ export class YouTubePlayer implements Player {
 	};
 
 	readonly #onTimeUpdate: EventListener = () => {
-		if (this.#destroyed || this.#loading || this.#pendingSeek === null) return;
+		if (this.#destroyed || this.#loading) return;
+		if (this.#adSuspected) {
+			const position = this.getPosition();
+			// Any position change means the ad timeline is moving (it may restart at 0);
+			// only a full unchanged window is treated as a real pause by the timer.
+			if (
+				this.#adPosition !== null &&
+				Math.abs(position - this.#adPosition) > AD_PROGRESS_EPSILON_SEC
+			) {
+				this.#adPosition = position;
+				this.#armAdTimer();
+			}
+			return;
+		}
+		if (this.#pendingSeek === null) return;
 		const position = this.getPosition();
 		if (Math.abs(position - this.#pendingSeek) > SEEK_CONFIRM_TOLERANCE_SEC) return;
 		// Ignore a stale update that still shows the pre-seek position.
@@ -554,7 +620,7 @@ export class YouTubePlayer implements Player {
 		if (this.#destroyed || this.#loading) return;
 		this.#clearTimers();
 		this.#expectedPlaying = false;
-		this.#adSuspected = false;
+		this.#clearAdSuspicion();
 		this.#setStatus('ended');
 	};
 

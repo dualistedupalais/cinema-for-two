@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VideoSource } from '../protocol/schemas';
 import { createPlayer, isVkEnabled } from './factory';
 import { VideoJsLocalPlayer } from './videojs-local';
@@ -42,11 +42,14 @@ describe('createPlayer', () => {
 	});
 
 	it('gates VK behind PUBLIC_FEATURE_VK and keeps the server schema independent', async () => {
-		expect(isVkEnabled(undefined)).toBe(false);
+		expect(isVkEnabled('')).toBe(false);
 		expect(isVkEnabled('0')).toBe(false);
 		expect(isVkEnabled('1')).toBe(true);
 
+		// local .env may enable VK; the gate itself must stay deterministic
+		vi.stubEnv('PUBLIC_FEATURE_VK', '0');
 		const vk: VideoSource = { type: 'vk', ownerId: '-1', videoId: '2' };
 		await expect(createPlayer(vk)).rejects.toMatchObject({ code: 'vk_feature_disabled' });
+		vi.unstubAllEnvs();
 	});
 });
