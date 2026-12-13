@@ -88,21 +88,23 @@
 		>
 			<RotateCw class="size-5" />
 		</Button>
-		<input
-			type="range"
-			data-testid="player-seek"
-			class="cft-range order-last mt-1 min-w-24 flex-1 basis-40 sm:order-none sm:mt-0"
-			min="0"
-			{max}
-			step="1"
-			value={draft ?? Math.min(controller.positionSec, max)}
-			aria-label={ru.player.seek}
-			oninput={(event) => (draft = Number(event.currentTarget.value))}
-			onchange={(event) => {
-				controller.seekTo(Number(event.currentTarget.value));
-				draft = null;
-			}}
-		/>
+		{#if controller.durationSec !== null}
+			<input
+				type="range"
+				data-testid="player-seek"
+				class="cft-range order-last mt-1 min-w-24 flex-1 basis-40 sm:order-none sm:mt-0"
+				min="0"
+				{max}
+				step="1"
+				value={draft ?? Math.min(controller.positionSec, max)}
+				aria-label={ru.player.seek}
+				oninput={(event) => (draft = Number(event.currentTarget.value))}
+				onchange={(event) => {
+					controller.seekTo(Number(event.currentTarget.value));
+					draft = null;
+				}}
+			/>
+		{/if}
 	{/if}
 
 	<span class="text-xs tabular-nums sm:text-sm">{formatTime(controller.positionSec)}</span>

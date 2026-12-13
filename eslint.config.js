@@ -9,6 +9,17 @@ import ts from 'typescript-eslint';
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 const testFilePatterns = ['**/*.test.ts', '**/*.spec.ts', '**/*.e2e.ts', 'src/lib/testing/**'];
 /**
+ * Test doubles are for tests. The only production exception is the documented
+ * `PUBLIC_E2E` seam in `src/lib/players/factory.ts` (AGENTS.md §3).
+ */
+const testingForbidden = [
+	{ regex: '^#lib/testing(?:$|/)', message: 'production code must not import test doubles' },
+	{
+		regex: '^(?:\\./|\\.\\./)*testing(?:$|/)',
+		message: 'production code must not import test doubles'
+	}
+];
+/**
  * @param {string[]} patterns
  * @param {string} message
  */
@@ -74,6 +85,30 @@ const roomsForbidden = forbiddenPatterns(
 	'rooms must not import routes'
 );
 
+const chatForbidden = forbiddenPatterns(
+	[
+		'^@supabase(?:$|/)',
+		'^\\$app(?:$|/)',
+		'^\\$env(?:$|/)',
+		'^#lib/(?:sync|transport|players)(?:$|/)',
+		'^(?:\\./|\\.\\./)*(?:sync|transport|players)(?:$|/)'
+	],
+	'chat must not import sync, transport, players, Supabase, or app runtime'
+);
+
+const filesForbidden = forbiddenPatterns(
+	[
+		'^svelte(?:$|/)',
+		'^@sveltejs(?:$|/)',
+		'^@supabase(?:$|/)',
+		'^\\$app(?:$|/)',
+		'^\\$env(?:$|/)',
+		'^#lib/(?:sync|transport|players)(?:$|/)',
+		'^(?:\\./|\\.\\./)*(?:sync|transport|players)(?:$|/)'
+	],
+	'files must stay framework-free: no Svelte, sync, transport, players, Supabase, or app runtime'
+);
+
 const syncTimeSyntax = [
 	{
 		selector: 'CallExpression[callee.object.name="Date"][callee.property.name="now"]',
@@ -117,12 +152,7 @@ export default defineConfig(
 		languageOptions: {
 			parserOptions: {
 				projectService: {
-					allowDefaultProject: [
-						'scripts/*.mjs',
-						'tests/e2e/*.ts',
-						'tests/integration/*.ts',
-						'vitest.integration.config.ts'
-					]
+					allowDefaultProject: ['scripts/*.mjs']
 				}
 			},
 			globals: { ...globals.browser, ...globals.node }
@@ -149,7 +179,9 @@ export default defineConfig(
 	{
 		files: ['src/lib/protocol/**/*.{ts,js}'],
 		ignores: testFilePatterns,
-		rules: { 'no-restricted-imports': ['error', { patterns: protocolForbidden }] }
+		rules: {
+			'no-restricted-imports': ['error', { patterns: [...protocolForbidden, ...testingForbidden] }]
+		}
 	},
 	{
 		files: ['src/lib/sync/**/*.{ts,js}'],
@@ -163,22 +195,73 @@ export default defineConfig(
 	{
 		files: ['src/lib/transport/**/*.{ts,js}'],
 		ignores: testFilePatterns,
-		rules: { 'no-restricted-imports': ['error', { patterns: transportForbidden }] }
+		rules: {
+			'no-restricted-imports': ['error', { patterns: [...transportForbidden, ...testingForbidden] }]
+		}
 	},
 	{
 		files: ['src/lib/players/**/*.{ts,js}'],
 		ignores: testFilePatterns,
-		rules: { 'no-restricted-imports': ['error', { patterns: playersForbidden }] }
+		rules: {
+			'no-restricted-imports': ['error', { patterns: [...playersForbidden, ...testingForbidden] }]
+		}
 	},
 	{
 		files: ['src/lib/ports/**/*.{ts,js}'],
 		ignores: testFilePatterns,
-		rules: { 'no-restricted-imports': ['error', { patterns: portsForbidden }] }
+		rules: {
+			'no-restricted-imports': ['error', { patterns: [...portsForbidden, ...testingForbidden] }]
+		}
 	},
 	{
 		files: ['src/lib/rooms/**/*.{ts,js,svelte.ts}'],
 		ignores: testFilePatterns,
-		rules: { 'no-restricted-imports': ['error', { patterns: roomsForbidden }] }
+		rules: {
+			'no-restricted-imports': ['error', { patterns: [...roomsForbidden, ...testingForbidden] }]
+		}
+	},
+	{
+		files: ['src/lib/chat/**/*.{ts,js}'],
+		ignores: testFilePatterns,
+		rules: {
+			'no-restricted-imports': ['error', { patterns: [...chatForbidden, ...testingForbidden] }]
+		}
+	},
+	{
+		files: ['src/lib/files/**/*.{ts,js}'],
+		ignores: testFilePatterns,
+		rules: {
+			'no-restricted-imports': ['error', { patterns: [...filesForbidden, ...testingForbidden] }]
+		}
+	},
+	{
+		// Sync tests import the fakes by design, so the import ban applies to production files only;
+		// the clock/Date restrictions below stay on every sync file.
+		files: ['src/lib/sync/**/*.{ts,js}'],
+		ignores: testFilePatterns,
+		rules: {
+			'no-restricted-imports': ['error', { patterns: [...syncForbidden, ...testingForbidden] }]
+		}
+	},
+	{
+		files: ['src/lib/players/factory.ts'],
+		rules: { 'no-restricted-imports': ['error', { patterns: playersForbidden }] }
+	},
+	{
+		// Everything else in `src`: production code never imports test doubles.
+		files: ['src/**/*.{ts,js,svelte}'],
+		ignores: [
+			...testFilePatterns,
+			'src/lib/protocol/**',
+			'src/lib/sync/**',
+			'src/lib/transport/**',
+			'src/lib/players/**',
+			'src/lib/ports/**',
+			'src/lib/rooms/**',
+			'src/lib/chat/**',
+			'src/lib/files/**'
+		],
+		rules: { 'no-restricted-imports': ['error', { patterns: testingForbidden }] }
 	},
 	{
 		files: ['scripts/*.mjs', 'tests/e2e/*.ts', 'vitest.integration.config.ts'],

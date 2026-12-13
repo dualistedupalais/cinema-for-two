@@ -5,6 +5,7 @@ import {
 	END_TOLERANCE_SEC,
 	HOST_ABSENT_CLAIM_MS,
 	HOST_ABSENT_SERVER_MS,
+	PLAYER_LOAD_TIMEOUT_MS,
 	POSITION_MAX_SEC,
 	SEEK_DEBOUNCE_MS,
 	SEEK_COOLDOWN_MS,
@@ -247,6 +248,13 @@ export class SyncEngine {
 		}
 
 		this.state = cloneState(incoming);
+		// The authoritative position just moved: a cooldown from this client's own previous
+		// correction must not postpone catching up to the confirmed state (docs/02-protocol.md §6.4).
+		// Corrections between states are still rate-limited by the seek paths below.
+		this.cooldownUntilMs = 0;
+		this.cancelPendingSeek?.();
+		this.cancelPendingSeek = null;
+		this.pendingSeekPosition = 0;
 		if (sourceChanged) {
 			this.cooldownUntilMs = 0;
 			this.softCorrectionActive = false; // `resetRate()` above restored player rate to 1.
@@ -655,14 +663,25 @@ export class SyncEngine {
 		const generation = ++this.loadGeneration;
 		this.loadingSource = true;
 		const context = this.resolveContextFor(source);
+		let cancelTimeout: ClockCanceller = () => {};
+		const timedOut = new Promise<boolean>((resolve) => {
+			cancelTimeout = scheduleOnce(this.clock, PLAYER_LOAD_TIMEOUT_MS, () => resolve(true));
+		});
 		try {
-			await this.player.load(source, context);
+			const loaded = this.player.load(source, context).then(() => false);
+			// A blocked iframe may leave `load()` pending forever. Waiting on it would freeze
+			// ticks, queued states and host commands, so the engine gives up instead.
+			if (await Promise.race([loaded, timedOut])) {
+				if (this.loadGeneration === generation) this.emitNotice('player_error');
+				return;
+			}
 		} catch (error) {
 			// A superseded load is expected and must stay silent; only the newest load reports.
 			if (this.loadGeneration === generation && !isLoadSuperseded(error)) {
 				this.emitNotice('player_error');
 			}
 		} finally {
+			cancelTimeout();
 			if (this.loadGeneration === generation) this.loadingSource = false;
 		}
 	}

@@ -16,6 +16,8 @@ export const RECONNECT_RETRY_MS = 1000;
 export const SNAPSHOT_FAILURES_BEFORE_RECOVER = 2;
 export const SEEK_DEBOUNCE_MS = 250;
 export const SEEK_COOLDOWN_MS = 3000;
+/** A blocked iframe may never settle `load()`; the engine stops waiting instead of hanging. */
+export const PLAYER_LOAD_TIMEOUT_MS = 15_000;
 /** Position within this distance of the duration counts as "at the end". */
 export const END_TOLERANCE_SEC = 0.5;
 export const ECHO_WINDOW_MS = 1000;

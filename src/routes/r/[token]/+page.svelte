@@ -16,6 +16,7 @@
 	import { ru } from '#lib/i18n/ru';
 	import { isJoinToken } from '#lib/rooms/entry';
 	import type { ParticipantRow } from '#lib/rooms/participants';
+	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { claimHandedOffSession } from '#lib/rooms/pending-session';
 	import type { RoomSession, RoomSessionStatus } from '#lib/rooms/session.svelte';
 	import { isRateLimitError } from '#lib/supabase/client';
@@ -48,14 +49,25 @@
 	let roomFull = $state(false);
 	let menuOpen = $state(false);
 	let activePanel = $state<'queue' | 'participants' | null>(null);
-	let queueItems = $state<
-		Array<{ id: string; title: string; thumbnail: string | null; source: VideoSource | null }>
-	>([]);
+	/** A previous source of this room; `file` keeps the local MP4 on this device. */
+	interface QueueItem {
+		id: string;
+		title: string;
+		thumbnail: string | null;
+		source: VideoSource | null;
+		file: File | null;
+	}
+	let queueItems = $state<QueueItem[]>([]);
 	let queueSource = $state<'youtube' | 'vk' | 'file' | null>(null);
 	let queueUrl = $state('');
 	let queueError = $state<string | null>(null);
 	let localFileInput = $state<HTMLInputElement | null>(null);
 	let roomHeading = $state<HTMLElement | null>(null);
+	let panelHeading = $state<HTMLElement | null>(null);
+	let menuButton = $state<HTMLElement | null>(null);
+	/** Set by `RoomMedia`; the queue publishes sources through the same controller. */
+	let mediaController = $state.raw<RoomMediaController | null>(null);
+	const vkEnabled = isVkEnabled();
 
 	const status = $derived<RoomSessionStatus>(session?.status ?? 'idle');
 	const host = $derived(session?.isHost ?? false);
@@ -203,10 +215,53 @@
 		}
 	}
 
-	function addQueueLink(kind: 'youtube' | 'vk'): void {
+	/** Publishing is a room command; a failure is reported right in the panel. */
+	async function publishQueueSource(source: VideoSource): Promise<void> {
+		const controller = mediaController;
+		if (controller === null) {
+			queueError = ru.room.queuePanel.publishFailed;
+			return;
+		}
+		queueError = null;
+		if (!(await controller.setSource(source))) {
+			queueError = ru.room.queuePanel.publishFailed;
+			return;
+		}
+		// The player sits behind the panel backdrop: get out of the way once it is published.
+		activePanel = null;
+	}
+
+	async function selectQueueFile(file: File): Promise<void> {
+		const controller = mediaController;
+		if (controller === null) {
+			queueError = ru.room.queuePanel.publishFailed;
+			return;
+		}
+		queueError = null;
+		// `LocalFileFlow` itself decides whether this browser may publish the file.
+		await controller.localFile.select(file);
+		const code = controller.localFile.errorCode;
+		if (code !== null) {
+			queueError = code === 'publish_failed' ? ru.player.publishFailed : ru.player.fileReadError;
+			return;
+		}
+		activePanel = null;
+	}
+
+	/** Queue items live on this page only: playing one means publishing that source again. */
+	function playQueueItem(item: QueueItem): void {
+		if (!host) return;
+		if (item.file !== null) {
+			void selectQueueFile(item.file);
+			return;
+		}
+		if (item.source !== null) void publishQueueSource(item.source);
+	}
+
+	async function addQueueLink(kind: 'youtube' | 'vk'): Promise<void> {
 		const raw = queueUrl.trim();
 		let source: VideoSource;
-		let label: string;
+		let videoId: string | null = null;
 
 		if (kind === 'youtube') {
 			const parsed = parseYouTubeUrl(raw);
@@ -214,26 +269,9 @@
 				queueError = ru.player.urlInvalid;
 				return;
 			}
-			source = { type: 'youtube', videoId: parsed.value.videoId };
-			label = 'YouTube';
-			const thumbnail = `https://i.ytimg.com/vi/${parsed.value.videoId}/hqdefault.jpg`;
-			const id = crypto.randomUUID();
-			queueItems = [...queueItems, { id, title: label, thumbnail, source }];
-			void fetchYouTubeTitle(parsed.value.videoId).then((resolved) => {
-				if (!resolved) return;
-				queueItems = queueItems.map((item) =>
-					item.id === id ? { ...item, title: resolved } : item
-				);
-			});
-			queueSource = null;
-			queueUrl = '';
-			queueError = null;
-			return;
+			videoId = parsed.value.videoId;
+			source = { type: 'youtube', videoId };
 		} else {
-			if (!isVkEnabled()) {
-				queueError = ru.player.vkFeatureDisabled;
-				return;
-			}
 			const parsed = parseVkUrl(raw);
 			if (!parsed.ok) {
 				queueError = ru.player.urlInvalid;
@@ -248,19 +286,33 @@
 							videoId: parsed.value.videoId,
 							hash: parsed.value.hash
 						};
-			label = 'VK Видео';
 		}
 
+		const id = crypto.randomUUID();
 		queueItems = [
 			...queueItems,
-			{ id: crypto.randomUUID(), title: label, thumbnail: null, source }
+			{
+				id,
+				title: ru.room.sourceNames[kind],
+				thumbnail: videoId === null ? null : `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+				source,
+				file: null
+			}
 		];
 		queueSource = null;
 		queueUrl = '';
-		queueError = null;
+		if (videoId !== null) {
+			void fetchYouTubeTitle(videoId).then((resolved) => {
+				if (!resolved) return;
+				queueItems = queueItems.map((item) =>
+					item.id === id ? { ...item, title: resolved } : item
+				);
+			});
+		}
+		await publishQueueSource(source);
 	}
 
-	function handleQueueFile(event: Event): void {
+	async function handleQueueFile(event: Event): Promise<void> {
 		const input = event.currentTarget;
 		if (!(input instanceof HTMLInputElement)) return;
 		const file = input.files?.[0];
@@ -268,15 +320,10 @@
 		if (!file) return;
 		queueItems = [
 			...queueItems,
-			{
-				id: crypto.randomUUID(),
-				title: file.name,
-				thumbnail: null,
-				source: null
-			}
+			{ id: crypto.randomUUID(), title: file.name, thumbnail: null, source: null, file }
 		];
 		queueSource = null;
-		queueError = null;
+		await selectQueueFile(file);
 	}
 
 	onMount(() => {
@@ -291,6 +338,33 @@
 	// Move focus to the room heading once the join screen is replaced.
 	$effect(() => {
 		if (session && roomHeading) roomHeading.focus();
+	});
+
+	// The panel makes the background inert, so focus must not stay behind it: open on the
+	// panel heading, and hand it back to the menu button when the overlay closes.
+	let overlayWasOpen = false;
+
+	$effect(() => {
+		if (activePanel !== null || menuOpen) {
+			overlayWasOpen = true;
+			panelHeading?.focus();
+			return;
+		}
+		if (!overlayWasOpen) return;
+		overlayWasOpen = false;
+		menuButton?.focus();
+	});
+
+	// Escape is the expected way out of both overlays.
+	$effect(() => {
+		if (activePanel === null && !menuOpen) return;
+		const handleKeydown = (event: KeyboardEvent): void => {
+			if (event.key !== 'Escape') return;
+			if (activePanel !== null) activePanel = null;
+			else menuOpen = false;
+		};
+		window.addEventListener('keydown', handleKeydown);
+		return () => window.removeEventListener('keydown', handleKeydown);
 	});
 
 	onMount(() => {
@@ -328,6 +402,7 @@
 >
 	<header
 		class="relative grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-3 px-1 py-1 sm:px-2"
+		inert={activePanel !== null}
 	>
 		{#if session}
 			<Button
@@ -364,6 +439,7 @@
 				class="rounded-full"
 				aria-label={ru.room.roomMenu}
 				aria-expanded={menuOpen}
+				bind:ref={menuButton}
 				onclick={() => (menuOpen = !menuOpen)}
 				data-testid="room-menu"
 			>
@@ -428,6 +504,7 @@
 		<div
 			data-testid="room-view"
 			class="grid flex-1 items-stretch gap-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_392px] lg:gap-6"
+			inert={activePanel !== null}
 		>
 			<div class="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
 				{#if status === 'reconnecting'}
@@ -440,7 +517,12 @@
 					</p>
 				{/if}
 
-				<RoomMedia {session} />
+				<RoomMedia
+					{session}
+					onController={(controller: RoomMediaController) => {
+						mediaController = controller;
+					}}
+				/>
 			</div>
 
 			<aside class="flex min-w-0 flex-col gap-3 lg:min-h-0">
@@ -469,7 +551,7 @@
 					onclick={copyLink}
 					data-testid="room-copy-link"
 				>
-					{ru.room.copyLink}
+					{copied ? ru.room.copiedLink : ru.room.copyLink}
 				</button>
 				<button
 					type="button"
@@ -505,6 +587,7 @@
 			<button
 				type="button"
 				class="fixed inset-0 z-40 bg-background/72"
+				tabindex="-1"
 				aria-label={ru.room.close}
 				onclick={() => (activePanel = null)}
 			></button>
@@ -518,6 +601,8 @@
 				<header class="flex items-center justify-between">
 					<h2
 						id="room-panel-heading"
+						bind:this={panelHeading}
+						tabindex="-1"
 						class="text-[30px] font-extrabold tracking-tight lg:text-[34px]"
 					>
 						{activePanel === 'queue' ? ru.room.queueHeading : ru.room.participantsHeading}
@@ -559,6 +644,11 @@
 						aria-label={ru.player.chooseLocalFile}
 						onchange={handleQueueFile}
 					/>
+					{#if queueError}
+						<p class="text-sm text-destructive" role="alert" data-testid="queue-error">
+							{queueError}
+						</p>
+					{/if}
 					{#if queueSource === null}
 						{#if host}
 							<div class="grid gap-3 sm:grid-cols-3">
@@ -568,17 +658,20 @@
 									data-testid="queue-source-youtube"
 									onclick={() => openQueueSource('youtube')}
 								>
-									<span class="text-xl font-extrabold">YouTube</span>
-									<span class="text-sm text-brand-tint">Видео и трансляции</span>
+									<span class="text-xl font-extrabold">{ru.room.sources.youtube.title}</span>
+									<span class="text-sm text-brand-tint">{ru.room.sources.youtube.hint}</span>
 								</button>
 								<button
 									type="button"
 									class="cft-source-card min-h-[96px]"
 									data-testid="queue-source-vk"
+									disabled={!vkEnabled}
 									onclick={() => openQueueSource('vk')}
 								>
-									<span class="text-xl font-extrabold">VK Видео</span>
-									<span class="text-sm text-brand-tint">Открыть по ссылке</span>
+									<span class="text-xl font-extrabold">{ru.room.sources.vk.title}</span>
+									<span class="text-sm text-brand-tint">
+										{vkEnabled ? ru.room.sources.vk.hint : ru.room.queuePanel.soon}
+									</span>
 								</button>
 								<button
 									type="button"
@@ -586,8 +679,8 @@
 									data-testid="queue-source-file"
 									onclick={() => openQueueSource('file')}
 								>
-									<span class="text-xl font-extrabold">Загрузить файл</span>
-									<span class="text-sm text-brand-tint">MP4 с вашего устройства</span>
+									<span class="text-xl font-extrabold">{ru.room.sources.file.title}</span>
+									<span class="text-sm text-brand-tint">{ru.room.sources.file.hint}</span>
 								</button>
 							</div>
 						{:else if session?.roomState?.source?.type === 'local_mp4'}
@@ -597,8 +690,8 @@
 								data-testid="queue-source-file"
 								onclick={() => openQueueSource('file')}
 							>
-								<span class="text-xl font-extrabold">Выбрать MP4</span>
-								<span class="text-sm text-brand-tint">Файл остаётся на вашем устройстве</span>
+								<span class="text-xl font-extrabold">{ru.room.queuePanel.chooseMp4}</span>
+								<span class="text-sm text-brand-tint">{ru.room.queuePanel.fileStaysLocal}</span>
 							</button>
 						{/if}
 					{:else if queueSource !== 'file'}
@@ -623,9 +716,6 @@
 								placeholder={ru.player.urlPlaceholder}
 								aria-invalid={queueError !== null}
 							/>
-							{#if queueError}
-								<p class="text-sm text-destructive" role="alert">{queueError}</p>
-							{/if}
 							<div class="flex gap-3">
 								<Button
 									type="button"
@@ -652,22 +742,27 @@
 								<li
 									class="flex min-h-[80px] items-center gap-3 rounded-[20px] border border-border bg-secondary p-3"
 								>
-									{#if item.thumbnail}
-										<img
-											src={item.thumbnail}
-											alt=""
-											class="size-[96px] shrink-0 rounded-xl object-cover"
-										/>
-									{:else}
-										<div
-											class="flex size-[96px] shrink-0 items-center justify-center rounded-xl bg-brand-deep"
-										>
-											<BrandMark class="size-10" />
-										</div>
-									{/if}
-									<div class="min-w-0 flex-1">
-										<p class="line-clamp-2 text-sm font-bold">{item.title}</p>
-									</div>
+									<button
+										type="button"
+										class="flex min-w-0 flex-1 items-center gap-3 text-left"
+										aria-label={`${ru.room.queuePanel.play}: ${item.title}`}
+										onclick={() => playQueueItem(item)}
+									>
+										{#if item.thumbnail}
+											<img
+												src={item.thumbnail}
+												alt=""
+												class="size-[96px] shrink-0 rounded-xl object-cover"
+											/>
+										{:else}
+											<div
+												class="flex size-[96px] shrink-0 items-center justify-center rounded-xl bg-brand-deep"
+											>
+												<BrandMark class="size-10" />
+											</div>
+										{/if}
+										<p class="line-clamp-2 min-w-0 flex-1 text-sm font-bold">{item.title}</p>
+									</button>
 									{#if host}
 										<Button
 											type="button"

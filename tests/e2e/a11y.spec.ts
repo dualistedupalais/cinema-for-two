@@ -23,6 +23,8 @@ async function publishSource(page: Page): Promise<void> {
 	await page.getByTestId('queue-source-url').fill('https://youtu.be/dQw4w9WgXcQ');
 	await page.getByTestId('queue-source-submit').click();
 	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
+	// The panel closes itself after publishing; the room behind it is `inert` until then.
+	await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: ONLINE_TIMEOUT });
 }
 
 async function horizontalOverflow(page: Page): Promise<number> {

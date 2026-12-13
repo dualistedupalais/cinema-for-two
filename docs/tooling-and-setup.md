@@ -185,6 +185,7 @@ Svelte-файлы дополнительно (всегда): svelte-autofixer (S
 | Симптом | Причина / действие |
 |---|---|
 | `supabase start` падает | Docker не запущен или занят порт 54321–54324 → запустить Docker / остановить конфликтующий стек |
+| Клиент пишет «Не удалось подключиться» после `git pull` с новой миграцией | Локальная БД отстала от `supabase/migrations/*.sql` → `npx supabase migration up` (без сброса данных); `supabase db reset` — только если данные не нужны |
 | Playwright: браузер не найден | `npx playwright install --with-deps` |
 | e2e не видят комнату | Локальный Supabase не запущен или `.env.local` указывает на другой проект |
 | YouTube: ошибка 153 в preview | Не выставлен `Referrer-Policy` или страница открыта без https/без Referer |

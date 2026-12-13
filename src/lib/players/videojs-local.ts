@@ -269,6 +269,13 @@ export class VideoJsLocalPlayer implements Player {
 		this.#loadTimer = null;
 	}
 
+	#applyPendingSeek(): void {
+		if (this.#pendingSeek === null) return;
+		const target = this.#pendingSeek;
+		this.#pendingSeek = null;
+		this.#video.currentTime = target;
+	}
+
 	#assertAlive(): void {
 		if (this.#destroyed) throw new Error('VideoJsLocalPlayer is destroyed');
 	}
@@ -361,15 +368,14 @@ export class VideoJsLocalPlayer implements Player {
 		this.#emit('duration', { duration });
 		this.#setStatus('ready');
 		this.#resolvePending();
-		if (this.#pendingSeek !== null) {
-			const target = this.#pendingSeek;
-			this.#pendingSeek = null;
-			this.#video.currentTime = target;
-		}
+		this.#applyPendingSeek();
 	};
 
 	readonly #onDurationChange: EventListener = () => {
 		if (this.#destroyed || this.#loading) return;
+		// A seek requested while `readyState` was 0 outside a load has no metadata event to
+		// wait for; a later duration change is the first safe moment to apply it.
+		this.#applyPendingSeek();
 		this.#emit('duration', { duration: this.getDuration() });
 	};
 

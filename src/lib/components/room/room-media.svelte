@@ -2,30 +2,24 @@
 	import { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { claimNewRoomSource } from '#lib/rooms/new-room-source';
 	import type { RoomSession } from '#lib/rooms/session.svelte';
-	import { ru } from '#lib/i18n/ru';
 	import { onMount, untrack } from 'svelte';
+	import Mp4SourcePanel from './mp4-source-panel.svelte';
 	import PlayerStage from './player-stage.svelte';
 
 	interface Props {
 		session: RoomSession;
+		/** Lets the room page drive the same controller (the queue publishes through it). */
+		onController?: (controller: RoomMediaController) => void;
 	}
 
-	let { session }: Props = $props();
+	let { session, onController }: Props = $props();
 
 	const controller = untrack(() => new RoomMediaController(session));
-	let fileInput = $state<HTMLInputElement | null>(null);
-
-	function handleFile(event: Event): void {
-		const input = event.currentTarget;
-		if (!(input instanceof HTMLInputElement)) return;
-		const file = input.files?.[0];
-		input.value = '';
-		if (file) void controller.localFile.select(file);
-	}
 
 	// The creator picked a video on the "New room" screen: start it right away instead of
 	// asking again. Runs after the stage mounted (`PlayerStage` is a child component).
 	onMount(() => {
+		onController?.(controller);
 		const staged = claimNewRoomSource();
 		if (staged === null) return;
 		if (staged.kind === 'link') void controller.setSource(staged.source);
@@ -42,18 +36,9 @@
 </script>
 
 <div class="space-y-3">
-	<input
-		bind:this={fileInput}
-		class="sr-only"
-		tabindex="-1"
-		type="file"
-		accept="video/mp4,.mp4"
-		data-testid="mp4-file-input"
-		aria-label={ru.player.chooseLocalFile}
-		onchange={handleFile}
-	/>
-	<p class="sr-only" data-testid="mp4-status" role="status">
-		{ru.player.fileStatus[controller.localFile.status]}
-	</p>
 	<PlayerStage {controller} chat={session.chat} participantCount={session.members.length} />
+	<!-- A local-MP4 room is the only one where a viewer needs a file of their own. -->
+	{#if controller.isHost || session.roomState?.source?.type === 'local_mp4'}
+		<Mp4SourcePanel {controller} sourceType={session.roomState?.source?.type ?? null} />
+	{/if}
 </div>

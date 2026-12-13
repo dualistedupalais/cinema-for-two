@@ -71,13 +71,13 @@ describe('PlayerControls', () => {
 		await expect.element(screen.getByTestId('player-seek')).toHaveAttribute('max', '90');
 	});
 
-	it('falls back to the unknown duration label and a 1s range', async () => {
+	it('hides the seek range until the duration is known', async () => {
 		const screen = await render(PlayerControls, {
 			controller: makeController({ durationSec: null }),
 			fullscreen: makeFullscreen()
 		});
 
-		await expect.element(screen.getByTestId('player-seek')).toHaveAttribute('max', '1');
+		expect(screen.getByTestId('player-seek').query()).toBeNull();
 		const controls = screen.getByTestId('player-controls').element();
 		expect(controls.textContent ?? '').toContain(ru.player.durationUnknown);
 	});

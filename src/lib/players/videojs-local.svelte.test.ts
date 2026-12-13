@@ -241,6 +241,27 @@ describe('VideoJsLocalPlayer adaptation details', () => {
 		host.remove();
 	});
 
+	it('applies a seek deferred at readyState 0 when a duration change arrives', async () => {
+		const host = document.createElement('div');
+		document.body.appendChild(host);
+		const player = new VideoJsLocalPlayer({ host });
+		await player.load(source, { file: tinyFile() });
+		const video = player.element.querySelector('video');
+		if (!video) throw new Error('video element missing');
+
+		// Metadata is gone (no `loadedmetadata` pending): the seek is stored, not applied.
+		Object.defineProperty(video, 'readyState', { value: 0, configurable: true });
+		player.seek(0.5);
+		expect(video.currentTime).toBe(0);
+
+		video.dispatchEvent(new Event('durationchange'));
+		await vi.waitFor(() => expect(player.getPosition()).toBeGreaterThanOrEqual(0.4));
+		expect(player.getPosition()).toBeLessThan(0.7);
+
+		player.destroy();
+		host.remove();
+	});
+
 	it('rejects a media file without a video track after metadata', async () => {
 		const host = document.createElement('div');
 		document.body.appendChild(host);

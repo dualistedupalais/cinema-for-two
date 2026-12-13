@@ -3,6 +3,7 @@ import type { CommandResult, RoomCommand, RoomState, VideoSource } from '../prot
 import {
 	HOST_ABSENT_CLAIM_MS,
 	HOST_ABSENT_SERVER_MS,
+	PLAYER_LOAD_TIMEOUT_MS,
 	SEEK_DEBOUNCE_MS,
 	SEEK_COOLDOWN_MS
 } from '../protocol/constants';
@@ -215,6 +216,28 @@ describe('SyncEngine correction', () => {
 		made.clock.advance(SEEK_COOLDOWN_MS - 500);
 		await made.engine.tick();
 		expect(made.seek).toHaveBeenCalled();
+	});
+
+	it('a confirmed newer state clears the local cooldown so the follow-up seek is immediate', async () => {
+		const made = await correctionEngine('playing', 0, 3);
+		await made.engine.tick();
+		expect(made.seek).toHaveBeenCalledOnce();
+		made.seek.mockClear();
+		await made.engine.tick();
+		expect(made.seek).not.toHaveBeenCalled(); // own correction cooldown is still active
+
+		// The host jumped far ahead: only a new confirmed version may lift the cooldown.
+		made.getPosition.mockReturnValue(0);
+		await made.engine.applyState(
+			makeState({
+				version: 2,
+				status: 'playing',
+				anchorPosition: 60,
+				anchorAtMs: made.clock.mono()
+			})
+		);
+
+		expect(made.seek).toHaveBeenCalledWith(60);
 	});
 
 	it('hardAbove boundary uses soft correction, and paused uses paused threshold', async () => {
@@ -757,6 +780,23 @@ describe('SyncEngine load context', () => {
 		player.userPause();
 		await flush();
 		expect(commands.some((command) => command.type === 'pause')).toBe(true);
+	});
+
+	it('stops waiting for a player load that never settles and still applies newer states', async () => {
+		const { engine, player, clock, notices } = makeEngine();
+		vi.spyOn(player, 'load').mockImplementation(() => new Promise<void>(() => {}));
+
+		const first = engine.applyState(makeState({ version: 1, source }));
+		await flush();
+		expect(notices).not.toContain('player_error');
+
+		clock.advance(PLAYER_LOAD_TIMEOUT_MS);
+		await first;
+		expect(notices).toContain('player_error');
+
+		// The queue is not blocked behind the dead load: the next state is applied and ticked.
+		await engine.applyState(makeState({ version: 2, source, status: 'paused', anchorPosition: 5 }));
+		expect(engine.version).toBe(2);
 	});
 
 	it('stays silent when a destroyed adapter drops its load', async () => {

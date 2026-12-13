@@ -9,6 +9,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# The workflow only reads the repository.
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -93,6 +97,12 @@ jobs:
           if [ -z "$anon_key" ]; then anon_key="$(read_status PUBLISHABLE_KEY)"; fi
           if [ -n "$api_url" ]; then printf 'PUBLIC_SUPABASE_URL=%s\n' "$api_url" >> "$GITHUB_ENV"; fi
           if [ -n "$anon_key" ]; then printf 'PUBLIC_SUPABASE_KEY=%s\n' "$anon_key" >> "$GITHUB_ENV"; fi
+
+      - name: Check generated database types match the migrations
+        if: steps.db.outputs.has-migrations == 'true'
+        run: |
+          npm run types
+          git diff --exit-code -- src/lib/supabase/database.types.ts
 
       - run: npm run test:db
         if: steps.db.outputs.has-migrations == 'true'

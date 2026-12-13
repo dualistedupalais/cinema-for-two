@@ -58,11 +58,20 @@ export const ru = {
 			}
 		},
 		copyLink: 'Копировать ссылку',
+		copiedLink: 'Ссылка скопирована',
 		linkCopied: 'Ссылка скопирована',
 		copyFailed: 'Не удалось скопировать ссылку. Выделите её вручную.',
 		leave: 'Выйти из комнаты',
 		roomMenu: 'Меню комнаты',
 		queue: 'Очередь',
+		queuePanel: {
+			/** Placeholder for a source whose adapter is not released yet. */
+			soon: 'Скоро',
+			chooseMp4: 'Выбрать MP4',
+			fileStaysLocal: 'Файл остаётся на вашем устройстве',
+			play: 'Включить в комнате',
+			publishFailed: 'Не удалось включить видео в комнате. Попробуйте ещё раз.'
+		},
 		queueHeading: 'Видео и очередь',
 		queueAdd: 'В очередь',
 		queueNow: 'СЕЙЧАС',
