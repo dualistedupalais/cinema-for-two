@@ -34,8 +34,10 @@ Cinema for Two — синхронный просмотр видео в комн�
 | `npm run build` | сборка | **только по явному запросу** |
 | `npm run verify` | check + lint + test:unit + build + check:bundle | **только по явному запросу** |
 | `npm run test:db` | `supabase test db` (pgTAP) | **только по явному запросу** |
+| `npm run test:integration` | Vitest по `tests/integration/**` | **только по явному запросу** |
 | `npm run test:e2e` | Playwright | **только по явному запросу** |
 | `npm run verify:full` | verify + test:db + test:integration + test:e2e | **только по явному запросу** |
+| `npm run docs:links` | проверка ссылок в Markdown | только по явному запросу, иначе CI |
 
 Автоматические проверки — только `check` и `lint`. Всё, что поднимает сервер, браузер или гоняет тестовые скрипты, по умолчанию **не запускается**: ни `vite dev`/`npm run dev`/preview, ни Playwright/Puppeteer, ни одноразовые скрипты (`/tmp/probe/*`, `scripts/probe*`). Только после прямой просьбы вида «прогони тесты», «проверь вёрстку в браузере». Источник истины по тестам — CI на PR (§7).
 
