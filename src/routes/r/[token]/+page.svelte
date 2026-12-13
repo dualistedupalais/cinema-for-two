@@ -128,8 +128,22 @@
 			copied = true;
 			copyFailed = false;
 		} catch {
-			copied = false;
-			copyFailed = true;
+			try {
+				const field = document.createElement('textarea');
+				field.value = inviteUrl;
+				field.setAttribute('readonly', '');
+				field.style.position = 'fixed';
+				field.style.opacity = '0';
+				document.body.append(field);
+				field.select();
+				const copiedWithFallback = document.execCommand('copy');
+				field.remove();
+				copied = copiedWithFallback;
+				copyFailed = !copiedWithFallback;
+			} catch {
+				copied = false;
+				copyFailed = true;
+			}
 		}
 	}
 
