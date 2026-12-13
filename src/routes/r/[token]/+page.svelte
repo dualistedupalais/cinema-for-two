@@ -5,10 +5,12 @@
 	import Badge from '#lib/components/ui/badge/badge.svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import JoinRoomForm from '#lib/components/room/join-room-form.svelte';
+	import ChatPanel from '#lib/components/room/chat-panel.svelte';
 	import RoomMedia from '#lib/components/room/room-media.svelte';
 	import TransferHostDialog from '#lib/components/room/transfer-host-dialog.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { isJoinToken } from '#lib/rooms/entry';
+	import type { ParticipantRow } from '#lib/rooms/participants';
 	import { claimHandedOffSession } from '#lib/rooms/pending-session';
 	import type { RoomSession, RoomSessionStatus } from '#lib/rooms/session.svelte';
 	import { getSupabaseClient, isRateLimitError } from '#lib/supabase/client';
@@ -41,43 +43,11 @@
 	const host = $derived(session?.isHost ?? false);
 	const selfId = $derived(session?.userId ?? null);
 
-	interface ParticipantRow {
-		userId: string;
-		nickname: string;
-		isHost: boolean;
-		online: boolean;
-	}
-
 	/**
 	 * Snapshot members update every snapshot poll, but presence is live. Merging both
 	 * lets the host see a participant right after they join instead of waiting up to 30 s.
 	 */
-	const participants = $derived.by<ParticipantRow[]>(() => {
-		if (!session) return [];
-		const roster: ParticipantRow[] = session.members.map((member) => ({
-			userId: member.userId,
-			nickname: member.nickname,
-			isHost: member.isHost,
-			online: false
-		}));
-		const presence = Object.entries(session.presence).sort(
-			([, a], [, b]) => a.joinedAtMs - b.joinedAtMs
-		);
-		for (const [userId, meta] of presence) {
-			const existing = roster.find((row) => row.userId === userId);
-			if (existing) {
-				existing.online = true;
-				continue;
-			}
-			roster.push({
-				userId,
-				nickname: meta.nickname,
-				isHost: userId === session.roomState?.hostId,
-				online: true
-			});
-		}
-		return roster.sort((a, b) => Number(b.isHost) - Number(a.isHost));
-	});
+	const participants = $derived.by<ParticipantRow[]>(() => session?.participants ?? []);
 
 	async function loadTitle(): Promise<void> {
 		const roomId = session?.roomId;
@@ -269,7 +239,19 @@
 								{#if member.isHost}
 									<Badge variant="secondary">{ru.room.hostBadge}</Badge>
 								{/if}
-								<span>{member.online ? ru.room.online : ru.room.offline}</span>
+								{#if member.fileStatus === 'mismatch'}
+									<Badge variant="outline" data-testid="member-file-mismatch">
+										{ru.player.fileStatus.mismatch}
+									</Badge>
+								{/if}
+								{#if member.online && member.playerStatus}
+									<span data-testid="member-player-status">
+										{ru.player.status[member.playerStatus]}
+									</span>
+								{/if}
+								<span data-testid="member-online">
+									{member.online ? ru.room.online : ru.room.offline}
+								</span>
 								{#if host && member.userId !== selfId}
 									<TransferHostDialog {member} onTransfer={transferHost} />
 								{/if}
@@ -297,6 +279,8 @@
 			</div>
 
 			<RoomMedia {session} />
+
+			<ChatPanel chat={session.chat} />
 		</section>
 	{/if}
 </main>

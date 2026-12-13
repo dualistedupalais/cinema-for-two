@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTime } from './format-time';
+import { formatClockTime, formatTime } from './format-time';
 
 describe('formatTime', () => {
 	it.each([
@@ -18,5 +18,13 @@ describe('formatTime', () => {
 
 	it('truncates fractional seconds', () => {
 		expect(formatTime(65.9)).toBe('1:05');
+	});
+});
+
+describe('formatClockTime', () => {
+	it('formats a local wall-clock time and tolerates an out-of-range sender timestamp', () => {
+		const date = new Date(2026, 0, 2, 9, 5);
+		expect(formatClockTime(date.getTime())).toBe('09:05');
+		expect(formatClockTime(Number.MAX_SAFE_INTEGER)).toBe('');
 	});
 });

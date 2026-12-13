@@ -1,0 +1,124 @@
+import {
+	CHAT_BUFFER_MAX,
+	CHAT_FLOOD_MAX,
+	CHAT_FLOOD_WINDOW_MS,
+	CHAT_MAX_LEN,
+	CHAT_RATE_MAX,
+	CHAT_RATE_WINDOW_MS,
+	PROTOCOL_VERSION
+} from '../protocol/constants';
+import { parseChatEvent } from '../protocol/parse';
+import type { ChatEvent } from '../protocol/schemas';
+
+export type ChatErrorCode = 'empty' | 'too_long' | 'rate_limited' | 'send_failed';
+
+export type ChatSendResult = { ok: true; event: ChatEvent } | { ok: false; code: ChatErrorCode };
+
+export interface ChatStoreOptions {
+	nickname: string;
+	send: (event: ChatEvent) => Promise<void>;
+	/** Injection seam for deterministic tests; the sender clock is display/rate-window only. */
+	now?: () => number;
+	createId?: () => string;
+}
+
+/**
+ * Ephemeral chat (docs/02-protocol.md §4): messages live in memory only, in arrival
+ * order, and never survive a reload. Sender identity is not authenticated on the wire —
+ * an accepted MVP risk documented in docs/03-data-and-security.md §7 — so the UI renders
+ * nickname and text as plain text, never as markup.
+ */
+export class ChatStore {
+	messages = $state<ChatEvent[]>([]);
+
+	readonly #nickname: string;
+	readonly #send: (event: ChatEvent) => Promise<void>;
+	readonly #now: () => number;
+	readonly #createId: () => string;
+	/** Send timestamps inside the client rate window. */
+	#sentAt: number[] = [];
+	/**
+	 * Accepted messages inside the flood window. Per sender nickname, because the
+	 * broadcast payload carries no user id; a flat array keeps untrusted nicknames out
+	 * of object keys (`__proto__` and friends) and prunes itself.
+	 */
+	#received: { nickname: string; at: number }[] = [];
+
+	constructor(options: ChatStoreOptions) {
+		this.#nickname = options.nickname;
+		this.#send = options.send;
+		this.#now = options.now ?? (() => Date.now());
+		this.#createId = options.createId ?? (() => crypto.randomUUID());
+	}
+
+	get canSend(): boolean {
+		return this.#inWindow(this.#sentAt, this.#now(), CHAT_RATE_WINDOW_MS).length < CHAT_RATE_MAX;
+	}
+
+	async send(text: string): Promise<ChatSendResult> {
+		const trimmed = text.trim();
+		if (!trimmed) return { ok: false, code: 'empty' };
+		if (trimmed.length > CHAT_MAX_LEN) return { ok: false, code: 'too_long' };
+		const now = this.#now();
+		this.#sentAt = this.#inWindow(this.#sentAt, now, CHAT_RATE_WINDOW_MS);
+		if (this.#sentAt.length >= CHAT_RATE_MAX) return { ok: false, code: 'rate_limited' };
+
+		const parsed = parseChatEvent({
+			v: PROTOCOL_VERSION,
+			id: this.#createId(),
+			nickname: this.#nickname,
+			text: trimmed,
+			ts: now
+		});
+		if (!parsed.ok) return { ok: false, code: 'too_long' };
+
+		this.#sentAt = [...this.#sentAt, now];
+		try {
+			await this.#send(parsed.value);
+		} catch {
+			return { ok: false, code: 'send_failed' };
+		}
+		// Broadcast has `self: false`, so the sender shows its own message locally.
+		this.#append(parsed.value);
+		return { ok: true, event: parsed.value };
+	}
+
+	/** Accepts an untrusted broadcast payload; returns false when it is dropped. */
+	receive(payload: unknown): boolean {
+		const parsed = parseChatEvent(payload);
+		if (!parsed.ok) return false;
+		const event = parsed.value;
+		// There is no history to replay, but the same message may still arrive twice.
+		if (this.messages.some((message) => message.id === event.id)) return false;
+
+		const now = this.#now();
+		// A stale entry must not count towards the window, so prune before counting.
+		const recent = this.#received.filter((entry) => now - entry.at < CHAT_FLOOD_WINDOW_MS);
+		const fromSender = recent.filter((entry) => entry.nickname === event.nickname);
+		if (fromSender.length >= CHAT_FLOOD_MAX) {
+			this.#received = recent;
+			return false;
+		}
+		this.#received = [...recent, { nickname: event.nickname, at: now }];
+
+		this.#append(event);
+		return true;
+	}
+
+	/** A room switch starts with an empty buffer: chat is never history. */
+	reset(): void {
+		this.messages = [];
+		this.#sentAt = [];
+		this.#received = [];
+	}
+
+	#append(event: ChatEvent): void {
+		// The transport may echo our own message before `send` resolves.
+		if (this.messages.some((message) => message.id === event.id)) return;
+		this.messages = [...this.messages, event].slice(-CHAT_BUFFER_MAX);
+	}
+
+	#inWindow(timestamps: readonly number[], now: number, windowMs: number): number[] {
+		return timestamps.filter((at) => now - at < windowMs);
+	}
+}

@@ -28,6 +28,8 @@ export const CHAT_RATE_WINDOW_MS = 10_000;
 /** Receiver-side flood filter: ignore a sender above this count within the window. */
 export const CHAT_FLOOD_MAX = 10;
 export const CHAT_FLOOD_WINDOW_MS = 10_000;
+/** Client-only memory cap: there is no chat history, so a long session must not grow forever. */
+export const CHAT_BUFFER_MAX = 200;
 export const PRESENCE_MIN_INTERVAL_MS = 6000;
 
 /** Server caps both seek positions and local MP4 duration at 12 hours. */

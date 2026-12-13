@@ -236,8 +236,10 @@ export class SupabaseTransport implements Transport {
 		const parsed = parseChatEvent(event);
 		if (!parsed.ok) return;
 		const channel = this.#liveChannel;
-		if (!channel) return;
-		await channel.send({ type: 'broadcast', event: 'chat', payload: parsed.value });
+		// Reject instead of resolving: ChatStore must not show a message that never left.
+		if (!channel) throw new Error('chat_channel_unavailable');
+		const status = await channel.send({ type: 'broadcast', event: 'chat', payload: parsed.value });
+		if (status !== 'ok') throw new Error('chat_send_failed');
 	}
 
 	async serverTimeMs(): Promise<number> {
@@ -385,6 +387,9 @@ export class SupabaseTransport implements Transport {
 		const state = channel.presenceState<Record<string, unknown>>();
 		const members: Record<string, PresenceMeta> = {};
 		for (const [key, presences] of Object.entries(state)) {
+			// Presence keys are client-chosen: only a user id may become a member id, so a
+			// crafted key (`__proto__`) can neither pollute this object nor fake a roster row.
+			if (!z.uuid().safeParse(key).success) continue;
 			const last = presences.at(-1);
 			if (!last) continue;
 			const raw = last as Record<string, unknown>;

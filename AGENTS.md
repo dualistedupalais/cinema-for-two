@@ -68,7 +68,8 @@ tests/e2e/          Playwright
 | `ports` | типы `protocol`; типы стандартной библиотеки | любые runtime-реализации |
 | `transport` | `protocol`, `ports`, `@supabase/supabase-js` | `sync`, `players`, `svelte` |
 | `players` | `protocol`, `ports`, `i18n`, DOM, `@videojs/html`, `@videojs/youtube-video`, `video.js` | `sync`, `transport`, `@supabase/*` |
-| `rooms` | `protocol`, `sync`, `transport`, `players`, `files`, `ports`, `svelte` | `routes` |
+| `chat` | `protocol`; `svelte` (руны в `.svelte.ts`) | `sync`, `transport`, `players`, `$app/*`, `@supabase/*` |
+| `rooms` | `protocol`, `sync`, `transport`, `players`, `files`, `chat`, `ports`, `svelte` | `routes` |
 | `components`, `routes` | всё из `lib` | — |
 | `testing` | `protocol`, `ports` | production-код `src/lib/**` не импортирует `testing` (кроме `PUBLIC_E2E`-динамических импортов фабрики плееров) |
 
