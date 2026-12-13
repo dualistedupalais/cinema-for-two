@@ -674,7 +674,7 @@ Review protocol/schema changes against docs/02-protocol.md + docs/03-data-and-se
 | T3.3 VK Видео (за флагом) | ✅ | #10 | — |
 | T4.1 Сессия комнаты, вход и создание | ✅ | #11 | auth + backoff, формы, статусы, presence-список, title через RLS select, `room_failure` state fix |
 | T4.2 Плеер, управление, MP4 | ✅ | #12 | `RoomMediaController` + `LocalFileFlow`, MP4 match/mismatch, native+CSS fullscreen, e2e `room-player.spec.ts` |
-| T4.3 Чат, presence, участники | ☐ | — | — |
+| T4.3 Чат, presence, участники | ✅ | #13 | `ChatStore` (лимиты длины/частоты/флуда, без истории), `mergeParticipants`, `ChatPanel`, e2e `room-chat.spec.ts` |
 | T4.4 Дизайн, responsive, accessibility | ☐ | — | — |
 | T5.1 E2E всех сценариев | ☐ | — | — |
 | T5.2 Soak, точность, производительность | ☐ | — | — |
