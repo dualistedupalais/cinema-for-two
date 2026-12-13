@@ -8,16 +8,19 @@
 
 ```
 написал код
-   └─► npm run check      (типы: svelte-check)           ─┐
-   └─► npm run lint       (ESLint + Prettier + границы)   │ все три — в `npm run verify`
-   └─► npm run test:unit  (Vitest)                        │
-   └─► npm run build      (сборка)                       ─┘
-   └─► [если трогали supabase/]       npm run test:db   (pgTAP)
-   └─► [если трогали UI-флоу/sync]    npm run test:e2e  (Playwright)
-└─► [если менялись docs/**]        npm run docs:links
+   └─► npm run check      (типы: svelte-check)   ─┐ один прогон, в самом конце задачи
+   └─► npm run lint       (ESLint + Prettier)    ─┘
 ошибка? → читать вывод → чинить причину → повторить (максимум 3 одинаковых итерации, затем эскалация)
-Svelte-файлы дополнительно: svelte-autofixer (Svelte MCP) до отсутствия замечаний
-БД-миграции дополнительно: get_advisors (Supabase MCP; dev и prod, read-only по умолчанию)
+Svelte-файлы дополнительно (всегда): svelte-autofixer (Svelte MCP) до отсутствия замечаний
+БД-миграции дополнительно (всегда): get_advisors (Supabase MCP; dev и prod, read-only по умолчанию)
+
+по прямой просьбе пользователя (иначе — CI на PR):
+   npm run test:unit      (Vitest)
+   npm run build          (сборка)
+   npm run test:db        (pgTAP, если трогали supabase/)
+   npm run test:integration / test:e2e (если трогали UI-флоу/sync)
+   npm run docs:links     (если менялись docs/**)
+   npm run verify / verify:full; vite dev, Playwright в браузере, одноразовые скрипты
 ```
 
 Что ловит каждая проверка:

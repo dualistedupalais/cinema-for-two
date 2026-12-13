@@ -72,8 +72,8 @@ git worktree add <path> -b agent/t1-1-schema-rpc <base>
    - `vercel` — только задачи Vercel (T6.x); импорт проекта, переменные окружения, деплой и откат — в рамках задачи; тариф, платёж, удаление проекта — только через `AGENTS.md` §10; секреты не запрашивать, не передавать и не коммитить.
 
    Подключение: `/mcps` или `opencode api post '/api/experimental/mcp/<name>/connect?location[directory]=<repo-abs-path>'`. По завершении отключить всё временно включённое: `opencode api post '/api/experimental/mcp/<name>/disconnect?location[directory]=<repo-abs-path>'`. Постоянный `enabled: true` — только по явному запросу пользователя.
-6. Проверки `docs/05-testing.md`. **Всегда `npm run verify`.** Дополнительно `npm run verify:full`, если задача требует по `AGENTS.md`, затрагивает DB, protocol, sync, UI flows, transport или migration. Для docs `npm run docs:links`. Для Supabase `npx supabase test db`, `npm run test:integration`; для UI `npm run test:e2e`; для DB reset `npx supabase db reset` только local. Для T1.1 см. собственный `САМОПРОВЕРКА` задачи.
-7. Применить Prettier к **изменённым файлам** (`npx prettier --write <files>`), затем повторить verify. `npm run format` допустим в чистом scope-checkout, но на dirty shared checkout он может затронуть чужие файлы.
+6. Проверки — по `docs/05-testing.md`. **По умолчанию: `npm run check` + `npm run lint`, один раз в конце задачи.** Тесты, `build`, `verify`, `verify:full`, `npx supabase test db`, `test:integration`, `test:e2e`, `docs:links`, `vite dev`/preview, Playwright/Puppeteer и одноразовые скрипты — **только по прямой просьбе пользователя**; вместо них источник истины — CI на PR. Секция `САМОПРОВЕРКА` в промпте задачи с `verify`/`verify:full` читается как «по запросу», если человек их не просил.
+7. Применить Prettier к **изменённым файлам** (`npx prettier --write <files>`), затем повторить `check`/`lint`. `npm run format` допустим в чистом scope-checkout, но на dirty shared checkout он может затронуть чужие файлы.
 8. Ошибка → прочитать вывод целиком → исправить причину → повторить. Одна и та же ошибка более 3 итераций либо пункт `AGENTS.md` §10 → остановиться (эскалация). Секции `ЭСКАЛАЦИЯ` в промптах задач `AGENTS.md` §10 не расширяют: если их условие подпадает под список «Не требует эскалации», действует `AGENTS.md`. Не скрывать failing checks и не писать `done`, пока работа не завершена.
 
 ## 4. Commit
@@ -129,4 +129,4 @@ gh pr merge <n> --squash
 Сделай пункт T1.1 по roadmap и го.
 ```
 
-Вариант написания: `Сделай там пункт 1.1 по роадмап и го`. Если номер `1.1`, агент интерпретирует его как `T1.1`. Если checkout dirty или уже запущен другой агент, сначала изолировать задачу; не перезаписывать существующие изменения. Если verify не зелёный, push не выдаётся за готовность: сообщить, что код не готов, и что осталось.
+Вариант написания: `Сделай там пункт 1.1 по роадмап и го`. Если номер `1.1`, агент интерпретирует его как `T1.1`. Если checkout dirty или уже запущен другой агент, сначала изолировать задачу; не перезаписывать существующие изменения. Если `check`/`lint` красные или CI красный, push не выдаётся за готовность: сообщить, что код не готов, и что осталось.

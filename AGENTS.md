@@ -12,7 +12,7 @@
 4. Svelte 5 runes only. No `export let`, `$:`, `on:click`, stores for new code, `createEventDispatcher`, slots.
 5. Clients never write tables directly. All mutations go through `security definer` RPC. Every table has RLS enabled.
 6. Never put a user-supplied URL string into `iframe src` or `video src`. Build embed URLs from parsed, validated IDs.
-7. Before finishing: `npm run verify` must be green (and `verify:full` if the task touches DB, protocol, sync, or UI flows).
+7. Before finishing: `npm run check` and `npm run lint` must be green — one run, at the end. Unit/e2e/DB tests, `build`, `verify`, `verify:full`, dev servers, browsers and one-off probe scripts run only on explicit user request (§2, §9).
 8. Change protocol/schema → update `docs/02-protocol.md` / `docs/03-data-and-security.md` in the same PR.
 
 ## 1. Проект в двух абзацах
@@ -25,17 +25,21 @@ Cinema for Two — синхронный просмотр видео в комн�
 
 ## 2. Команды
 
-| Команда | Что делает | Когда обязательна |
+| Команда | Что делает | Когда запускать |
 |---|---|---|
-| `npm run check` | `svelte-kit sync` + `svelte-check` (типы) | всегда |
-| `npm run lint` | ESLint + Prettier `--check` | всегда |
-| `npm run test:unit` | Vitest | всегда |
-| `npm run build` | сборка | всегда |
-| `npm run verify` | check + lint + test:unit + build + check:bundle | **перед завершением любой задачи** |
-| `npm run test:db` | `supabase test db` (pgTAP) | если трогали `supabase/` |
-| `npm run test:e2e` | Playwright | если трогали UI-флоу, sync, transport |
-| `npm run verify:full` | verify + test:db + test:integration + test:e2e | задачи фаз 1–5 |
+| `npm run check` | `svelte-kit sync` + `svelte-check` (типы) | всегда — **один раз в конце задачи** |
+| `npm run lint` | ESLint + Prettier `--check` | всегда — **один раз в конце задачи** |
 | `npm run format` | Prettier `--write` | перед коммитом |
+| `npm run test:unit` | Vitest | **только по явному запросу пользователя** |
+| `npm run build` | сборка | **только по явному запросу** |
+| `npm run verify` | check + lint + test:unit + build + check:bundle | **только по явному запросу** |
+| `npm run test:db` | `supabase test db` (pgTAP) | **только по явному запросу** |
+| `npm run test:integration` | Vitest по `tests/integration/**` | **только по явному запросу** |
+| `npm run test:e2e` | Playwright | **только по явному запросу** |
+| `npm run verify:full` | verify + test:db + test:integration + test:e2e | **только по явному запросу** |
+| `npm run docs:links` | проверка ссылок в Markdown | только по явному запросу, иначе CI |
+
+Автоматические проверки — только `check` и `lint`. Всё, что поднимает сервер, браузер или гоняет тестовые скрипты, по умолчанию **не запускается**: ни `vite dev`/`npm run dev`/preview, ни Playwright/Puppeteer, ни одноразовые скрипты (`/tmp/probe/*`, `scripts/probe*`). Только после прямой просьбы вида «прогони тесты», «проверь вёрстку в браузере». Источник истины по тестам — CI на PR (§7).
 
 ## 3. Структура и границы модулей
 
@@ -101,10 +105,12 @@ tests/e2e/          Playwright
 
 ## 6. Работа с инструментами
 
+- **Чтение файлов — целиком, одним вызовом.** `read` без `offset`/`limit`, без `sed -n`/`head`/`tail`/`awk`-нарезки. Дробление допустимо только если файл физически не влезает в контекст — тогда крупными блоками, а не по 20 строк.
+- **Никаких фоновых процессов и одноразовых проверок.** По умолчанию не поднимать `vite dev`/`npm run dev`/preview, не запускать Playwright/Puppeteer, браузер, серверы и скрипты проверки в `/tmp` или `scripts/`. `run_in_background`/`&` — только для процессов, которые прямо просил пользователь. Запущенное — погасить, временные скрипты удалить (в репозитории их быть не должно).
 - **MCP по задаче, а не всё сразу.** Все серверы в `opencode.json` по умолчанию `enabled: false`. Для каждой задачи агент самостоятельно определяет минимально нужные MCP и подключает **только их** на время задачи; не включать несвязанные серверы. Подключение: `/mcps` (интерактивно) или `opencode api post '/api/experimental/mcp/<name>/connect?location[directory]=<repo-abs-path>'`. По завершении отключить всё временно включённое через `experimental.mcp.disconnect`; CLI-форма: `opencode api post '/api/experimental/mcp/<name>/disconnect?location[directory]=<repo-abs-path>'`. Постоянный `enabled: true` — только по явному запросу пользователя. Выбор: `svelte` — Svelte/SvelteKit; `supabase` — БД/RLS/migrations (dev и prod, доступ разрешён; по умолчанию read-only); `playwright` — UI debugging; `vercel` — задачи Vercel.
 - **Svelte MCP:** перед сдачей каждого `.svelte`/`.svelte.ts` файла прогнать `svelte-autofixer` и исправлять замечания, пока их нет. При сомнениях в синтаксисе Svelte 5/SvelteKit — `get-documentation`, а не память.
 - **Supabase MCP:** dev и prod (доступ владельцем разрешён постоянно); по умолчанию `read_only=true`, на время шага, меняющего настройки или применяющего миграцию, подключать с `read_only=false`, после шага вернуть `read_only=true` и отключить. Схему менять **только миграциями из репозитория** (`supabase/migrations/*.sql`, которые уже прошли CI), не ручным SQL. Советники безопасности (`get_advisors`) запускать после каждой миграции с RLS. Миграции в hosted-проект — после зелёного CI: через MCP (инструмент применения миграций) либо `npx supabase db push --linked`, если человек один раз авторизовал CLI (`docs/tooling-and-setup.md` §3.4).
-- **Playwright MCP:** для отладки UI и проверок агента в реальном браузере. Итоговые проверки — только как файлы `tests/e2e/*.spec.ts`.
+- **Playwright MCP / браузер:** только по явному запросу пользователя (отладка UI, «проверь вёрстку»). Без запроса — не открывать браузер и не снимать скриншоты. Итоговые e2e-проверки — только файлами `tests/e2e/*.spec.ts`, не разовыми скриптами.
 - **Vercel MCP:** remote `https://mcp.vercel.com`, OAuth. Подключать для задач Vercel (T6.x). Изменяющие действия (импорт проекта, переменные окружения, деплой, откат) агент выполняет в рамках задачи; платёж, смена тарифа и удаление проекта — только через эскалацию §10. OAuth-авторизация — один раз человеком через `/mcps`; секреты не запрашивать, не передавать и не коммитить.
 - **Video.js:** API молодой. Версию и API сверять по официальной документации и skill Video.js; не полагаться на память.
 - Документацию библиотек брать из MCP/официальных сайтов. Если документация противоречит этому репозиторию — зафиксировать расхождение в PR.
@@ -118,7 +124,7 @@ tests/e2e/          Playwright
   1. `gh pr diff <n> --name-only` — только файлы задачи.
   2. `gh pr checks <n> --watch --required` — код возврата `0`: обязательная проверка `verify` зелёная на текущем head.
   3. Ревью R1–R4 по применимости выполнено в отдельном контексте; Critical и High исправлены (`docs/autonomous-roadmap.md`, раздел «Ревью»).
-  4. DoD §8; для задач с БД, protocol, sync, transport, UI — локально зелёный `verify:full`.
+  4. DoD §8; локальный полный прогон (`verify:full`, e2e, браузер) — только если пользователь прямо просил. По умолчанию гейт закрывают `check`+`lint` и CI.
   5. В диффе нет секретов, `.env*`, артефактов сборки и ослабленных тестов.
 - **Merge:** `gh pr merge <n> --squash` — без `--delete-branch` (ветки не удаляем) и без `--admin`. Если `gh pr view <n> --json mergeStateStatus` возвращает не `CLEAN` из-за отставания ветки от `main` — `git fetch origin && git merge origin/main` (без force-push), push, снова дождаться CI. Незакрытые комментарии ревью разрешить до merge. После merge: `git fetch origin && git switch main && git pull --ff-only`.
 - **Запрещено всегда:** прямой push в `main`, force-push, обход защиты ветки, ослабление CI-проверок.
@@ -130,7 +136,7 @@ tests/e2e/          Playwright
 ## 8. Определение «готово» (DoD для любой задачи)
 
 1. Критерии приёмки из промпта задачи выполнены.
-2. `npm run verify` зелёный (и `verify:full`, если требуется по §2).
+2. `npm run check` и `npm run lint` зелёные — один прогон в конце задачи. Тесты, `build`, `verify`, `verify:full`, сервер и браузер — только по явному запросу пользователя (§2).
 3. Новый/изменённый код покрыт тестами того уровня, который указан в `docs/05-testing.md`.
 4. Документы, которых коснулось изменение, обновлены; ссылки между ними работают.
 5. Статус модуля в `README.md` обновлён.
@@ -139,10 +145,12 @@ tests/e2e/          Playwright
 ## 9. Самопроверка (self-healing loop)
 
 1. Написать/изменить код.
-2. `npm run verify` (+ профильные команды).
-3. Ошибка → прочитать вывод целиком → исправить **причину** → повторить с п. 2.
-4. Лимит: если **одна и та же** ошибка не исчезла после 3 итераций — остановиться и эскалировать (см. §10), не ослабляя проверки.
-5. Перед сдачей: `git diff --stat`, убедиться, что нет посторонних правок, секретов и отладочного кода.
+2. **Один статический прогон — в самом конце задачи**, перед сдачей/коммитом: `npm run check` и `npm run lint`. Не гонять их после каждого файла.
+3. По умолчанию **не запускать**: `test:unit`, `test:db`, `test:e2e`, `test:integration`, `build`, `verify`, `verify:full`, `vite dev`/preview, Playwright/Puppeteer, браузер, одноразовые скрипты (`/tmp/probe/*`). Только по прямой просьбе пользователя; тесты на CI закрывают то, что локально не гонялось.
+4. Ошибка → прочитать вывод целиком → исправить **причину** → повторить точечно; финальный прогон — один раз.
+5. Лимит: если **одна и та же** ошибка не исчезла после 3 итераций — остановиться и эскалировать (см. §10), не ослабляя проверки.
+6. После задачи не остаётся мусора: погашенные фоновые процессы, удалённые временные скрипты и скриншоты (`/tmp/probe/*` и подобное).
+7. Перед сдачей: `git diff --stat`, убедиться, что нет посторонних правок, секретов и отладочного кода.
 
 ## 10. Протокол эскалации
 

@@ -5,9 +5,10 @@
 ## Как проверено
 
 ```text
-npm run verify
+npm run check
+npm run lint
 # + npm run docs:links
-# + npm run verify:full, если тронуты DB / protocol / sync / UI flows
+# тесты/verify/verify:full — по запросу пользователя; иначе их закрывает CI на PR
 # + svelte-autofixer для каждого .svelte / .svelte.ts
 ```
 
