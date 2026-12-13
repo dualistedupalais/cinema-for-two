@@ -74,6 +74,17 @@ describe('ChatPanel', () => {
 		expect(chat.messages).toHaveLength(5);
 	});
 
+	it('keeps element ids unique when two panels are mounted', async () => {
+		await render(ChatPanel, { chat: makeChat() });
+		await render(ChatPanel, { chat: makeChat() });
+
+		const inputs = Array.from(
+			document.querySelectorAll<HTMLInputElement>('[data-testid="chat-input"]')
+		);
+		expect(inputs).toHaveLength(2);
+		expect(inputs[0]!.id).not.toBe(inputs[1]!.id);
+	});
+
 	it('rejects whitespace-only input with an accessible error', async () => {
 		const screen = await render(ChatPanel, { chat: makeChat() });
 

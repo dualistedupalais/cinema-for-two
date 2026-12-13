@@ -16,6 +16,11 @@
 	}
 
 	let { chat, count = 1, onClose }: Props = $props();
+	// Two panels can be mounted at once (sidebar + fullscreen), so ids must be per instance.
+	const uid = $props.id();
+	const headingId = `${uid}-heading`;
+	const inputId = `${uid}-input`;
+	const errorId = `${uid}-error`;
 
 	let text = $state('');
 	let error = $state<string | null>(null);
@@ -56,12 +61,12 @@
 
 <section
 	class="cft-chat-panel flex min-h-0 flex-1 flex-col gap-2 rounded-[28px] border border-border p-3"
-	aria-labelledby="chat-heading"
+	aria-labelledby={headingId}
 	data-testid="chat-panel"
 >
 	<header class="flex shrink-0 items-center justify-between px-1 py-1">
 		<div>
-			<h2 id="chat-heading" class="text-xl font-extrabold tracking-tight">
+			<h2 id={headingId} class="text-xl font-extrabold tracking-tight">
 				{ru.room.chat.heading}
 			</h2>
 			<p class="mt-0.5 text-xs text-muted-foreground">
@@ -127,9 +132,9 @@
 
 	<form class="flex shrink-0 items-end gap-2" novalidate onsubmit={send}>
 		<div class="flex-1 space-y-1.5">
-			<label class="sr-only" for="chat-input">{ru.room.chat.inputLabel}</label>
+			<label class="sr-only" for={inputId}>{ru.room.chat.inputLabel}</label>
 			<Input
-				id="chat-input"
+				id={inputId}
 				data-testid="chat-input"
 				class="h-14 rounded-2xl"
 				bind:value={text}
@@ -138,7 +143,7 @@
 				autocomplete="off"
 				maxlength={CHAT_MAX_LEN}
 				aria-invalid={error !== null}
-				aria-describedby={error === null ? undefined : 'chat-error'}
+				aria-describedby={error === null ? undefined : errorId}
 			/>
 		</div>
 		<Button
@@ -154,7 +159,7 @@
 	</form>
 
 	{#if error}
-		<p id="chat-error" data-testid="chat-error" class="text-sm text-destructive" role="alert">
+		<p id={errorId} data-testid="chat-error" class="text-sm text-destructive" role="alert">
 			{error}
 		</p>
 	{/if}

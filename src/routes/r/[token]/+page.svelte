@@ -61,9 +61,9 @@
 	const sourceLabel = $derived.by(() => {
 		const source = session?.roomState?.source;
 		if (!source) return ru.player.noSource;
-		if (source.type === 'youtube') return 'YouTube';
-		if (source.type === 'vk') return 'VK Видео';
-		return 'Локальный MP4';
+		if (source.type === 'youtube') return ru.room.sourceNames.youtube;
+		if (source.type === 'vk') return ru.room.sourceNames.vk;
+		return ru.room.sourceNames.localMp4;
 	});
 	const roomTitle = $derived(
 		sourceLabel === ru.player.noSource ? ru.room.roomFallbackTitle : sourceLabel
@@ -74,7 +74,12 @@
 		if (event === 'play_blocked') return;
 		// Transient notices do not deserve permanent layout space in the room.
 		toast(noticeMessage(event));
-		if (event === 'room_closed' || event === 'room_not_found') closed = true;
+		if (event === 'room_closed' || event === 'room_not_found') {
+			closed = true;
+			// Stop the channel and the snapshot poll; the closed screen replaces the room.
+			ownedSession = false;
+			void session?.disconnect();
+		}
 	}
 
 	async function handleJoin(nickname: string): Promise<void> {
@@ -270,7 +275,7 @@
 			data-testid="room-full"
 		>
 			<h1 class="text-2xl font-extrabold">{ru.room.errors.roomFull}</h1>
-			<p class="mt-3 text-sm text-muted-foreground">Мест больше нет: приложение для двоих.</p>
+			<p class="mt-3 text-sm text-muted-foreground">{ru.room.roomFullDetail}</p>
 			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
 				{ru.room.homeFallbackTitle}
 			</Button>

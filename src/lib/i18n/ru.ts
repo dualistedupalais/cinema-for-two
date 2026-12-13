@@ -17,6 +17,12 @@ export const ru = {
 			vk: { title: 'VK Видео', hint: 'Открыть по ссылке' },
 			file: { title: 'Загрузить файл', hint: 'MP4 с вашего устройства' }
 		},
+		sourceNames: {
+			youtube: 'YouTube',
+			vk: 'VK Видео',
+			localMp4: 'Локальный MP4'
+		},
+		roomFullDetail: 'Мест больше нет: приложение для двоих.',
 		fileChosen: 'Файл выбран',
 		sourceIntro: 'Вставьте ссылку на ролик — он откроется в комнате.',
 		linkLabel: 'Ссылка на видео',
@@ -78,7 +84,7 @@ export const ru = {
 			idle: 'Ожидание второго участника',
 			joining: 'Вход в комнату…',
 			syncing: 'Синхронизируется',
-			online: 'Синхронизируется',
+			online: 'В комнате',
 			reconnecting: 'Переподключение…',
 			closed: 'Комната закрыта'
 		},

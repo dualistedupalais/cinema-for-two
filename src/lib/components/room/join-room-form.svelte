@@ -15,6 +15,11 @@
 
 	let nickname = $state('');
 	let nicknameError = $state<string | null>(null);
+	let nicknameInput = $state<HTMLInputElement | null>(null);
+
+	$effect(() => {
+		nicknameInput?.focus();
+	});
 
 	function handleSubmit(event: SubmitEvent): void {
 		event.preventDefault();
@@ -36,10 +41,12 @@
 	<div class="space-y-1.5">
 		<label class="text-sm font-medium" for="join-nickname">{ru.room.nicknameLabel}</label>
 		<Input
+			bind:ref={nicknameInput}
 			id="join-nickname"
 			data-testid="join-nickname-input"
 			class="h-11"
 			bind:value={nickname}
+			oninput={() => (nicknameError = null)}
 			autocomplete="nickname"
 			maxlength={NICKNAME_MAX_LEN}
 			required
