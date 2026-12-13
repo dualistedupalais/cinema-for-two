@@ -1,0 +1,47 @@
+import type { Player, PlayerCapabilities, PlayerStatus } from '../ports/player';
+
+/**
+ * Stand-in adapter for a room with no media yet. Host commands (`transfer_host`,
+ * `set_source`) are server-side and must work before any player is mounted, so the
+ * engine needs a player that does nothing. `RoomSession.setPlayer` replaces it.
+ */
+export class IdlePlayer implements Player {
+	readonly capabilities: PlayerCapabilities = {
+		softRate: false,
+		timePrecisionSec: 1,
+		hideNativeControls: false,
+		reliableSeekEvent: false
+	};
+
+	async load(): Promise<void> {}
+
+	async play(): Promise<void> {}
+
+	pause(): void {}
+
+	seek(): void {}
+
+	setRate(): void {}
+
+	setMuted(): void {}
+
+	setVolume(): void {}
+
+	getPosition(): number {
+		return 0;
+	}
+
+	getDuration(): number | null {
+		return null;
+	}
+
+	getStatus(): PlayerStatus {
+		return 'idle';
+	}
+
+	on(): () => void {
+		return () => {};
+	}
+
+	destroy(): void {}
+}

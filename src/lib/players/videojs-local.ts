@@ -15,6 +15,8 @@ export const VIDEOJS_LOCAL_CAPABILITIES: PlayerCapabilities = {
 };
 
 const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
+/** A truncated container can stay silent forever; room entry must not hang on it. */
+const MEDIA_LOAD_TIMEOUT_MS = 10_000;
 
 type ListenerMap = {
 	[K in keyof PlayerEventMap]: Set<(payload: PlayerEventMap[K]) => void>;
@@ -49,6 +51,7 @@ export class VideoJsLocalPlayer implements Player {
 	#destroyed = false;
 	#loading = false;
 	#pendingLoad: PendingLoad | null = null;
+	#loadTimer: ReturnType<typeof setTimeout> | null = null;
 	#pendingSeek: number | null = null;
 	readonly #listeners: ListenerMap = {
 		status: new Set(),
@@ -105,6 +108,7 @@ export class VideoJsLocalPlayer implements Player {
 	load(source: VideoSource, context?: { file?: File }): Promise<void> {
 		this.#assertAlive();
 		this.#rejectPending(new PlayerLoadError('load_superseded', ru.player.loadSuperseded));
+		this.#pendingSeek = null;
 		// Mark loading before detaching: the abort fires durationchange/emptied,
 		// which must not be attributed to the new source.
 		this.#loading = true;
@@ -135,6 +139,11 @@ export class VideoJsLocalPlayer implements Player {
 
 		return new Promise<void>((resolve, reject) => {
 			this.#pendingLoad = { resolve, reject };
+			// A truncated container can stay silent forever, which would hold room entry in
+			// `syncing`; the same guard exists for duration probing in files/duration.ts.
+			this.#loadTimer = setTimeout(() => {
+				this.#fail('metadata_timeout', ru.player.fileMetadataTimeout, false);
+			}, MEDIA_LOAD_TIMEOUT_MS);
 			const url = URL.createObjectURL(file);
 			this.#blobUrl = url;
 			this.#video.src = url;
@@ -144,7 +153,20 @@ export class VideoJsLocalPlayer implements Player {
 
 	async play(): Promise<void> {
 		this.#assertAlive();
-		await this.#video.play();
+		try {
+			await this.#video.play();
+		} catch (error) {
+			// Autoplay policy refusal leaves the file loaded: one user gesture resumes it,
+			// so this is a recoverable signal, not an adapter failure.
+			if (error instanceof Error && error.name === 'NotAllowedError') {
+				this.#emit('error', {
+					code: 'autoplay_blocked',
+					message: ru.player.autoplayBlocked,
+					recoverable: true
+				});
+			}
+			throw error;
+		}
 	}
 
 	pause(): void {
@@ -242,6 +264,11 @@ export class VideoJsLocalPlayer implements Player {
 		this.#blobUrl = null;
 	}
 
+	#clearLoadTimer(): void {
+		if (this.#loadTimer !== null) clearTimeout(this.#loadTimer);
+		this.#loadTimer = null;
+	}
+
 	#assertAlive(): void {
 		if (this.#destroyed) throw new Error('VideoJsLocalPlayer is destroyed');
 	}
@@ -274,12 +301,14 @@ export class VideoJsLocalPlayer implements Player {
 	}
 
 	#rejectPending(error: Error): void {
+		this.#clearLoadTimer();
 		const pending = this.#pendingLoad;
 		this.#pendingLoad = null;
 		pending?.reject(error);
 	}
 
 	#resolvePending(): void {
+		this.#clearLoadTimer();
 		const pending = this.#pendingLoad;
 		this.#pendingLoad = null;
 		pending?.resolve();

@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | Unit | Vitest | `protocol` (схемы, `positionAt`), `ClockSync`, `SyncEngine` (симуляции), парсеры URL, отпечаток файла, чат (лимиты) | `npm run test:unit` | `src/**/*.{test,spec}.ts`, `src/**/*.{test,spec}.js` рядом с кодом |
 | БД | pgTAP (`supabase test db`) | RLS, RPC, валидация, TTL, `claim_host`, политики `realtime.messages` | `npm run test:db` | `supabase/tests/*.sql` |
-| Компоненты (по необходимости) | Vitest Browser + `vitest-browser-svelte` (Playwright/Chromium) | Критичные интерактивные компоненты | `npm run test:unit` | `src/**/*.svelte.{test,spec}.ts`, `src/**/*.svelte.{test,spec}.js` |
+| Компоненты (по необходимости) | Vitest Browser + `vitest-browser-svelte` (Playwright/Chromium) | Критичные интерактивные компоненты; с T4.2 — плеер комнаты, MP4-панель, выбор источника, `readMediaDuration`, `FullscreenController` | `npm run test:unit` | `src/**/*.svelte.{test,spec}.ts`, `src/**/*.svelte.{test,spec}.js` |
 | E2E | Playwright | Сценарии из `00-product.md` с несколькими контекстами | `npm run test:e2e` | `tests/e2e/*.spec.ts` |
 | Soak | скрипт (`scripts/test-soak.mjs`; целевое расширение — `scripts/soak.ts`, см. T5.2) | Дрейф за 10+ минут с эмулируемыми помехами. **Сейчас — заглушка `TODO(T5.2)`** | `npm run test:soak` (вручную/по расписанию; пока не proof) | `scripts/` |
 | Ручная матрица | чек-лист | Реальные браузеры и устройства; по желанию перед анонсом, merge не блокирует | — | `docs/06-deployment.md` §8 |
@@ -49,6 +49,14 @@
 
 **Адаптеры `Player`:** общий контрактный набор `src/lib/players/contract.test-suite.ts` (capabilities, idle → loading → ready, duration, play/pause/seek события, rate/volume/mute, отписка). Он гоняется для `FakePlayer` в node-проекте Vitest и для `VideoJsLocalPlayer` в browser-проекте на встроенной 1-секундной MP4-фикстуре; полный пользовательский сценарий с `sample.mp4` проверяет `tests/e2e/mp4-adapter.spec.ts`.
 
+**Плеер комнаты и MP4 (T4.2):**
+- `RoomMediaController`: адаптер создаётся только после `attach`; смена `source.type` пересоздаёт его и уничтожает прежний, правка того же типа — нет; ошибка фабрики не убивает текущий адаптер; `source = null` адаптер не уничтожает;
+- хост-команды: `play`/`pause` с позицией из `positionAt`, `seek` с клампом, гость не отправляет ничего; команда в комнате без адаптера всё равно уходит (движок поднимается с idle-плеером);
+- тикер отображения 250 мс двигает `positionSec` по `positionAt` (без `Date.now()`), `detach` его останавливает;
+- `LocalFileFlow`: `none → hashing → mismatch | loading → ready | error`, несовпадение → `useAnyway`, `contextFor` отдаёт `File` только для своего `local_mp4` и только при совпадении отпечатка, устаревший хэш не меняет состояние;
+- `readMediaDuration`: реальная MP4-фикстура, битый файл и аудио-only → `invalid_media`, blob URL освобождается;
+- `FullscreenController`: CSS-fallback включает/снимает класс и блокировку прокрутки, Escape выходит, `detach` снимает слушатели.
+
 **Чат:** лимит длины, лимит частоты отправки, игнор флудера, рендер как текст (нет HTML).
 
 ## 4. Тесты БД (pgTAP)
@@ -67,7 +75,7 @@
 1. Создание комнаты → ссылка → второй участник входит; оба видят друг друга в списке.
 2. Хост: play / pause / seek → расхождение позиций ≤ 0.7 с у второго участника (допуск e2e).
 3. Не-хост не может управлять (кнопки неактивны; откат действия).
-4. Смена источника: YouTube (Fake) → MP4; MP4: оба выбирают один файл → `ready`; другой файл → `mismatch`.
+4. Смена источника: YouTube (Fake) → MP4; MP4: оба выбирают один файл → `ready`; другой файл → `mismatch` (реализовано в `tests/e2e/room-player.spec.ts` вместе с fullscreen, повторным выбором после reload и передачей хоста; сценарии 3, 5, 6, 7, 8, 11 — T5.1).
 5. Поздний вход в идущий просмотр → корректная позиция ≤ 5 с.
 6. Обрыв сети (`context.setOffline(true)` 20 с → онлайн) → восстановление ≤ 5 с, позиция верна.
 7. Чат: сообщение доходит; HTML в тексте не исполняется; лимит частоты.

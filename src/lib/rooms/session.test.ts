@@ -29,16 +29,25 @@ async function joinedGuestSession() {
 	});
 	if (!('roomId' in hostRoom)) throw new Error('create failed');
 	const guestTransport = new FakeTransport(clock, { server, userId: GUEST_ID });
+	const player = new FakePlayer(clock);
 	const session = new RoomSession({
 		transport: guestTransport,
 		clock,
-		player: new FakePlayer(clock),
+		player,
 		userId: GUEST_ID,
 		nickname: 'Guest'
 	});
 	await session.joinByToken({ token: hostRoom.joinToken });
-	return { clock, server, hostTransport, hostRoom, guestTransport, session };
+	return { clock, server, hostTransport, hostRoom, guestTransport, session, player };
 }
+
+const LOCAL_SOURCE = {
+	type: 'local_mp4',
+	fingerprint: 'b'.repeat(64),
+	name: 'movie.mp4',
+	size: 2048,
+	durationSec: 90
+} as const;
 
 describe('RoomSession (FakeTransport)', () => {
 	it('joins by token via subscribe-buffer-snapshot flow and reaches online', async () => {
@@ -500,5 +509,111 @@ describe('RoomSession (FakeTransport)', () => {
 		await flushMicrotasks();
 
 		expect(session.status).toBe('online');
+	});
+
+	it('applies a load-context resolver set before the player is attached', async () => {
+		const clock = new FakeClock();
+		const server = new FakeTransportServer(clock);
+		const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
+		const hostRoom = await hostTransport.createRoom({
+			title: 'Test',
+			nickname: 'Host',
+			maxParticipants: 8
+		});
+		if (!('roomId' in hostRoom)) throw new Error('create failed');
+		const guestTransport = new FakeTransport(clock, { server, userId: GUEST_ID });
+		const session = new RoomSession({
+			transport: guestTransport,
+			clock,
+			userId: GUEST_ID,
+			nickname: 'Guest'
+		});
+		await session.joinByToken({ token: hostRoom.joinToken });
+		expect(session.engine).toBeNull();
+
+		const file = new File(['x'], 'movie.mp4', { type: 'video/mp4' });
+		session.setLoadContextResolver(() => ({ file }));
+
+		const setSource = await hostTransport.applyCommand(hostRoom.roomId, 0, {
+			type: 'set_source',
+			source: LOCAL_SOURCE
+		});
+		expect(setSource.ok).toBe(true);
+		await flushMicrotasks();
+
+		const player = new FakePlayer(clock);
+		session.setPlayer(player);
+		await flushMicrotasks();
+
+		expect(player.calls.load).toBe(1);
+		expect(player.lastLoadContext?.file).toBe(file);
+	});
+
+	it('forwards a load-context resolver set after the player is attached', async () => {
+		const { hostTransport, hostRoom, session, player } = await joinedGuestSession();
+		const file = new File(['x'], 'movie.mp4', { type: 'video/mp4' });
+		session.setLoadContextResolver(() => ({ file }));
+
+		const setSource = await hostTransport.applyCommand(hostRoom.roomId, 0, {
+			type: 'set_source',
+			source: LOCAL_SOURCE
+		});
+		expect(setSource.ok).toBe(true);
+		await flushMicrotasks();
+
+		expect(player.calls.load).toBe(1);
+		expect(player.lastLoadContext?.file).toBe(file);
+	});
+
+	it('dispatches a command without an attached adapter', async () => {
+		const clock = new FakeClock();
+		const server = new FakeTransportServer(clock);
+		const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
+		const hostRoom = await hostTransport.createRoom({
+			title: 'Test',
+			nickname: 'Host',
+			maxParticipants: 8
+		});
+		if (!('roomId' in hostRoom)) throw new Error('create failed');
+		const guestTransport = new FakeTransport(clock, { server, userId: GUEST_ID });
+		const session = new RoomSession({
+			transport: guestTransport,
+			clock,
+			userId: GUEST_ID,
+			nickname: 'Guest'
+		});
+		await session.joinByToken({ token: hostRoom.joinToken });
+		expect(session.engine).toBeNull();
+
+		// `transfer_host` and `set_source` are server-side: they must not need a mounted player.
+		expect(await session.sendCommand({ type: 'transfer_host', userId: GUEST_ID })).toEqual({
+			ok: true
+		});
+		expect(session.engine).not.toBeNull();
+		session.destroy();
+		await flushMicrotasks();
+	});
+
+	it('dispatches an accepted host command through the engine', async () => {
+		const clock = new FakeClock();
+		const server = new FakeTransportServer(clock);
+		const transport = new FakeTransport(clock, { server, userId: HOST_ID });
+		const session = new RoomSession({
+			transport,
+			clock,
+			player: new FakePlayer(clock),
+			userId: HOST_ID,
+			nickname: 'Host'
+		});
+		const created = await session.createRoom({ title: 'Test', maxParticipants: 8 });
+		if (!('roomId' in created)) throw new Error('create failed');
+
+		const applyCommand = vi.spyOn(transport, 'applyCommand');
+		const result = await session.sendCommand({ type: 'play', position: 0 });
+
+		expect(result).toEqual({ ok: true });
+		expect(applyCommand).toHaveBeenCalledWith(created.roomId, 0, { type: 'play', position: 0 });
+		session.destroy();
+		await flushMicrotasks();
 	});
 });

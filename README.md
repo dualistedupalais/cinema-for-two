@@ -70,8 +70,8 @@ npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwri
 | `sync` (ClockSync, SyncEngine) | ✅ |
 | `transport` + `rooms` (сессия, переподключение) | ✅ `SupabaseTransport` (private Realtime, Zod, RPC, presence), `RoomSession` (вход «подписка → буфер → снимок», восстановление, автопередача хоста), production `Clock` и подключение сессии к маршрутам; unit + integration |
 | `players` (MP4, YouTube, VK) | 🟡 MP4, YouTube, VK (флаг) ✅: Video.js 10 адаптеры, отпечаток файла, парсеры ссылок YouTube/VK, VK-виджет + JS API за `PUBLIC_FEATURE_VK`, фабрика, контрактный набор тестов |
-| UI (главная, комната, чат) | 🟡 Вход и сессия комнаты ✅ (`ensureSession` с backoff на 429, создание/вход по ссылке, ник/название/лимит, статусы `syncing`/`online`/`reconnecting`/`closed`, копирование ссылки, pagehide/online/visibility); плеер, управление и чат — T4.2/T4.3 |
-| E2E и устойчивость | 🟡 `tests/e2e/room-entry.spec.ts`: создание, вход вторым участником, поздний вход, `room_full`, закрытая комната, переподключение; полная матрица сценариев — T5.1 |
+| UI (главная, комната, чат) | 🟡 Вход и сессия комнаты ✅ (`ensureSession` с backoff на 429, создание/вход по ссылке, ник/название/лимит, статусы `syncing`/`online`/`reconnecting`/`closed`, копирование ссылки, pagehide/online/visibility); плеер комнаты ✅ (`RoomMediaController`: сцена, хост-управление play/pause/seek, громкость/mute, fullscreen native + CSS-fallback, выбор источника YouTube/VK, MP4-поток с отпечатком и «Всё равно использовать», передача хоста); чат — T4.3 |
+| E2E и устойчивость | 🟡 `tests/e2e/room-entry.spec.ts`: создание, вход вторым участником, поздний вход, `room_full`, закрытая комната, переподключение; `tests/e2e/room-player.spec.ts`: MP4-совпадение/несовпадение, смена источника YouTube → MP4, не-хост, fullscreen, повторный выбор файла после reload, передача хоста; полная матрица сценариев — T5.1 |
 | Деплой, CSP, observability (no external telemetry) | ☐ не начато |
 
 Обновляйте таблицу в том же PR, где закрывается задача.

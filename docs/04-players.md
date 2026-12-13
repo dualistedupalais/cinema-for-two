@@ -71,8 +71,12 @@ interface Player {
 - **Точные позиции фрагментов:** для файла больше 8 МиБ фрагмент `i` (0…7) начинается с `floor(i * (size − 1 МиБ) / 7)`, поэтому первый фрагмент начинается с байта 0, а последний заканчивается последним байтом файла. Байты между фрагментами в отпечаток не входят — это компромисс между стоимостью и чувствительностью к правкам. Размер уже входит в отпечаток (`size:<байты>;`), длительность сверяется отдельно с допуском 0.5 с, имя файла нужно только для отображения.
 - Совпадение: `fingerprint` равен и `|duration − source.durationSec| ≤ 0.5`. Иначе `fileStatus = mismatch` (участник может нажать «Всё равно использовать» — тогда его видео играет, но корректность синхронизации не гарантируется).
 - Состояния `fileStatus`: `none → hashing → mismatch | loading → ready | error`.
-- После перезагрузки страницы объект `File` потерян — запросить файл заново (хранение `FileSystemFileHandle` — post-MVP).
-- Свои контролы (play/pause/seek/громкость/полный экран) для хоста; для не-хоста — только громкость и полный экран.
+- После перезагрузки страницы объект `File` потерян — запросить файл заново (хранение `FileSystemFileHandle` — post-MVP). Input очищается после выбора (`input.value = ''`), поэтому тот же файл можно выбрать повторно после ошибки.
+- Файл не покидает браузер: на сервер уходят только `fingerprint`, `name`, `size`, `durationSec`; сам `File` передаётся адаптеру через `Player.load(source, { file })`.
+- «Всё равно использовать» запоминает **принятый отпечаток источника**, поэтому следующий broadcast того же несовпадающего источника не сбрасывает подтверждение; новый выбор или смена отпечатка его сбрасывают.
+- Длительность читается `readMediaDuration` (`src/lib/files/duration.ts`) на временном `<video>`: таймаут 10 с (`metadata_timeout`), `videoWidth === 0` (аудио без картинки) или битый контейнер → `invalid_media`; blob URL и слушатели освобождаются на всех путях.
+- Валидация до хэширования: не MP4 → `unsupported_file`, пустой файл → `empty_file`, больше `LOCAL_MP4_SIZE_MAX_BYTES` (1 ТиБ) → `too_large`.
+- Свои контролы (play/pause/seek/громкость/полный экран) для хоста; для не-хоста — только громкость и полный экран (§9).
 
 ## 4. YouTube
 
@@ -125,11 +129,39 @@ interface Player {
 
 Плеер создаётся только после нажатия «Присоединиться» (жест пользователя). Если `play()` отклонён (`NotAllowedError`) или за таймаут не пришло подтверждение (`autoplay_blocked`) — показать кнопку «Нажмите, чтобы продолжить»; клик повторяет применение состояния.
 
+**Реализация.** Адаптер сообщает о блокировке recoverable-событием `autoplay_blocked`; `SyncEngine` превращает его в notice `play_blocked`, а `RoomMediaController` выставляет `playBlocked`. Оверлей рисуется внутри сцены плеера (`components/room/player-stage.svelte`) и вызывает `retryPlayback()` — сброс `playBlocked` и принудительный `SyncEngine.tick(true)`. Страница комнаты notice `play_blocked` не дублирует: affordance ровно один.
+
 ## 8. Полноэкранный режим
 
 Полноэкранный режим включается на **контейнере** плеера (чтобы чат/уведомления оставались поверх), а не на iframe. Для YouTube container fullscreen делает приложение; `source.engine.youtube.fs=0` может скрыть YouTube-owned button, но **не** считаться доказанным запретом iframe fullscreen — проверять rendered controls. На iPhone Fullscreen API для произвольных элементов обычно недоступен → «псевдо-полноэкранный» режим средствами CSS.
 
-## 9. Чек-лист добавления нового источника
+**Реализация (T4.2).** `FullscreenController` (`src/lib/hooks/fullscreen.svelte.ts`) вызывает native Fullscreen API на элементе сцены (`player-stage`), а не на адаптере. Если API недоступен (feature-detect через `requestFullscreen`) или браузер отклонил запрос, включается CSS-режим `.cft-pseudo-fullscreen` (`fixed`, `inset: 0`, `z-index: 50`, чёрный фон) с блокировкой прокрутки `body`; выход — Escape (native обрабатывает браузер сам). Слушаются `fullscreenchange`/`webkitfullscreenchange`, `detach` снимает класс, слушатели и возвращает `body.overflow`. На десктопе/Android — нативный режим, на iPhone — CSS-fallback.
+
+## 9. Реализация (T4.2): модуль → ответственность
+
+| Модуль | Ответственность |
+|---|---|
+| `rooms/media-controller.svelte.ts` | `RoomMediaController(session, { clock?, createAdapter?, computeFingerprint?, readDuration? })`: жизненный цикл адаптера (пересоздание только при смене `source.type`, гонки фабрики гасятся поколением), `setPlayer` + `reloadSource` для подтверждённого источника, хостовые команды (`togglePlay` → `play`/`pause`, `seekTo` → `seek` с клампом 0…duration), громкость/mute, тикер отображения позиции (`positionAt` + `clockSync.serverNow()`, без `Date.now()`), `retryPlayback()`, `localFile`, presence (`fileStatus`/`playerStatus` только при изменении пары), `detach()` — снятие resolver'а, `destroy()` адаптера, `dispose()` файлового потока |
+| `rooms/local-file-flow.svelte.ts` | Машина `none → hashing → mismatch | loading → ready | error`; валидация файла, параллельные хэш и длительность, защита от устаревших результатов поколениями, публикация `set_source` хостом без источника, `useAnyway`, `contextFor(source)` |
+| `rooms/media-config.ts` | `POSITION_TICK_MS = 250`, `VOLUME_STEP = 0.05`, `SEEK_KEYBOARD_STEP_SEC = 5`, `LOCAL_MP4_ACCEPT` |
+| `files/duration.ts` | `readMediaDuration` на временном `<video>` с таймаутом и освобождением ресурсов |
+| `hooks/fullscreen.svelte.ts` | `FullscreenController`: native + CSS-fallback, Escape, восстановление `body.overflow` |
+| `components/room/room-media.svelte` | Композиция: `RoomMediaController`, сцена, выбор источника (только хост), MP4-панель |
+| `components/room/player-stage.svelte` | Контейнер сцены (цель fullscreen), монтирование адаптера, статус (`role="status"`), ошибка (`role="alert"`), оверлей автозапуска, горячие клавиши |
+| `components/room/player-controls.svelte` | Нативные `<input type="range">`; хост — play/pause и seek, все — громкость/mute/fullscreen; подписи `aria-label`/`aria-pressed` |
+| `components/room/source-picker.svelte` | Ссылка → `parseYouTubeUrl`/`parseVkUrl` → `set_source`; VK за `isVkEnabled()`; сырая строка в состояние не попадает |
+| `components/room/mp4-source-panel.svelte` | Выбор файла (хост или гость в MP4-комнате), статусы, `mismatch` → «Всё равно использовать», подсказка конвертации, повторный выбор |
+| `components/room/transfer-host-dialog.svelte` | Передача хоста: команда `transfer_host` из списка участников (только хост) |
+| `components/room/format-time.ts` | `mm:ss`/`h:mm:ss` для позиции и длительности |
+
+**Управление и доступность.**
+- Хост: play/pause, seek (ползунок, шаг 1 с), выбор источника и передача хоста. Гость: громкость, mute, fullscreen. Действия гостя в плеере откатываются движком (протокол §6.5).
+- Дебаунс seek — в движке: `SEEK_DEBOUNCE_MS = 250` схлопывает шторм ползунка в одну команду; финальный кламп тоже в `SyncEngine`, `seekTo` лишь ограничивает 0…duration.
+- Горячие клавиши сцены: Space/`k` — play/pause (хост), ←/→ — ±`SEEK_KEYBOARD_STEP_SEC` (5 с, хост), `m` — mute, `f` — fullscreen. Игнорируются, если фокус в input/textarea/select/button или событие уже обработано.
+- Тикер отображения — 250 мс; каденция коррекции (500 мс) остаётся в `SyncEngine`, позиция комнаты всегда из `positionAt`.
+- Сцена — один focus stop (`role="group"`, `aria-label`, `tabindex="0"`); статус и ошибки объявляются (`aria-live`/`role="alert"`).
+
+## 10. Чек-лист добавления нового источника
 1. Тип в `VideoSource` + Zod-схема + серверная валидация (`03-data-and-security.md` §5).
 2. Парсер с белым списком доменов и unit-тестами (валидные/невалидные/враждебные строки).
 3. Адаптер под контракт + строка в матрице §2.

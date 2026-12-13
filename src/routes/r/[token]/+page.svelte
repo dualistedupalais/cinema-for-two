@@ -5,6 +5,8 @@
 	import Badge from '#lib/components/ui/badge/badge.svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import JoinRoomForm from '#lib/components/room/join-room-form.svelte';
+	import RoomMedia from '#lib/components/room/room-media.svelte';
+	import TransferHostDialog from '#lib/components/room/transfer-host-dialog.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { isJoinToken } from '#lib/rooms/entry';
 	import { claimHandedOffSession } from '#lib/rooms/pending-session';
@@ -37,6 +39,7 @@
 
 	const status = $derived<RoomSessionStatus>(session?.status ?? 'idle');
 	const host = $derived(session?.isHost ?? false);
+	const selfId = $derived(session?.userId ?? null);
 
 	interface ParticipantRow {
 		userId: string;
@@ -87,6 +90,8 @@
 	}
 
 	function handleNotice(event: Parameters<typeof noticeMessage>[0]): void {
+		// The player stage already offers the single "press to continue" affordance.
+		if (event === 'play_blocked') return;
 		notice = noticeMessage(event);
 		if (event === 'room_closed' || event === 'room_not_found') closed = true;
 	}
@@ -129,6 +134,10 @@
 		} finally {
 			busy = false;
 		}
+	}
+
+	function transferHost(userId: string): void {
+		void session?.sendCommand({ type: 'transfer_host', userId });
 	}
 
 	async function copyLink(): Promise<void> {
@@ -261,6 +270,9 @@
 									<Badge variant="secondary">{ru.room.hostBadge}</Badge>
 								{/if}
 								<span>{member.online ? ru.room.online : ru.room.offline}</span>
+								{#if host && member.userId !== selfId}
+									<TransferHostDialog {member} onTransfer={transferHost} />
+								{/if}
 							</span>
 						</li>
 					{/each}
@@ -284,8 +296,7 @@
 				</div>
 			</div>
 
-			<!-- TODO(T4.2): replace the placeholder with the mounted room player. -->
-			<p class="text-sm text-muted-foreground">{ru.room.playerPlaceholder}</p>
+			<RoomMedia {session} />
 		</section>
 	{/if}
 </main>

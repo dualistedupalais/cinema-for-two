@@ -34,6 +34,10 @@ import { EchoGuard } from './echo-guard';
 export type SyncNotice =
 	'not_host' | 'play_blocked' | 'command_failed' | 'version_conflict' | 'player_error';
 
+/** Per-source adapter payload (a local file); the shape comes from the Player port, not the DOM. */
+export type PlayerLoadContext = Parameters<Player['load']>[1];
+export type LoadContextResolver = (source: VideoSource) => PlayerLoadContext;
+
 export interface SyncEngineOptions {
 	clock: Clock;
 	player: Player;
@@ -42,6 +46,7 @@ export interface SyncEngineOptions {
 	clockSync: ClockSync;
 	isHost: () => boolean;
 	onNotice?: (notice: SyncNotice) => void;
+	resolveLoadContext?: LoadContextResolver;
 }
 
 type SyncCommand = RoomCommand;
@@ -89,6 +94,13 @@ function isNotAllowedError(error: unknown): boolean {
 	return error instanceof Error && error.name === 'NotAllowedError';
 }
 
+/** Both mean "the adapter dropped this load on purpose": one superseded, one destroyed. */
+function isLoadSuperseded(error: unknown): boolean {
+	if (typeof error !== 'object' || error === null) return false;
+	const code = (error as { code?: unknown }).code;
+	return code === 'load_superseded' || code === 'player_destroyed';
+}
+
 /** Pure room-state correction and host-command synchronization. */
 export class SyncEngine {
 	private readonly clock: Clock;
@@ -113,6 +125,9 @@ export class SyncEngine {
 	private started = false;
 	private destroyed = false;
 	private loadingSource = false;
+	/** Monotonic id of the active load; stale completions must not touch flags or notices. */
+	private loadGeneration = 0;
+	private resolveLoadContext: LoadContextResolver | null;
 	private tickRunning = false;
 	private cooldownUntilMs = 0;
 	private softCorrectionActive = false;
@@ -130,6 +145,7 @@ export class SyncEngine {
 		this.clockSync = options.clockSync;
 		this.isHost = options.isHost;
 		this.onNotice = options.onNotice;
+		this.resolveLoadContext = options.resolveLoadContext ?? null;
 		this.echoGuard = new EchoGuard(options.clock);
 		this.playerStatus = this.player.getStatus();
 		this.attachPlayer(this.player);
@@ -160,6 +176,9 @@ export class SyncEngine {
 	destroy(): void {
 		if (this.destroyed) return;
 		this.destroyed = true;
+		// The adapter outlives this engine (reconnect reuses it); a leftover soft-correction
+		// rate would otherwise stay applied.
+		this.player.setRate(NORMAL_RATE);
 		this.stopScheduling();
 		this.cancelPendingSeek?.();
 		this.cancelPendingSeek = null;
@@ -185,6 +204,19 @@ export class SyncEngine {
 		this.attachPlayer(player);
 		this.softCorrectionActive = false;
 		this.cooldownUntilMs = 0;
+		// A replaced adapter starts empty; the confirmed source must be loaded into it.
+		if (this.state?.source) void this.reloadSource();
+	}
+
+	/** Local files reach the adapter through the room session; sync itself stays DOM-free. */
+	setLoadContextResolver(resolver: LoadContextResolver | null): void {
+		this.resolveLoadContext = resolver;
+	}
+
+	/** Re-loads the current confirmed source, e.g. after the adapter lost its media. */
+	async reloadSource(): Promise<void> {
+		if (this.destroyed || !this.state?.source) return;
+		await this.loadSource(this.state.source);
 	}
 
 	private applyStateQueue: Promise<void> = Promise.resolve();
@@ -377,7 +409,9 @@ export class SyncEngine {
 			player.on('pause', () => void this.handlePause()),
 			player.on('seeked', (event) => void this.handleSeeked(event.position)),
 			player.on('status', (event) => void this.handleStatus(event.status)),
-			player.on('error', () => this.emitNotice('player_error'))
+			player.on('error', (event) =>
+				this.emitNotice(event.code === 'autoplay_blocked' ? 'play_blocked' : 'player_error')
+			)
 		);
 	}
 
@@ -578,13 +612,29 @@ export class SyncEngine {
 	}
 
 	private async loadSource(source: VideoSource): Promise<void> {
+		const generation = ++this.loadGeneration;
 		this.loadingSource = true;
+		const context = this.resolveContextFor(source);
 		try {
-			await this.player.load(source);
-		} catch {
-			this.emitNotice('player_error');
+			await this.player.load(source, context);
+		} catch (error) {
+			// A superseded load is expected and must stay silent; only the newest load reports.
+			if (this.loadGeneration === generation && !isLoadSuperseded(error)) {
+				this.emitNotice('player_error');
+			}
 		} finally {
-			this.loadingSource = false;
+			if (this.loadGeneration === generation) this.loadingSource = false;
+		}
+	}
+
+	private resolveContextFor(source: VideoSource): PlayerLoadContext {
+		if (!this.resolveLoadContext) return undefined;
+		try {
+			return this.resolveLoadContext(source);
+		} catch {
+			// A broken resolver degrades to "no context"; the adapter reports the real reason.
+			this.emitNotice('player_error');
+			return undefined;
 		}
 	}
 

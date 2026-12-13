@@ -1,0 +1,10 @@
+/** Player time label: `m:ss`, or `h:mm:ss` from one hour on. */
+export function formatTime(seconds: number | null): string {
+	if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return '0:00';
+	const total = Math.floor(seconds);
+	const hours = Math.floor(total / 3600);
+	const minutes = Math.floor((total % 3600) / 60);
+	const rest = String(total % 60).padStart(2, '0');
+	if (hours === 0) return `${minutes}:${rest}`;
+	return `${hours}:${String(minutes).padStart(2, '0')}:${rest}`;
+}
