@@ -246,7 +246,13 @@ export class RoomSession {
 		await this.#enterLive(roomId);
 	}
 
+	/** Lets the room page attach a notice handler to a session it adopted (creator handoff). */
+	setNoticeHandler(handler: RoomSessionOptions['onNotice']): void {
+		this.#onNotice = handler;
+	}
+
 	async disconnect(): Promise<void> {
+		if (this.#destroyed) return;
 		this.#destroyed = true;
 		this.#connectGeneration += 1;
 		this.#cleanupLive();
@@ -501,8 +507,11 @@ export class RoomSession {
 			if (this.#destroyed || generation !== this.#connectGeneration) return;
 			if (event.state.version > (this.roomState?.version ?? -1)) {
 				if (!(await this.#applyStateForRecovery(event.state, generation))) return;
-				this.roomState = cloneState(event.state);
-				this.#onStateApplied?.(event.state);
+				// A newer live event may have landed while the engine was applying this one.
+				if (event.state.version > (this.roomState?.version ?? -1)) {
+					this.roomState = cloneState(event.state);
+					this.#onStateApplied?.(event.state);
+				}
 			}
 		}
 
@@ -659,10 +668,14 @@ export class RoomSession {
 			this.members = cloneMembers(parsed.data.members);
 			const self = parsed.data.members.find((member) => member.userId === this.userId);
 			if (self) this.#joinedAtMs = self.joinedAtMs;
-			if (!this.roomState || parsed.data.state.version > this.roomState.version) {
-				this.roomState = cloneState(parsed.data.state);
-				if (!(await this.#applyStateForRecovery(parsed.data.state, generation))) return;
-				this.#onStateApplied?.(parsed.data.state);
+			const snapshotState = parsed.data.state;
+			if (!this.roomState || snapshotState.version > this.roomState.version) {
+				this.roomState = cloneState(snapshotState);
+				if (!(await this.#applyStateForRecovery(snapshotState, generation))) return;
+				this.#onStateApplied?.(snapshotState);
+			} else if (snapshotState.version > (this.#engine?.version ?? -1)) {
+				// A previous background apply failed after roomState advanced; catch the engine up.
+				if (!(await this.#applyStateForRecovery(snapshotState, generation))) return;
 			}
 			this.#engine?.setHostPresent(this.hostPresent);
 		} catch {

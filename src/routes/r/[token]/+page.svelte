@@ -33,6 +33,7 @@
 	let closed = $state(false);
 	let title = $state<string | null>(null);
 	let notice = $state<string | null>(null);
+	let roomHeading: HTMLElement | null = null;
 
 	const status = $derived<RoomSessionStatus>(session?.status ?? 'idle');
 	const host = $derived(session?.isHost ?? false);
@@ -85,18 +86,18 @@
 		}
 	}
 
+	function handleNotice(event: Parameters<typeof noticeMessage>[0]): void {
+		notice = noticeMessage(event);
+		if (event === 'room_closed' || event === 'room_not_found') closed = true;
+	}
+
 	async function handleJoin(nickname: string): Promise<void> {
 		if (!tokenValid || busy) return;
 		busy = true;
 		joinError = null;
 		let created: RoomSession | null = null;
 		try {
-			created = await openRoomSession(nickname, {
-				onNotice: (event) => {
-					notice = noticeMessage(event);
-					if (event === 'room_closed' || event === 'room_not_found') closed = true;
-				}
-			});
+			created = await openRoomSession(nickname, { onNotice: handleNotice });
 			if (disposed) {
 				await created.disconnect();
 				created = null;
@@ -153,9 +154,15 @@
 		if (!tokenValid) return;
 		const handedOff = claimHandedOffSession(token);
 		if (!handedOff) return;
+		handedOff.setNoticeHandler(handleNotice);
 		session = handedOff;
 		ownedSession = true;
 		void loadTitle();
+	});
+
+	// Move focus to the room heading once the join screen is replaced.
+	$effect(() => {
+		if (session && roomHeading) roomHeading.focus();
 	});
 
 	onMount(() => {
@@ -184,7 +191,7 @@
 <main class="mx-auto flex min-h-dvh max-w-2xl flex-col justify-center gap-6 p-6">
 	<header class="space-y-1">
 		<p class="text-sm text-muted-foreground">{ru.appName}</p>
-		<h1 class="text-3xl font-semibold tracking-tight">
+		<h1 class="text-3xl font-semibold tracking-tight" tabindex="-1" bind:this={roomHeading}>
 			{title ?? ru.room.roomFallbackTitle}
 		</h1>
 	</header>
@@ -201,7 +208,7 @@
 			</Button>
 		</section>
 	{:else if closed || status === 'closed'}
-		<section class="rounded-xl border p-5" role="status" data-testid="room-closed">
+		<section class="rounded-xl border p-5" role="alert" data-testid="room-closed">
 			<h2 class="text-xl font-semibold">{ru.room.errors.roomNotFound}</h2>
 			<Button class="mt-4" variant="outline" onclick={() => goto(resolve('/'))}>
 				{ru.createRoom}

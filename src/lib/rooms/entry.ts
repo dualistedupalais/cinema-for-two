@@ -26,10 +26,10 @@ export type EntryFieldResult<T> =
  */
 export function validateNickname(raw: string): EntryFieldResult<string> {
 	const trimmed = raw.replace(/^ +| +$/g, '');
-	// The server counts characters (`char_length`); code points avoid rejecting emoji.
-	const length = [...trimmed].length;
-	if (length === 0) return { ok: false, code: 'nickname_empty' };
-	if (length > NICKNAME_MAX_LEN) return { ok: false, code: 'nickname_too_long' };
+	// Length is UTF-16 units here, in `nicknameSchema`, and in HTML `maxlength`;
+	// the server's `char_length` is more lenient, which is safe (server re-validates).
+	if (trimmed.length === 0) return { ok: false, code: 'nickname_empty' };
+	if (trimmed.length > NICKNAME_MAX_LEN) return { ok: false, code: 'nickname_too_long' };
 	const parsed = nicknameSchema.safeParse(trimmed);
 	if (!parsed.success) return { ok: false, code: 'nickname_invalid' };
 	return { ok: true, value: parsed.data };
@@ -37,7 +37,7 @@ export function validateNickname(raw: string): EntryFieldResult<string> {
 
 export function validateTitle(raw: string): EntryFieldResult<string> {
 	const trimmed = raw.replace(/^ +| +$/g, '');
-	if ([...trimmed].length > TITLE_MAX_LEN) return { ok: false, code: 'title_too_long' };
+	if (trimmed.length > TITLE_MAX_LEN) return { ok: false, code: 'title_too_long' };
 	return { ok: true, value: trimmed };
 }
 

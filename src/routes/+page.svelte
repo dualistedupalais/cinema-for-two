@@ -33,6 +33,7 @@
 			ownedSession = session;
 			if (disposed) {
 				await session.disconnect();
+				ownedSession = null;
 				session = null;
 				return;
 			}
@@ -42,12 +43,14 @@
 			});
 			if (disposed) {
 				await session.disconnect();
+				ownedSession = null;
 				session = null;
 				return;
 			}
 			if (!('roomId' in result)) {
 				errorMessage = entryErrorMessage(result.code);
 				await session.disconnect();
+				ownedSession = null;
 				session = null;
 				return;
 			}
@@ -63,6 +66,7 @@
 				// The navigation failed after the handoff: release the live session.
 				discardHandedOffSession();
 				handedOff = false;
+				ownedSession = null;
 			} else {
 				await session?.disconnect();
 			}
