@@ -18,7 +18,7 @@ select set_config(
 ) from ctx;
 
 create temp table created_room as
-select public.create_room('Security', 'Host', 8) as value;
+select public.create_room('Host') as value;
 
 update ctx
 set
@@ -228,21 +228,21 @@ select ok(
 
 -- invalid_input on create.
 insert into invalid_results
-select 'create_invalid', public.create_room('x', '', 8);
+select 'create_invalid', public.create_room('');
 select ok(
   (select value->>'ok' from invalid_results where name = 'create_invalid')::boolean is not true
     and (select value->>'code' from invalid_results where name = 'create_invalid') = 'invalid_input',
   'create_room invalid_input is typed'
 );
 
--- room_full: max=2 means one guest; a second guest is rejected.
+-- Every room seats two: the host plus one guest; a second guest is rejected.
 create temp table full_ctx (room_id uuid, join_token text);
 select set_config(
   'request.jwt.claims',
   json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text,
   true
 );
-create temp table full_created as select public.create_room('Full', 'Host', 2) as value;
+create temp table full_created as select public.create_room('Host') as value;
 insert into full_ctx
 select (value->>'roomId')::uuid, value->>'joinToken' from full_created;
 
@@ -284,7 +284,7 @@ select set_config(
 ) from claim_ctx;
 
 create temp table claim_created as
-select public.create_room('Claim', 'Host', 8) as value;
+select public.create_room('Host') as value;
 
 update claim_ctx
 set
