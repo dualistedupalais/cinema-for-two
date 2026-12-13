@@ -37,8 +37,12 @@ export class ChatStore {
 	readonly #createId: () => string;
 	/** Send timestamps inside the client rate window. */
 	#sentAt: number[] = [];
-	/** Received messages per sender nickname (the broadcast payload has no user id). */
-	#received: Record<string, number[]> = {};
+	/**
+	 * Accepted messages inside the flood window. Per sender nickname, because the
+	 * broadcast payload carries no user id; a flat array keeps untrusted nicknames out
+	 * of object keys (`__proto__` and friends) and prunes itself.
+	 */
+	#received: { nickname: string; at: number }[] = [];
 
 	constructor(options: ChatStoreOptions) {
 		this.#nickname = options.nickname;
@@ -88,12 +92,14 @@ export class ChatStore {
 		if (this.messages.some((message) => message.id === event.id)) return false;
 
 		const now = this.#now();
-		const window = this.#inWindow(this.#received[event.nickname] ?? [], now, CHAT_FLOOD_WINDOW_MS);
-		if (window.length >= CHAT_FLOOD_MAX) {
-			this.#received[event.nickname] = window;
+		// A stale entry must not count towards the window, so prune before counting.
+		const recent = this.#received.filter((entry) => now - entry.at < CHAT_FLOOD_WINDOW_MS);
+		const fromSender = recent.filter((entry) => entry.nickname === event.nickname);
+		if (fromSender.length >= CHAT_FLOOD_MAX) {
+			this.#received = recent;
 			return false;
 		}
-		this.#received[event.nickname] = [...window, now];
+		this.#received = [...recent, { nickname: event.nickname, at: now }];
 
 		this.#append(event);
 		return true;
@@ -103,7 +109,7 @@ export class ChatStore {
 	reset(): void {
 		this.messages = [];
 		this.#sentAt = [];
-		this.#received = {};
+		this.#received = [];
 	}
 
 	#append(event: ChatEvent): void {

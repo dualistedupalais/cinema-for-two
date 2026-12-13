@@ -102,6 +102,14 @@ describe('ChatStore', () => {
 		expect(store.receive(event({ text: 'После окна' }))).toBe(true);
 	});
 
+	it('treats prototype-like nicknames as plain text', () => {
+		const { store } = makeStore();
+
+		expect(store.receive(event({ nickname: '__proto__', text: 'Раз' }))).toBe(true);
+		expect(store.receive(event({ nickname: 'constructor', text: 'Два' }))).toBe(true);
+		expect(store.messages.map((message) => message.nickname)).toEqual(['__proto__', 'constructor']);
+	});
+
 	it('drops malformed payloads and unknown protocol versions', () => {
 		const { store } = makeStore();
 

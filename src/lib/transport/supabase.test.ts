@@ -265,6 +265,28 @@ describe('SupabaseTransport', () => {
 		expect(drops).toEqual(['invalid_payload']);
 	});
 
+	it('drops presence whose key is not a user id', async () => {
+		const { transport, liveChannel } = await connected();
+		const presence: Record<string, unknown>[] = [];
+		transport.onPresence((members) => presence.push({ ...members }));
+
+		liveChannel.presence = {
+			['__proto__']: [
+				{
+					v: PROTOCOL_VERSION,
+					nickname: 'Polluted',
+					joinedAtMs: 1,
+					fileStatus: 'none',
+					playerStatus: 'idle'
+				}
+			]
+		};
+		liveChannel.syncPresence();
+
+		expect(presence.at(-1)).toEqual({});
+		expect(Object.keys(presence.at(-1) ?? {})).toEqual([]);
+	});
+
 	it('maps subscribe states to transport status', async () => {
 		const { transport, stateChannel, liveChannel, statuses } = await connected();
 		expect(transport.status).toBe('online');

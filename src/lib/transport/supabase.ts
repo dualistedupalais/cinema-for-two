@@ -385,6 +385,9 @@ export class SupabaseTransport implements Transport {
 		const state = channel.presenceState<Record<string, unknown>>();
 		const members: Record<string, PresenceMeta> = {};
 		for (const [key, presences] of Object.entries(state)) {
+			// Presence keys are client-chosen: only a user id may become a member id, so a
+			// crafted key (`__proto__`) can neither pollute this object nor fake a roster row.
+			if (!z.uuid().safeParse(key).success) continue;
 			const last = presences.at(-1);
 			if (!last) continue;
 			const raw = last as Record<string, unknown>;

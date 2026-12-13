@@ -65,12 +65,7 @@
 					<li class="text-sm" data-testid="chat-message">
 						<span class="font-medium">{message.nickname}:</span>
 						<span class="break-words"> {message.text}</span>
-						<time
-							class="ml-1 text-xs text-muted-foreground"
-							datetime={new Date(message.ts).toISOString()}
-						>
-							{formatClockTime(message.ts)}
-						</time>
+						<time class="ml-1 text-xs text-muted-foreground">{formatClockTime(message.ts)}</time>
 					</li>
 				{/each}
 			</ul>
