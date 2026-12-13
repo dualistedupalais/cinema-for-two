@@ -108,7 +108,7 @@ create policy "room members write live" on realtime.messages
 
 Клиентская сторона: `supabase.realtime.setAuth()` до подписки; `channel(topic, { config: { private: true } })`. В настройках проекта: Realtime → «Allow public access to channels» выключено (server-side `private_only=true`).
 
-**Supabase CLI / local:** в проверенном Supabase CLI 2.122.1 `[realtime]` **не содержит ключа private-only**. `[realtime] enabled = true` в `supabase/config.toml` не доказывает private-only. Для hosted/linked project применить Realtime Settings или CLI `config push`, где поддерживается; иначе отдельным шагом через MCP/API (агент; `PATCH /v1/projects/{ref}/config/realtime` с `{"private_only": true}`, доступ разрешён `AGENTS.md` §10). Не добавлять несуществующий `[realtime].private_only`. Local private-only проверяется интеграционным тестом публичного отказа + успеха private-члена.
+**Supabase CLI / local:** в проверенном Supabase CLI 2.122.1 `[realtime]` **не содержит ключа private-only**. `[realtime] enabled = true` в `supabase/config.toml` не доказывает private-only. Для hosted/linked project применить Realtime Settings или CLI `config push`, где поддерживается (`config push` отправляет весь объявленный `config.toml` — не запускать его, пока в файле есть локальные отличия вроде `[auth.rate_limit]`, см. `docs/06-deployment.md` §4); иначе отдельным шагом через MCP/API (агент; `PATCH /v1/projects/{ref}/config/realtime` с `{"private_only": true}`, доступ разрешён `AGENTS.md` §10). Не добавлять несуществующий `[realtime].private_only`. Local private-only проверяется интеграционным тестом публичного отказа + успеха private-члена.
 
 ## 4. RPC (клиентские контракты — в `02-protocol.md` §5; server-only — ниже)
 
@@ -122,6 +122,8 @@ create policy "room members write live" on realtime.messages
 | `claim_host(roomId)` | Проверки: членство; хоста нет среди участников **или** его `last_seen_at < now() − 3 мин`; вызывающий — активный участник (`last_seen_at > now() − 90 с`) с минимальным `joined_at`. Затем `host_id := auth.uid()`, `version+1`, рассылка состояния |
 | `leave_room(roomId)` | Удалить свою строку из `room_members` (best effort из `pagehide`) |
 | `prune_stale()` | **Server-only** scheduled cleanup; не клиентский контракт `02-protocol.md`; `revoke execute` у `public`, `anon`, `authenticated`; см. §6 |
+
+`room_failure(code, roomId?)` собирает JSON явно, без `jsonb_strip_nulls`: вложенный `state` обязан сохранять `"source": null`, иначе клиентская strict-схема отвергнет ответ (регрессия исправлена миграцией `20261213120000_room_failure_state.sql`). `state` прикладывается к ошибкам, где клиенту полезно текущее состояние (`room_full`, `not_host`, `version_conflict`, `invalid_command`, `not_eligible`); у `create_room` и `get_room_snapshot` его нет, а `join_room` прикладывает `state` только к `room_full`.
 
 ### 4.1 `apply_room_command` — порядок проверок
 1. `auth.uid()` не null; `select … from rooms for update` (сериализация команд комнаты); нет комнаты → `room_not_found`.
@@ -193,7 +195,7 @@ $$;
 | Флуд командами хоста | Много RPC | Сериализация по комнате, дебаунс на клиенте | Серверного rate limit в MVP нет (риск R1) |
 | XSS | Ник, название, чат, названия файлов | Только текстовый вывод (`{text}`), без `{@html}`; CSP | — |
 | Инъекция источника | Вредоносный `source` | Серверная и клиентская валидация; embed-URL собирается из ID по белому списку доменов | — |
-| Спам анонимными аккаунтами | Массовый `signInAnonymously` | **No CAPTCHA**; Supabase rate limits (30/hour per IP); server rate limits before prod; очистка старых анонимов; app backoff | Честные пользователи за общим NAT могут получить 429 → UI повторяет попытку и объясняет |
+| Спам анонимными аккаунтами | Массовый `signInAnonymously` | **No CAPTCHA**; Supabase rate limits (30/hour per IP in hosted); server rate limits before prod; очистка старых анонимов; app backoff | Честные пользователи за общим NAT могут получить 429 → UI повторяет попытку и объясняет. Локальный `supabase/config.toml` поднимает лимит до 500 только для e2e/integration; это значение не является частью hosted-конфигурации и не должно попадать в `supabase config push` |
 | Утечка токена в телеметрию | Console / logs | **No external telemetry**; sanitized logs; `/r/<token>`, room token, secrets, chat, nicknames not logged | — |
 | Утечка секретов агентом | `service_role`, пароль БД | Правила `AGENTS.md`; секреты не в репозитории; MCP-подключения к Supabase/Vercel разрешены владельцем (dev и prod), но без чтения/вывода секретов | — |
 | Clickjacking | Встраивание сайта | CSP `frame-ancestors 'none'` | — |

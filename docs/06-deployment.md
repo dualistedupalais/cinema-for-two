@@ -65,6 +65,7 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
 - Realtime → **Allow public access to channels: выключено** (server-side `private_only=true`; только private-каналы).
 - Database → Extensions → `pg_cron` включён.
 - Лимиты запросов Auth оставить по умолчанию (анонимные входы: ориентир 30/час на IP).
+- **Локальный `supabase/config.toml` поднимает `anonymous_users` до 500 для e2e/integration.** Не переносить это значение в hosted: `supabase config push` отправляет весь объявленный конфиг, поэтому перед ним обязателен `supabase config diff` (в диффе не должно быть `auth.rate_limit.*`) или настройка через dashboard/Management API.
 
 Миграции (`supabase/migrations/*.sql`):
 - Применение: dev — `npx supabase db push` (после `supabase link`); prod — то же после ревью и зелёного CI (может выполнить агент; раздел §1).

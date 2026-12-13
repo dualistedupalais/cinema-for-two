@@ -107,7 +107,7 @@ type PresenceMeta = {
 | `claim_host(roomId)` | — | как `apply_room_command` | `not_eligible`, `room_not_found`, `not_member` |
 | `leave_room(roomId)` | — | `{ ok: true }` | — |
 
-Каждый ответ с `serverNowMs` — это ещё и замер для `ClockSync`. `get_room_snapshot`, `join_room`, `apply_room_command` обновляют `rooms.last_active_at` и `room_members.last_seen_at`.
+Каждый ответ с `serverNowMs` — это ещё и замер для `ClockSync`. `get_room_snapshot`, `join_room`, `apply_room_command` обновляют `rooms.last_active_at` и `room_members.last_seen_at`. Если ответ содержит `state`, это полный `RoomState`: `source` присутствует всегда и равен `null`, когда источник не выбран (клиентские Zod-схемы strict и не допускают отсутствующий ключ).
 
 ## 6. Правила применения и коррекции (SyncEngine)
 

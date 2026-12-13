@@ -25,13 +25,18 @@ import {
 import { ClockSync } from '../sync/clock';
 import { SyncEngine, type SyncNotice } from '../sync/engine';
 
+/**
+ * Authentication happens before `RoomSession` exists (see `openRoomSession`), so the
+ * machine starts at `joining` and has no separate `authenticating` state.
+ */
 export type RoomSessionStatus =
-	'idle' | 'authenticating' | 'joining' | 'syncing' | 'online' | 'reconnecting' | 'closed';
+	'idle' | 'joining' | 'syncing' | 'online' | 'reconnecting' | 'closed';
 
 export interface RoomSessionOptions {
 	transport: Transport;
 	clock: Clock;
-	player: Player;
+	/** Null until the room UI mounts a player; see `setPlayer`. */
+	player?: Player | null;
 	userId: string;
 	nickname: string;
 	/** Optional hook for UI notices. */
@@ -69,7 +74,7 @@ export class RoomSession {
 
 	#transport: Transport;
 	#clock: Clock;
-	#player: Player;
+	#player: Player | null;
 	#clockSync: ClockSync;
 	#engine: SyncEngine | null = $state.raw(null);
 	#unsubscribers: Unsubscribe[] = [];
@@ -93,7 +98,7 @@ export class RoomSession {
 	constructor(options: RoomSessionOptions) {
 		this.#transport = options.transport;
 		this.#clock = options.clock;
-		this.#player = options.player;
+		this.#player = options.player ?? null;
 		this.userId = options.userId;
 		this.nickname = options.nickname;
 		this.#clockSync = new ClockSync(options.clock);
@@ -124,14 +129,16 @@ export class RoomSession {
 					return null;
 				}
 			},
-			playerPosition: () => this.#player.getPosition(),
-			playerStatus: () => this.#player.getStatus(),
+			playerPosition: () => this.#player?.getPosition() ?? 0,
+			playerStatus: () => this.#player?.getStatus() ?? 'idle',
 			clock: () => ({ mono: () => this.#clock.mono() })
 		};
 		this.#e2eHookInstalled = true;
 	}
 
 	#uninstallE2EHook(): void {
+		// The same build-time guard keeps the `__cft` literal out of production bundles.
+		if (import.meta.env.PUBLIC_E2E !== '1') return;
 		if (!this.#e2eHookInstalled) return;
 		this.#e2eHookInstalled = false;
 		if (typeof window === 'undefined') return;
@@ -140,6 +147,29 @@ export class RoomSession {
 
 	get clockSync(): ClockSync {
 		return this.#clockSync;
+	}
+
+	/**
+	 * Attaches the media adapter once the room UI mounts it (T4.2). Entry, presence and
+	 * state tracking work without a player; the engine starts on the first attachment
+	 * and picks up the latest room state.
+	 */
+	setPlayer(player: Player): void {
+		if (this.#player === player) return;
+		this.#player = player;
+		if (this.#destroyed || this.status === 'closed' || !this.roomId) return;
+		const engine = this.#engine;
+		if (engine) {
+			engine.setPlayer(player);
+			engine.setHostPresent(this.hostPresent);
+			engine.start();
+		} else {
+			this.#ensureEngine(this.roomId);
+			this.#engine?.setHostPresent(this.hostPresent);
+			this.#engine?.start();
+		}
+		const state = this.roomState;
+		if (state) this.#applyInBackground(state);
 	}
 
 	get engine(): SyncEngine | null {
@@ -216,7 +246,13 @@ export class RoomSession {
 		await this.#enterLive(roomId);
 	}
 
+	/** Lets the room page attach a notice handler to a session it adopted (creator handoff). */
+	setNoticeHandler(handler: RoomSessionOptions['onNotice']): void {
+		this.#onNotice = handler;
+	}
+
 	async disconnect(): Promise<void> {
+		if (this.#destroyed) return;
 		this.#destroyed = true;
 		this.#connectGeneration += 1;
 		this.#cleanupLive();
@@ -300,6 +336,14 @@ export class RoomSession {
 	handleVisibilityChange(): void {
 		if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
 		this.#wake();
+	}
+
+	/** The browser reports no network: show reconnecting before the socket notices. */
+	handleOffline(): void {
+		if (this.#destroyed || !this.roomId || this.status === 'closed') return;
+		if (this.status === 'syncing') return;
+		this.status = 'reconnecting';
+		this.#scheduleRecover();
 	}
 
 	handleOnline(): void {
@@ -463,8 +507,11 @@ export class RoomSession {
 			if (this.#destroyed || generation !== this.#connectGeneration) return;
 			if (event.state.version > (this.roomState?.version ?? -1)) {
 				if (!(await this.#applyStateForRecovery(event.state, generation))) return;
-				this.roomState = cloneState(event.state);
-				this.#onStateApplied?.(event.state);
+				// A newer live event may have landed while the engine was applying this one.
+				if (event.state.version > (this.roomState?.version ?? -1)) {
+					this.roomState = cloneState(event.state);
+					this.#onStateApplied?.(event.state);
+				}
 			}
 		}
 
@@ -506,7 +553,7 @@ export class RoomSession {
 	}
 
 	#ensureEngine(roomId: string): void {
-		if (this.#engine) return;
+		if (this.#engine || !this.#player) return;
 		this.#engine = new SyncEngine({
 			clock: this.#clock,
 			player: this.#player,
@@ -621,10 +668,14 @@ export class RoomSession {
 			this.members = cloneMembers(parsed.data.members);
 			const self = parsed.data.members.find((member) => member.userId === this.userId);
 			if (self) this.#joinedAtMs = self.joinedAtMs;
-			if (!this.roomState || parsed.data.state.version > this.roomState.version) {
-				this.roomState = cloneState(parsed.data.state);
-				if (!(await this.#applyStateForRecovery(parsed.data.state, generation))) return;
-				this.#onStateApplied?.(parsed.data.state);
+			const snapshotState = parsed.data.state;
+			if (!this.roomState || snapshotState.version > this.roomState.version) {
+				this.roomState = cloneState(snapshotState);
+				if (!(await this.#applyStateForRecovery(snapshotState, generation))) return;
+				this.#onStateApplied?.(snapshotState);
+			} else if (snapshotState.version > (this.#engine?.version ?? -1)) {
+				// A previous background apply failed after roomState advanced; catch the engine up.
+				if (!(await this.#applyStateForRecovery(snapshotState, generation))) return;
 			}
 			this.#engine?.setHostPresent(this.hostPresent);
 		} catch {

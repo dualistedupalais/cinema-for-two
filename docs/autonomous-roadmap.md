@@ -483,7 +483,7 @@ T0.0 в таблице зависимостей не участвует: это 
 
 ЗАДАЧА:
 1. Supabase client + `ensureSession()`: anonymous auth **without CAPTCHA**, session persistence, backoff retry 429 без утечки токена комнаты; verify Supabase rate limits before prod.
-2. `RoomSession` (`.svelte.ts`, `$state.raw` для клиента/каналов/плеера; логика не в `$effect`): `idle → authenticating → joining → syncing → online ⇄ reconnecting → closed`; `connect(roomId)`, `disconnect`; порядок подписка→буфер→snapshot→apply; SNAPSHOT_POLL_MS; reconnect на CLOSED/ERROR/TIMED_OUT, online, visibilitychange, retry; `room_not_found→closed`; claim_host; `leave_room` on pagehide; cleanup timers/subscriptions; no `window.__cft` production (только PUBLIC_E2E=1).
+2. `RoomSession` (`.svelte.ts`, `$state.raw` для клиента/каналов/плеера; логика не в `$effect`): `idle → joining → syncing → online ⇄ reconnecting → closed`; `connect(roomId)`, `disconnect`; порядок подписка→буфер→snapshot→apply; SNAPSHOT_POLL_MS; reconnect на CLOSED/ERROR/TIMED_OUT, online, visibilitychange, retry; `room_not_found→closed`; claim_host; `leave_room` on pagehide; cleanup timers/subscriptions; no `window.__cft` production (только PUBLIC_E2E=1).
 3. UI `/`: create/join; nickname ≤32; title ≤80; max participants 2–20 default 8; validation; copy `/r/<token>`; локальная навигация SvelteKit `resolve`. `/r/[token]`: join screen requires user gesture; token не логировать; room full / invalid / closed / reconnecting states.
 4. Strings only `src/lib/i18n/ru.ts`; accessible form labels, visible focus, keyboard. Tests unit `RoomSession` + component + e2e create/join/late join/reconnect/room_full/closed; Svelte MCP `svelte-autofixer`; verify:full.
 
@@ -672,7 +672,7 @@ Review protocol/schema changes against docs/02-protocol.md + docs/03-data-and-se
 | T3.1 Локальный MP4, отпечаток, фабрика | ✅ | #6 | — |
 | T3.2 YouTube | ✅ | #8 | — |
 | T3.3 VK Видео (за флагом) | ✅ | #10 | — |
-| T4.1 Сессия комнаты, вход и создание | ☐ | — | — |
+| T4.1 Сессия комнаты, вход и создание | ✅ | #11 | auth + backoff, формы, статусы, presence-список, title через RLS select, `room_failure` state fix |
 | T4.2 Плеер, управление, MP4 | ☐ | — | — |
 | T4.3 Чат, presence, участники | ☐ | — | — |
 | T4.4 Дизайн, responsive, accessibility | ☐ | — | — |

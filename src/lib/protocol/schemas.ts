@@ -34,7 +34,7 @@ function trimAsciiSpaces(value: string): string {
 const protocolVersionSchema = z.literal(PROTOCOL_VERSION);
 const serverNowMsSchema = z.number().int().nonnegative();
 const positionSchema = z.number().min(0).max(POSITION_MAX_SEC);
-const nicknameSchema = z
+export const nicknameSchema = z
 	.string()
 	.transform(trimAsciiSpaces)
 	.pipe(
