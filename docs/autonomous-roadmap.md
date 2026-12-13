@@ -672,7 +672,7 @@ Review protocol/schema changes against docs/02-protocol.md + docs/03-data-and-se
 | T3.1 Локальный MP4, отпечаток, фабрика | ✅ | #6 | — |
 | T3.2 YouTube | ✅ | #8 | — |
 | T3.3 VK Видео (за флагом) | ✅ | #10 | — |
-| T4.1 Сессия комнаты, вход и создание | ☐ | — | — |
+| T4.1 Сессия комнаты, вход и создание | ✅ | #11 | auth + backoff, формы, статусы, presence-список, title через RLS select, `room_failure` state fix |
 | T4.2 Плеер, управление, MP4 | ☐ | — | — |
 | T4.3 Чат, presence, участники | ☐ | — | — |
 | T4.4 Дизайн, responsive, accessibility | ☐ | — | — |
