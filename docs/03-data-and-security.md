@@ -17,9 +17,8 @@
 create table public.rooms (
   id               uuid primary key default gen_random_uuid(),
   join_token       text not null unique,                       -- 32 hex (replace(gen_random_uuid()::text,'-','')), секрет доступа
-  title            text not null default '' check (char_length(title) <= 80),
   host_id          uuid not null,                              -- auth.uid(); без FK, чтобы очистка анонимов не ломала комнаты
-  max_participants int  not null default 8 check (max_participants between 2 and 20),
+  max_participants int  not null default 2 check (max_participants = 2),
   created_at       timestamptz not null default now(),
   last_active_at   timestamptz not null default now()
 );
@@ -108,6 +107,8 @@ create policy "room members write live" on realtime.messages
 
 Клиентская сторона: `supabase.realtime.setAuth()` до подписки; `channel(topic, { config: { private: true } })`. В настройках проекта: Realtime → «Allow public access to channels» выключено (server-side `private_only=true`).
 
+Политики исполняются от `authenticated`, поэтому `execute` на `is_room_member` и `realtime_topic_room_id` выдан только этой роли (у `public` и `anon` отозван).
+
 **Supabase CLI / local:** в проверенном Supabase CLI 2.122.1 `[realtime]` **не содержит ключа private-only**. `[realtime] enabled = true` в `supabase/config.toml` не доказывает private-only. Для hosted/linked project применить Realtime Settings или CLI `config push`, где поддерживается (`config push` отправляет весь объявленный `config.toml` — не запускать его, пока в файле есть локальные отличия вроде `[auth.rate_limit]`, см. `docs/06-deployment.md` §4); иначе отдельным шагом через MCP/API (агент; `PATCH /v1/projects/{ref}/config/realtime` с `{"private_only": true}`, доступ разрешён `AGENTS.md` §10). Не добавлять несуществующий `[realtime].private_only`. Local private-only проверяется интеграционным тестом публичного отказа + успеха private-члена.
 
 ## 4. RPC (клиентские контракты — в `02-protocol.md` §5; server-only — ниже)
@@ -115,7 +116,7 @@ create policy "room members write live" on realtime.messages
 | Функция | Ключевая логика |
 |---|---|
 | `server_time_ms() → bigint` | `floor(extract(epoch from clock_timestamp()) * 1000)` |
-| `create_room(title, nickname, max)` | Валидация; `join_token` = 32 hex; вставка `rooms`, `room_members` (хост), `room_state`; возврат `roomId`, `joinToken`, состояние |
+| `create_room(nickname)` | Валидация ника; `join_token` = 32 hex; вставка `rooms` (ровно 2 места, без title), `room_members` (хост), `room_state`; возврат `roomId`, `joinToken`, состояние |
 | `join_room(token, nickname)` | Найти комнату по токену; `select … for update` по строке комнаты (защита от гонки за последнее место); посчитать **активных** участников (`last_seen_at > now() − 5 мин`, исключая себя); `room_full` при достижении лимита; upsert участника; обновить `last_active_at`, `last_seen_at` |
 | `get_room_snapshot(roomId)` | Проверка членства; обновить `last_seen_at` / `last_active_at`; вернуть состояние + список участников |
 | `apply_room_command(roomId, expectedVersion, cmd)` | См. §4.1 |
@@ -142,8 +143,7 @@ create policy "room members write live" on realtime.messages
 | Поле | Правило |
 |---|---|
 | `nickname` | 1–32 символов после `btrim`; без управляющих символов |
-| `title` | 0–80 символов |
-| `max_participants` | целое 2–20 |
+| `max_participants` | не принимается от клиента: сервер всегда ставит `2` |
 | `position` | конечное число, `0 ≤ p ≤ 43200` (12 ч) |
 | `youtube.videoId` | `^[A-Za-z0-9_-]{11}$` |
 | `vk.ownerId` / `vk.videoId` | `^-?[0-9]{1,20}$` / `^[0-9]{1,20}$` |
