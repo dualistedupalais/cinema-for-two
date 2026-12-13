@@ -2,25 +2,19 @@ import type { Clock } from '../ports/clock';
 import type { Player } from '../ports/player';
 import type { VideoSource } from '../protocol/schemas';
 import { ru } from '../i18n/ru';
+import { isVkEnabled } from './flags';
 import { VideoJsLocalPlayer } from './videojs-local';
 import { VkPlayer } from './vk';
 import { YouTubePlayer } from './youtube';
+
+/** Re-exported so adapter callers keep one import site. */
+export { isVkEnabled };
 
 export interface CreatePlayerOptions {
 	/** Mount point for DOM-based adapters (local MP4, YouTube, VK). */
 	host?: HTMLElement;
 	/** Required for the FakePlayer used by E2E for YouTube/VK. */
 	clock?: Clock;
-}
-
-/** The flag gates offering VK in the UI and creating its adapter; the server schema stays on. */
-export function isVkEnabled(flag: string | undefined = readVkFlag()): boolean {
-	return flag === '1';
-}
-
-function readVkFlag(): string | undefined {
-	const value: unknown = import.meta.env.PUBLIC_FEATURE_VK;
-	return typeof value === 'string' ? value : undefined;
 }
 
 export class PlayerFeatureDisabledError extends Error {

@@ -23,7 +23,11 @@ import {
 	type StateEvent
 } from '../protocol/schemas';
 import { ClockSync } from '../sync/clock';
-import { SyncEngine, type SyncNotice } from '../sync/engine';
+import { SyncEngine, type LoadContextResolver, type SyncNotice } from '../sync/engine';
+import { IdlePlayer } from './idle-player';
+
+/** A host command that could not be dispatched because no player adapter is attached yet. */
+export type CommandDispatch = { ok: true } | { ok: false; code: 'not_ready' };
 
 /**
  * Authentication happens before `RoomSession` exists (see `openRoomSession`), so the
@@ -75,6 +79,7 @@ export class RoomSession {
 	#transport: Transport;
 	#clock: Clock;
 	#player: Player | null;
+	#loadContextResolver: LoadContextResolver | null = null;
 	#clockSync: ClockSync;
 	#engine: SyncEngine | null = $state.raw(null);
 	#unsubscribers: Unsubscribe[] = [];
@@ -92,6 +97,8 @@ export class RoomSession {
 	#lastPresence: PresenceMeta | null = null;
 	#presenceRoomId: string | null = null;
 	#e2eHookInstalled = false;
+	/** Set while a freshly created engine is applying the confirmed state. */
+	#engineInit: Promise<void> | null = null;
 	#onNotice?: (notice: SyncNotice | 'room_not_found' | 'room_closed') => void;
 	#onStateApplied?: (state: RoomState) => void;
 
@@ -174,6 +181,15 @@ export class RoomSession {
 
 	get engine(): SyncEngine | null {
 		return this.#engine;
+	}
+
+	/**
+	 * Supplies per-source data the sync engine cannot know (the room owner's local file).
+	 * Kept until replaced, so a player attached later still gets its context.
+	 */
+	setLoadContextResolver(resolver: LoadContextResolver | null): void {
+		this.#loadContextResolver = resolver;
+		this.#engine?.setLoadContextResolver(resolver);
 	}
 
 	get isHost(): boolean {
@@ -282,8 +298,39 @@ export class RoomSession {
 		void this.#transport.leaveRoom(roomId).catch(() => {});
 	}
 
-	async sendCommand(command: RoomCommand): Promise<void> {
-		await this.#engine?.enqueue(command);
+	async sendCommand(command: RoomCommand): Promise<CommandDispatch> {
+		const existing = this.#engine;
+		if (existing) {
+			// No `await` on the common path: a seek must schedule its debounce synchronously.
+			if (this.#engineInit) await this.#engineInit;
+			await existing.enqueue(command);
+			return { ok: true };
+		}
+		const created = this.#ensureEngineForCommands();
+		if (!created) return { ok: false, code: 'not_ready' };
+		// A fresh engine starts at version 0; the server rejects older expected versions.
+		if (this.roomState) {
+			this.#engineInit = created.applyState(this.roomState).finally(() => {
+				this.#engineInit = null;
+			});
+			await this.#engineInit;
+		}
+		await created.enqueue(command);
+		return { ok: true };
+	}
+
+	/**
+	 * Host commands such as `transfer_host` and `set_source` do not touch media, so they
+	 * must work before the room UI mounts a player: the engine gets an idle adapter.
+	 */
+	#ensureEngineForCommands(): SyncEngine | null {
+		const roomId = this.roomId;
+		if (!roomId || this.#destroyed || this.status === 'closed') return null;
+		// A real adapter replaces the idle one through `setPlayer` when the UI mounts it.
+		this.#ensureEngine(roomId, this.#player ?? new IdlePlayer());
+		this.#engine?.setHostPresent(this.hostPresent);
+		this.#engine?.start();
+		return this.#engine;
 	}
 
 	async sendChat(text: string): Promise<void> {
@@ -552,16 +599,17 @@ export class RoomSession {
 		this.#onStateApplied?.(snapshot.state);
 	}
 
-	#ensureEngine(roomId: string): void {
-		if (this.#engine || !this.#player) return;
+	#ensureEngine(roomId: string, player: Player | null = this.#player): void {
+		if (this.#engine || !player) return;
 		this.#engine = new SyncEngine({
 			clock: this.#clock,
-			player: this.#player,
+			player,
 			transport: this.#transport,
 			roomId,
 			clockSync: this.#clockSync,
 			isHost: () => this.isHost,
-			onNotice: (notice) => this.#onNotice?.(notice)
+			onNotice: (notice) => this.#onNotice?.(notice),
+			...(this.#loadContextResolver ? { resolveLoadContext: this.#loadContextResolver } : {})
 		});
 	}
 

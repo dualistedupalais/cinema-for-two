@@ -1,0 +1,317 @@
+import { resolve } from 'node:path';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+const ONLINE_TIMEOUT = 20_000;
+const SAMPLE_MP4 = resolve(process.cwd(), 'tests/e2e/fixtures/sample.mp4');
+const OTHER_MP4 = resolve(process.cwd(), 'tests/e2e/fixtures/other.mp4');
+const YOUTUBE_URL = 'https://youtu.be/dQw4w9WgXcQ';
+
+async function createRoom(page: Page, nickname: string): Promise<string> {
+	await page.goto('/');
+	await page.getByTestId('nickname-input').fill(nickname);
+	await page.getByTestId('max-participants-input').fill('8');
+	await page.getByTestId('create-submit').click();
+
+	await page.waitForURL((url) => /^\/r\/[0-9a-f]{32}$/.test(url.pathname), {
+		timeout: ONLINE_TIMEOUT
+	});
+	await expect(page.getByTestId('room-status')).toHaveText('На связи', {
+		timeout: ONLINE_TIMEOUT
+	});
+	return new URL(page.url()).pathname;
+}
+
+async function joinRoom(page: Page, path: string, nickname: string): Promise<void> {
+	await page.goto(path);
+	await page.getByTestId('join-nickname-input').fill(nickname);
+	await page.getByTestId('join-submit').click();
+	await expect(page.getByTestId('room-status')).toHaveText('На связи', {
+		timeout: ONLINE_TIMEOUT
+	});
+}
+
+async function openUser(
+	browser: Browser
+): Promise<{ context: Awaited<ReturnType<Browser['newContext']>>; page: Page }> {
+	const context = await browser.newContext();
+	const page = await context.newPage();
+	return { context, page };
+}
+
+/** The host publishes the first local MP4 source of the room. */
+async function publishMp4(page: Page, file: string): Promise<void> {
+	await page.getByTestId('mp4-file-input').setInputFiles(file);
+	await expect(page.getByTestId('mp4-status')).toHaveText('Файл загружен.', {
+		timeout: ONLINE_TIMEOUT
+	});
+	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
+}
+
+/** The guest picks their own copy of an already published local MP4 source. */
+async function pickMp4(page: Page, file: string): Promise<void> {
+	await page.getByTestId('mp4-file-input').setInputFiles(file);
+	await expect(page.getByTestId('mp4-status')).toHaveText('Файл загружен.', {
+		timeout: ONLINE_TIMEOUT
+	});
+}
+
+async function publishYoutube(page: Page): Promise<void> {
+	await page.getByTestId('source-url-input').fill(YOUTUBE_URL);
+	await page.getByTestId('source-url-submit').click();
+	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
+}
+
+test.describe('room player', () => {
+	test('host publishes an MP4, the guest picks the same file and both play', async ({
+		browser
+	}) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await publishMp4(host.page, SAMPLE_MP4);
+			await expect(host.page.getByTestId('player-mount').locator('video-player video')).toHaveCount(
+				1
+			);
+
+			await joinRoom(guest.page, path, 'Гость');
+			// A local MP4 room always asks every participant for their own copy.
+			await expect(guest.page.getByTestId('mp4-file-input')).toBeVisible();
+			await expect(guest.page.getByTestId('mp4-status')).toHaveText('Файл не выбран.');
+			await pickMp4(guest.page, SAMPLE_MP4);
+			await expect(guest.page.getByTestId('player-status')).toHaveText('Готово', {
+				timeout: ONLINE_TIMEOUT
+			});
+			await expect(
+				guest.page.getByTestId('player-mount').locator('video-player video')
+			).toHaveCount(1);
+
+			await host.page.getByTestId('player-play').click();
+			await expect(host.page.getByTestId('player-status')).toHaveText('Воспроизведение', {
+				timeout: ONLINE_TIMEOUT
+			});
+			await expect(guest.page.getByTestId('player-status')).toHaveText('Воспроизведение', {
+				timeout: ONLINE_TIMEOUT
+			});
+			// The position slider is host-only; the guest only follows the confirmed state.
+			await expect
+				.poll(async () => Number(await host.page.getByTestId('player-seek').inputValue()))
+				.toBeGreaterThan(0);
+			await expect(guest.page.getByTestId('player-seek')).toHaveCount(0);
+			await expect(guest.page.getByTestId('player-play')).toHaveCount(0);
+
+			await host.page.getByTestId('player-play').click();
+			await expect(host.page.getByTestId('player-status')).toHaveText('Пауза', {
+				timeout: ONLINE_TIMEOUT
+			});
+			await expect(guest.page.getByTestId('player-status')).toHaveText('Пауза', {
+				timeout: ONLINE_TIMEOUT
+			});
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+
+	test('a mismatching file offers "use anyway" and loads after confirmation', async ({
+		browser
+	}) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await publishMp4(host.page, SAMPLE_MP4);
+
+			await joinRoom(guest.page, path, 'Гость');
+			await guest.page.getByTestId('mp4-file-input').setInputFiles(OTHER_MP4);
+			await expect(guest.page.getByTestId('mp4-status')).toHaveText(
+				'Файл не совпадает с источником комнаты.',
+				{ timeout: ONLINE_TIMEOUT }
+			);
+			await expect(guest.page.getByTestId('mp4-use-anyway')).toBeVisible();
+			// The adapter state here is not part of the contract: the room source is loaded
+			// without a matching file, so it may be "error" or still "ready".
+
+			await guest.page.getByTestId('mp4-use-anyway').click();
+			await expect(guest.page.getByTestId('mp4-status')).toHaveText('Файл загружен.', {
+				timeout: ONLINE_TIMEOUT
+			});
+			await expect(guest.page.getByTestId('mp4-use-anyway')).toHaveCount(0);
+			await expect(guest.page.getByTestId('player-status')).toHaveText('Готово', {
+				timeout: ONLINE_TIMEOUT
+			});
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+
+	test('switching the source from YouTube to a local MP4 asks the guest for a file', async ({
+		browser
+	}) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await publishYoutube(host.page);
+
+			await joinRoom(guest.page, path, 'Гость');
+			await expect(guest.page.getByTestId('player-status')).toHaveText('Готово', {
+				timeout: ONLINE_TIMEOUT
+			});
+			// YouTube needs no local file, so the guest is not asked for one.
+			await expect(guest.page.getByTestId('mp4-file-input')).toHaveCount(0);
+
+			await publishMp4(host.page, SAMPLE_MP4);
+			await expect(host.page.getByTestId('player-mount').locator('video-player video')).toHaveCount(
+				1
+			);
+
+			await expect(guest.page.getByTestId('mp4-file-input')).toBeVisible({
+				timeout: ONLINE_TIMEOUT
+			});
+			await pickMp4(guest.page, SAMPLE_MP4);
+			await expect(guest.page.getByTestId('player-status')).toHaveText('Готово', {
+				timeout: ONLINE_TIMEOUT
+			});
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+
+	test('a guest cannot control playback but follows the host', async ({ browser }) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await publishYoutube(host.page);
+
+			await joinRoom(guest.page, path, 'Гость');
+			// No source is needed: the controls exist for everyone from the start.
+			await expect(guest.page.getByTestId('player-play')).toHaveCount(0);
+			await expect(guest.page.getByTestId('player-seek')).toHaveCount(0);
+			await expect(guest.page.getByTestId('player-volume')).toBeVisible();
+			await expect(guest.page.getByTestId('player-mute')).toBeVisible();
+			await expect(guest.page.getByTestId('player-fullscreen')).toBeVisible();
+
+			await host.page.getByTestId('player-play').click();
+			await expect(guest.page.getByTestId('player-status')).toHaveText('Воспроизведение', {
+				timeout: ONLINE_TIMEOUT
+			});
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+
+	test('fullscreen toggles the stage attribute, not only the button label', async ({ browser }) => {
+		const host = await openUser(browser);
+		try {
+			await createRoom(host.page, 'Хозяин');
+			await publishYoutube(host.page);
+
+			const stage = host.page.getByTestId('player-stage');
+			// Native Fullscreen API or the CSS fallback: either is a valid entered state.
+			const isEntered = async (): Promise<boolean> => {
+				const [attribute, className] = await Promise.all([
+					stage.getAttribute('data-fullscreen'),
+					stage.getAttribute('class')
+				]);
+				return (
+					attribute === 'true' || (className ?? '').split(/\s+/).includes('cft-pseudo-fullscreen')
+				);
+			};
+			const isIdle = async (): Promise<boolean> => {
+				const [attribute, className] = await Promise.all([
+					stage.getAttribute('data-fullscreen'),
+					stage.getAttribute('class')
+				]);
+				return attribute === 'false' && !(className ?? '').includes('cft-pseudo-fullscreen');
+			};
+
+			await expect(stage).toHaveAttribute('data-fullscreen', 'false');
+			await host.page.getByTestId('player-fullscreen').click();
+			await expect.poll(isEntered, { timeout: ONLINE_TIMEOUT }).toBe(true);
+
+			// The control stays inside the stage in both modes, so the same locator exits.
+			await host.page.getByTestId('player-fullscreen').click();
+			await expect.poll(isIdle, { timeout: ONLINE_TIMEOUT }).toBe(true);
+		} finally {
+			await host.context.close();
+		}
+	});
+
+	test('after a reload the guest has to choose the file again', async ({ browser }) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await publishMp4(host.page, SAMPLE_MP4);
+
+			await joinRoom(guest.page, path, 'Гость');
+			await pickMp4(guest.page, SAMPLE_MP4);
+			await expect(guest.page.getByTestId('player-status')).toHaveText('Готово', {
+				timeout: ONLINE_TIMEOUT
+			});
+			// The warning is rendered while the file is loaded, which is when it is actionable.
+			await expect(guest.page.getByTestId('mp4-panel')).toContainText(
+				'После перезагрузки страницы выберите файл заново.'
+			);
+
+			await guest.page.reload();
+			// The anonymous auth survives the reload, the room session does not: the join form
+			// is shown again and the same nickname re-enters the room.
+			await guest.page.getByTestId('join-nickname-input').fill('Гость');
+			await guest.page.getByTestId('join-submit').click();
+			await expect(guest.page.getByTestId('room-status')).toHaveText('На связи', {
+				timeout: ONLINE_TIMEOUT
+			});
+
+			await expect(guest.page.getByTestId('mp4-status')).toHaveText('Файл не выбран.', {
+				timeout: ONLINE_TIMEOUT
+			});
+			// A local MP4 room loads without a file, so the adapter reports the missing pick.
+			await expect(guest.page.getByTestId('player-status')).toHaveText('Ошибка плеера', {
+				timeout: ONLINE_TIMEOUT
+			});
+			await expect(guest.page.getByTestId('player-error')).toContainText('Выберите MP4-файл.');
+
+			await pickMp4(guest.page, SAMPLE_MP4);
+			await expect(guest.page.getByTestId('player-status')).toHaveText('Готово', {
+				timeout: ONLINE_TIMEOUT
+			});
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+
+	test('host transfer moves the role and the host-only controls', async ({ browser }) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await joinRoom(guest.page, path, 'Гость');
+			await expect(host.page.getByTestId('room-members').getByRole('listitem')).toHaveCount(2);
+
+			const guestRow = host.page
+				.getByTestId('room-members')
+				.getByRole('listitem')
+				.filter({ hasText: 'Гость' });
+			await guestRow.getByTestId('transfer-host').click();
+			await host.page.getByTestId('transfer-host-confirm').click();
+
+			await expect(guest.page.getByTestId('room-role')).toHaveText('Хост', {
+				timeout: ONLINE_TIMEOUT
+			});
+			await expect(host.page.getByTestId('room-role')).toHaveText('Участник', {
+				timeout: ONLINE_TIMEOUT
+			});
+			await expect(guest.page.getByTestId('player-play')).toBeVisible();
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+});

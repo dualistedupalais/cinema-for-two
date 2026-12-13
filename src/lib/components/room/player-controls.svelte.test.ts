@@ -1,0 +1,96 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { ru } from '#lib/i18n/ru';
+import type { PlayerStatus } from '#lib/ports/player';
+import PlayerControls from './player-controls.svelte';
+
+interface ControllerDouble {
+	isHost: boolean;
+	playerStatus: PlayerStatus;
+	roomPlaying: boolean;
+	positionSec: number;
+	durationSec: number | null;
+	volume: number;
+	muted: boolean;
+	togglePlay: () => Promise<void>;
+	seekTo: (positionSec: number) => void;
+	setVolume: (volume01: number) => void;
+	toggleMuted: () => void;
+}
+
+interface FullscreenDouble {
+	active: boolean;
+	toggle: () => Promise<void>;
+}
+
+function makeController(overrides: Partial<ControllerDouble> = {}): ControllerDouble {
+	return {
+		isHost: true,
+		playerStatus: 'paused',
+		roomPlaying: false,
+		positionSec: 42,
+		durationSec: 90,
+		volume: 0.5,
+		muted: false,
+		togglePlay: vi.fn(),
+		seekTo: vi.fn(),
+		setVolume: vi.fn(),
+		toggleMuted: vi.fn(),
+		...overrides
+	};
+}
+
+function makeFullscreen(): FullscreenDouble {
+	return { active: false, toggle: vi.fn() };
+}
+
+describe('PlayerControls', () => {
+	it('hides host controls from a guest but keeps volume, mute and fullscreen', async () => {
+		const screen = await render(PlayerControls, {
+			controller: makeController({ isHost: false }),
+			fullscreen: makeFullscreen()
+		});
+
+		expect(screen.getByTestId('player-play').query()).toBeNull();
+		expect(screen.getByTestId('player-seek').query()).toBeNull();
+		expect(screen.getByTestId('player-volume').query()).not.toBeNull();
+		expect(screen.getByTestId('player-mute').query()).not.toBeNull();
+		expect(screen.getByTestId('player-fullscreen').query()).not.toBeNull();
+	});
+
+	it('calls togglePlay and exposes the seek range to the host', async () => {
+		const controller = makeController();
+		const screen = await render(PlayerControls, { controller, fullscreen: makeFullscreen() });
+
+		await screen.getByTestId('player-play').click();
+
+		expect(controller.togglePlay).toHaveBeenCalledOnce();
+		await expect
+			.element(screen.getByTestId('player-seek'))
+			.toHaveAttribute('aria-label', ru.player.seek);
+		await expect.element(screen.getByTestId('player-seek')).toHaveAttribute('max', '90');
+	});
+
+	it('falls back to the unknown duration label and a 1s range', async () => {
+		const screen = await render(PlayerControls, {
+			controller: makeController({ durationSec: null }),
+			fullscreen: makeFullscreen()
+		});
+
+		await expect.element(screen.getByTestId('player-seek')).toHaveAttribute('max', '1');
+		const controls = screen.getByTestId('player-controls').element();
+		expect(controls.textContent ?? '').toContain(ru.player.durationUnknown);
+	});
+
+	it('toggles mute and fullscreen', async () => {
+		const controller = makeController();
+		const fullscreen = makeFullscreen();
+		const screen = await render(PlayerControls, { controller, fullscreen });
+
+		await screen.getByTestId('player-mute').click();
+		await screen.getByTestId('player-fullscreen').click();
+
+		expect(controller.toggleMuted).toHaveBeenCalledOnce();
+		expect(fullscreen.toggle).toHaveBeenCalledOnce();
+	});
+});

@@ -116,6 +116,15 @@
 	--radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Unlayered on purpose: the stage also carries the `relative` utility, and utilities
+   outrank `@layer components`, which would leave the fallback unable to cover the screen. */
+.cft-pseudo-fullscreen {
+	position: fixed;
+	inset: 0;
+	z-index: 50;
+	background: var(--color-black);
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;

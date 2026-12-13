@@ -606,3 +606,158 @@ function deferredVoid(): { promise: Promise<void>; resolve: () => void } {
 	});
 	return { promise, resolve };
 }
+
+const localSource: VideoSource = {
+	type: 'local_mp4',
+	fingerprint: 'a'.repeat(64),
+	name: 'movie.mp4',
+	size: 1024,
+	durationSec: 60
+};
+
+interface DeferredLoad {
+	promise: Promise<void>;
+	resolve: () => void;
+	reject: (error: unknown) => void;
+}
+
+function deferredLoad(): DeferredLoad {
+	let resolve!: () => void;
+	let reject!: (error: unknown) => void;
+	const promise = new Promise<void>((res, rej) => {
+		resolve = res;
+		reject = rej;
+	});
+	return { promise, resolve, reject };
+}
+
+describe('SyncEngine load context', () => {
+	it('resolves the adapter context from the current source', async () => {
+		const { engine, player } = makeEngine();
+		const file = new File(['x'], 'movie.mp4', { type: 'video/mp4' });
+		const resolver = vi.fn(() => ({ file }));
+		engine.setLoadContextResolver(resolver);
+
+		await engine.applyState(makeState({ version: 1, source: localSource }));
+
+		expect(resolver).toHaveBeenCalledWith(localSource);
+		expect(player.lastLoadContext?.file).toBe(file);
+	});
+
+	it('loads without context when no resolver is set', async () => {
+		const { engine, player } = makeEngine();
+		const load = vi.spyOn(player, 'load');
+
+		await engine.applyState(makeState({ version: 1, source }));
+
+		expect(load).toHaveBeenCalledWith(source, undefined);
+	});
+
+	it('a throwing resolver still loads the source and reports player_error', async () => {
+		const { engine, player, notices } = makeEngine();
+		engine.setLoadContextResolver(() => {
+			throw new Error('file unavailable');
+		});
+		const load = vi.spyOn(player, 'load');
+
+		await engine.applyState(makeState({ version: 1, source: localSource }));
+
+		expect(load).toHaveBeenCalledWith(localSource, undefined);
+		expect(notices).toContain('player_error');
+	});
+
+	it('reloads the confirmed source into a replaced player', async () => {
+		const { engine, player, clock } = makeEngine();
+		await engine.applyState(makeState({ version: 1, source }));
+		expect(player.calls.load).toBe(1);
+
+		const replacement = new FakePlayer(clock);
+		engine.setPlayer(replacement);
+		await flush();
+
+		expect(replacement.calls.load).toBe(1);
+	});
+
+	it('reloadSource is a no-op without a confirmed source and reloads it otherwise', async () => {
+		const { engine, player } = makeEngine();
+		await engine.reloadSource();
+		expect(player.calls.load).toBe(0);
+
+		await engine.applyState(makeState({ version: 1, source }));
+		await engine.reloadSource();
+		expect(player.calls.load).toBe(2);
+	});
+
+	it('a superseded load stays silent and does not leave loadingSource stuck', async () => {
+		const { engine, player, transport, notices } = makeEngine();
+		const commands: RoomCommand[] = [];
+		vi.spyOn(transport, 'applyCommand').mockImplementation((_roomId, _version, command) => {
+			commands.push(command);
+			return Promise.resolve(conflict());
+		});
+		await engine.applyState(makeState({ version: 1, source, status: 'paused' }));
+
+		const pending = [deferredLoad(), deferredLoad()];
+		let loadCalls = 0;
+		vi.spyOn(player, 'load').mockImplementation(() => {
+			const deferred = pending[loadCalls];
+			loadCalls += 1;
+			return deferred!.promise;
+		});
+
+		const first = engine.reloadSource();
+		const second = engine.reloadSource();
+		await flush();
+		expect(loadCalls).toBe(2);
+
+		// The real adapter rejects the previous load when a new one starts.
+		pending[0]!.reject({ code: 'load_superseded', message: 'superseded', recoverable: true });
+		await flush();
+		expect(notices).not.toContain('player_error');
+
+		// Still loading the newer source: user actions are ignored, not turned into commands.
+		player.userPause();
+		await flush();
+		expect(commands).toHaveLength(0);
+
+		pending[1]!.resolve();
+		await Promise.all([first, second]);
+		player.userPause();
+		await flush();
+		expect(commands.some((command) => command.type === 'pause')).toBe(true);
+	});
+
+	it('stays silent when a destroyed adapter drops its load', async () => {
+		const { engine, player, notices } = makeEngine();
+		await engine.applyState(makeState({ version: 1, source, status: 'paused' }));
+		vi.spyOn(player, 'load').mockImplementation(() =>
+			Promise.reject(
+				Object.assign(new Error('destroyed'), {
+					code: 'player_destroyed',
+					recoverable: false
+				})
+			)
+		);
+
+		await engine.reloadSource();
+
+		// Unmounting the stage is not a playback error.
+		expect(notices).not.toContain('player_error');
+	});
+
+	it('restores the playback rate when destroyed', () => {
+		const { engine, player } = makeEngine();
+		player.setRate(0.95);
+		engine.destroy();
+
+		expect(player.getRate()).toBe(1);
+	});
+
+	it('maps autoplay failures to play_blocked and other player errors to player_error', () => {
+		const { player, notices } = makeEngine();
+		player.injectError('autoplay_blocked', 'blocked by browser', true);
+		player.injectError('media_error');
+
+		expect(notices).toEqual(['play_blocked', 'player_error']);
+	});
+});

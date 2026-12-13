@@ -61,6 +61,8 @@ export class FakePlayer implements Player {
 
 	private statusValue: PlayerStatus = 'idle';
 	private positionSec = 0;
+	/** Last context passed to `load`; exposed so tests can assert the file reached the adapter. */
+	lastLoadContext: { file?: File } | undefined;
 	private durationSec: number | null;
 	private readonly initialDurationSec: number | null;
 	private source: VideoSource | null = null;
@@ -90,8 +92,8 @@ export class FakePlayer implements Player {
 		this.playingSinceMs = clock.mono();
 	}
 
-	load(source: VideoSource, _context?: { file?: File }): Promise<void> {
-		void _context;
+	load(source: VideoSource, context?: { file?: File }): Promise<void> {
+		this.lastLoadContext = context;
 		this.calls.load += 1;
 		this.source = source;
 		this.positionSec = 0;
