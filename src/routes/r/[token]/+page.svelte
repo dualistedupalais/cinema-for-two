@@ -19,6 +19,10 @@
 	import { claimHandedOffSession } from '#lib/rooms/pending-session';
 	import type { RoomSession, RoomSessionStatus } from '#lib/rooms/session.svelte';
 	import { isRateLimitError } from '#lib/supabase/client';
+	import { isVkEnabled } from '#lib/players/flags';
+	import { parseVkUrl, parseYouTubeUrl } from '#lib/players/parse-url';
+	import type { VideoSource } from '#lib/protocol/schemas';
+	import { z } from 'zod';
 	import { entryErrorMessage, noticeMessage } from '../../room-errors';
 	import { openRoomSession } from '../../room-session';
 	import { onDestroy, onMount } from 'svelte';
@@ -37,19 +41,27 @@
 	let disposed = false;
 	let copied = $state(false);
 	let copyFailed = $state(false);
+	let copyFlashTimer: ReturnType<typeof setTimeout> | null = null;
 	let busy = $state(false);
 	let joinError = $state<string | null>(null);
 	let closed = $state(false);
 	let roomFull = $state(false);
 	let menuOpen = $state(false);
 	let activePanel = $state<'queue' | 'participants' | null>(null);
+	let queueItems = $state<
+		Array<{ id: string; title: string; thumbnail: string | null; source: VideoSource | null }>
+	>([]);
+	let queueSource = $state<'youtube' | 'vk' | 'file' | null>(null);
+	let queueUrl = $state('');
+	let queueError = $state<string | null>(null);
+	let localFileInput = $state<HTMLInputElement | null>(null);
 	let roomHeading = $state<HTMLElement | null>(null);
 
 	const status = $derived<RoomSessionStatus>(session?.status ?? 'idle');
 	const host = $derived(session?.isHost ?? false);
 	const selfId = $derived(session?.userId ?? null);
 	// The join screen stays narrow; the room itself uses the full two-column width.
-	const shellWidth = $derived(session ? 'max-w-6xl' : 'max-w-md');
+	const shellWidth = $derived(session ? 'w-full max-w-[1440px]' : 'w-full max-w-md');
 
 	/**
 	 * Snapshot members update every snapshot poll, but presence is live. Merging both
@@ -57,7 +69,6 @@
 	 */
 	const participants = $derived.by<ParticipantRow[]>(() => session?.participants ?? []);
 	const roomCount = $derived(participants.length);
-	const roomCode = $derived(tokenValid ? token.slice(0, 8).toUpperCase() : '');
 	const sourceLabel = $derived.by(() => {
 		const source = session?.roomState?.source;
 		if (!source) return ru.player.noSource;
@@ -132,6 +143,8 @@
 			await navigator.clipboard.writeText(inviteUrl);
 			copied = true;
 			copyFailed = false;
+			if (copyFlashTimer) clearTimeout(copyFlashTimer);
+			copyFlashTimer = setTimeout(() => (copied = false), 900);
 		} catch {
 			try {
 				const field = document.createElement('textarea');
@@ -145,6 +158,10 @@
 				field.remove();
 				copied = copiedWithFallback;
 				copyFailed = !copiedWithFallback;
+				if (copiedWithFallback) {
+					if (copyFlashTimer) clearTimeout(copyFlashTimer);
+					copyFlashTimer = setTimeout(() => (copied = false), 900);
+				}
 			} catch {
 				copied = false;
 				copyFailed = true;
@@ -158,6 +175,108 @@
 		session = null;
 		await current?.disconnect();
 		await goto(resolve('/'));
+	}
+
+	function openQueueSource(kind: 'youtube' | 'vk' | 'file'): void {
+		queueSource = kind;
+		queueError = null;
+		queueUrl = '';
+		if (kind === 'file') {
+			localFileInput?.click();
+		}
+	}
+
+	const youtubeOEmbedSchema = z.object({
+		title: z.string().min(1).optional()
+	});
+
+	async function fetchYouTubeTitle(videoId: string): Promise<string | null> {
+		try {
+			const response = await fetch(
+				`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&format=json`
+			);
+			if (!response.ok) return null;
+			const parsed = youtubeOEmbedSchema.safeParse(await response.json());
+			return parsed.success ? (parsed.data.title ?? null) : null;
+		} catch {
+			return null;
+		}
+	}
+
+	function addQueueLink(kind: 'youtube' | 'vk'): void {
+		const raw = queueUrl.trim();
+		let source: VideoSource;
+		let label: string;
+
+		if (kind === 'youtube') {
+			const parsed = parseYouTubeUrl(raw);
+			if (!parsed.ok) {
+				queueError = ru.player.urlInvalid;
+				return;
+			}
+			source = { type: 'youtube', videoId: parsed.value.videoId };
+			label = 'YouTube';
+			const thumbnail = `https://i.ytimg.com/vi/${parsed.value.videoId}/hqdefault.jpg`;
+			const id = crypto.randomUUID();
+			queueItems = [...queueItems, { id, title: label, thumbnail, source }];
+			void fetchYouTubeTitle(parsed.value.videoId).then((resolved) => {
+				if (!resolved) return;
+				queueItems = queueItems.map((item) =>
+					item.id === id ? { ...item, title: resolved } : item
+				);
+			});
+			queueSource = null;
+			queueUrl = '';
+			queueError = null;
+			return;
+		} else {
+			if (!isVkEnabled()) {
+				queueError = ru.player.vkFeatureDisabled;
+				return;
+			}
+			const parsed = parseVkUrl(raw);
+			if (!parsed.ok) {
+				queueError = ru.player.urlInvalid;
+				return;
+			}
+			source =
+				parsed.value.hash === undefined
+					? { type: 'vk', ownerId: parsed.value.ownerId, videoId: parsed.value.videoId }
+					: {
+							type: 'vk',
+							ownerId: parsed.value.ownerId,
+							videoId: parsed.value.videoId,
+							hash: parsed.value.hash
+						};
+			label = 'VK Видео';
+		}
+
+		queueItems = [
+			...queueItems,
+			{ id: crypto.randomUUID(), title: label, thumbnail: null, source }
+		];
+		queueSource = null;
+		queueUrl = '';
+		queueError = null;
+	}
+
+	function handleQueueFile(event: Event): void {
+		const input = event.currentTarget;
+		if (!(input instanceof HTMLInputElement)) return;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		queueItems = [
+			...queueItems,
+			{
+				id: crypto.randomUUID(),
+				title: file.name,
+				thumbnail: null,
+				source: null
+			}
+		];
+		queueSource = null;
+		queueError = null;
 	}
 
 	onMount(() => {
@@ -193,6 +312,7 @@
 
 	onDestroy(() => {
 		disposed = true;
+		if (copyFlashTimer) clearTimeout(copyFlashTimer);
 		if (ownedSession) session?.destroy();
 	});
 </script>
@@ -204,7 +324,7 @@
 <main
 	id="main"
 	tabindex="-1"
-	class="cft-canvas mx-auto flex min-h-dvh w-full flex-col gap-3 px-3 pt-3 [padding-bottom:max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:pt-4 lg:h-dvh lg:overflow-hidden {shellWidth}"
+	class="cft-canvas mx-auto flex min-h-dvh w-full flex-col gap-3 px-5 pt-3 [padding-bottom:max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:pt-4 lg:h-dvh lg:overflow-hidden lg:px-24 {shellWidth}"
 >
 	<header
 		class="relative grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-3 px-1 py-1 sm:px-2"
@@ -307,7 +427,7 @@
 		<!-- Desktop fits one screen: player left, chat right. Mobile stacks the same blocks. -->
 		<div
 			data-testid="room-view"
-			class="grid flex-1 items-stretch gap-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_21rem]"
+			class="grid flex-1 items-stretch gap-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_392px] lg:gap-6"
 		>
 			<div class="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
 				{#if status === 'reconnecting'}
@@ -321,13 +441,6 @@
 				{/if}
 
 				<RoomMedia {session} />
-				<div class="flex shrink-0 flex-col gap-1 px-1">
-					<p class="text-lg font-bold sm:text-[22px]">{roomTitle}</p>
-					<p class="text-sm text-muted-foreground">
-						{ru.room.roomCode}
-						{roomCode} · {sourceLabel}
-					</p>
-				</div>
 			</div>
 
 			<aside class="flex min-w-0 flex-col gap-3 lg:min-h-0">
@@ -349,12 +462,14 @@
 				<div class="mx-auto mb-2 h-[5px] w-11 rounded-full bg-border lg:hidden"></div>
 				<button
 					type="button"
-					class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold hover:bg-primary/15"
+					class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold transition-colors hover:bg-primary/15"
+					class:bg-primary={copied}
+					class:text-primary-foreground={copied}
 					role="menuitem"
 					onclick={copyLink}
 					data-testid="room-copy-link"
 				>
-					{copied ? ru.room.linkCopied : ru.room.copyLink}
+					{ru.room.copyLink}
 				</button>
 				<button
 					type="button"
@@ -394,7 +509,7 @@
 				onclick={() => (activePanel = null)}
 			></button>
 			<div
-				class="cft-panel fixed right-0 bottom-0 left-0 z-50 flex max-h-[520px] flex-col gap-4 rounded-t-[28px] border border-border p-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] lg:absolute lg:top-1/2 lg:right-auto lg:bottom-auto lg:left-1/2 lg:w-[640px] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-[28px]"
+				class="cft-panel fixed right-0 bottom-0 left-0 z-50 flex h-[520px] flex-col gap-4 overflow-y-auto rounded-t-[28px] border border-border p-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] lg:absolute lg:top-1/2 lg:right-auto lg:bottom-auto lg:left-1/2 lg:h-auto lg:max-h-[520px] lg:w-[640px] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-[28px]"
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="room-panel-heading"
@@ -434,13 +549,142 @@
 							<p class="mt-1 text-sm text-brand-tint">{sourceLabel}</p>
 						</div>
 					</div>
-					<Button type="button" variant="outline" class="cft-cta-soft w-full" disabled>
-						{ru.room.queueAdd}
-					</Button>
+					<input
+						bind:this={localFileInput}
+						class="sr-only"
+						tabindex="-1"
+						type="file"
+						accept="video/mp4,.mp4"
+						data-testid="queue-source-file-input"
+						aria-label={ru.player.chooseLocalFile}
+						onchange={handleQueueFile}
+					/>
+					{#if queueSource === null}
+						{#if host}
+							<div class="grid gap-3 sm:grid-cols-3">
+								<button
+									type="button"
+									class="cft-source-card min-h-[96px]"
+									data-testid="queue-source-youtube"
+									onclick={() => openQueueSource('youtube')}
+								>
+									<span class="text-xl font-extrabold">YouTube</span>
+									<span class="text-sm text-brand-tint">Видео и трансляции</span>
+								</button>
+								<button
+									type="button"
+									class="cft-source-card min-h-[96px]"
+									data-testid="queue-source-vk"
+									onclick={() => openQueueSource('vk')}
+								>
+									<span class="text-xl font-extrabold">VK Видео</span>
+									<span class="text-sm text-brand-tint">Открыть по ссылке</span>
+								</button>
+								<button
+									type="button"
+									class="cft-source-card min-h-[96px]"
+									data-testid="queue-source-file"
+									onclick={() => openQueueSource('file')}
+								>
+									<span class="text-xl font-extrabold">Загрузить файл</span>
+									<span class="text-sm text-brand-tint">MP4 с вашего устройства</span>
+								</button>
+							</div>
+						{:else if session?.roomState?.source?.type === 'local_mp4'}
+							<button
+								type="button"
+								class="cft-source-card min-h-[96px]"
+								data-testid="queue-source-file"
+								onclick={() => openQueueSource('file')}
+							>
+								<span class="text-xl font-extrabold">Выбрать MP4</span>
+								<span class="text-sm text-brand-tint">Файл остаётся на вашем устройстве</span>
+							</button>
+						{/if}
+					{:else if queueSource !== 'file'}
+						<form
+							class="space-y-3"
+							novalidate
+							onsubmit={(event) => {
+								event.preventDefault();
+								if (queueSource === 'youtube' || queueSource === 'vk') {
+									void addQueueLink(queueSource);
+								}
+							}}
+						>
+							<label class="text-sm font-medium" for="queue-source-url">
+								{ru.room.linkLabel}
+							</label>
+							<input
+								id="queue-source-url"
+								data-testid="queue-source-url"
+								class="h-14 w-full rounded-2xl border border-border bg-secondary px-4 text-base"
+								bind:value={queueUrl}
+								placeholder={ru.player.urlPlaceholder}
+								aria-invalid={queueError !== null}
+							/>
+							{#if queueError}
+								<p class="text-sm text-destructive" role="alert">{queueError}</p>
+							{/if}
+							<div class="flex gap-3">
+								<Button
+									type="button"
+									variant="outline"
+									class="cft-cta-soft flex-1"
+									onclick={() => (queueSource = null)}
+								>
+									{ru.room.back}
+								</Button>
+								<Button type="submit" class="cft-cta flex-1" data-testid="queue-source-submit">
+									{ru.room.queueAdd}
+								</Button>
+							</div>
+						</form>
+					{/if}
 					<p class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
 						{ru.room.queueNext}
 					</p>
-					<p class="text-base text-muted-foreground">{ru.room.queueEmpty}</p>
+					{#if queueItems.length === 0}
+						<p class="text-base text-muted-foreground">{ru.room.queueEmpty}</p>
+					{:else}
+						<ul class="space-y-2">
+							{#each queueItems as item (item.id)}
+								<li
+									class="flex min-h-[80px] items-center gap-3 rounded-[20px] border border-border bg-secondary p-3"
+								>
+									{#if item.thumbnail}
+										<img
+											src={item.thumbnail}
+											alt=""
+											class="size-[96px] shrink-0 rounded-xl object-cover"
+										/>
+									{:else}
+										<div
+											class="flex size-[96px] shrink-0 items-center justify-center rounded-xl bg-brand-deep"
+										>
+											<BrandMark class="size-10" />
+										</div>
+									{/if}
+									<div class="min-w-0 flex-1">
+										<p class="line-clamp-2 text-sm font-bold">{item.title}</p>
+									</div>
+									{#if host}
+										<Button
+											type="button"
+											size="icon-lg"
+											variant="ghost"
+											class="rounded-full"
+											aria-label={ru.room.queueRemove}
+											onclick={() =>
+												(queueItems = queueItems.filter((entry) => entry.id !== item.id))}
+										>
+											<X />
+										</Button>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				{:else}
 					<ul class="space-y-2" data-testid="room-members">
 						{#each participants as member (member.userId)}
@@ -465,9 +709,16 @@
 							</li>
 						{/each}
 					</ul>
-					<Button type="button" variant="outline" class="cft-cta-soft w-full" onclick={copyLink}>
+					<Button
+						type="button"
+						variant="outline"
+						class={copied
+							? 'cft-cta-soft w-full bg-primary text-primary-foreground'
+							: 'cft-cta-soft w-full'}
+						onclick={copyLink}
+					>
 						<Link2 class="size-5" />
-						{copied ? ru.room.linkCopied : ru.room.copyLink}
+						{ru.room.copyLink}
 					</Button>
 				{/if}
 			</div>

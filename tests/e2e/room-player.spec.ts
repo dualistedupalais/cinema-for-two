@@ -57,8 +57,11 @@ async function pickMp4(page: Page, file: string): Promise<void> {
 }
 
 async function publishYoutube(page: Page): Promise<void> {
-	await page.getByTestId('source-url-input').fill(YOUTUBE_URL);
-	await page.getByTestId('source-url-submit').click();
+	await page.getByTestId('room-menu').click();
+	await page.getByTestId('room-queue').click();
+	await page.getByTestId('queue-source-youtube').click();
+	await page.getByTestId('queue-source-url').fill(YOUTUBE_URL);
+	await page.getByTestId('queue-source-submit').click();
 	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
 }
 

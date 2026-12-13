@@ -209,6 +209,11 @@
 		box-shadow: 0 12px 32px rgb(155 44 69 / 0.45);
 	}
 
+	/* Modal and sheet surfaces are opaque: only the page can show through the backdrop. */
+	.cft-panel {
+		background: linear-gradient(160deg, #4a0f1e 0%, #241d20 58%, #181416 100%);
+	}
+
 	/* Brand mark from design/design.md: burgundy gradient tile with a light play glyph. */
 	.cft-logo {
 		display: inline-grid;

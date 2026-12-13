@@ -68,6 +68,8 @@ export const ru = {
 		queueNow: 'СЕЙЧАС',
 		queueNext: 'СЛЕДУЮЩЕЕ',
 		queueEmpty: 'Очередь пустая. Добавьте видео, чтобы смотреть дальше без паузы.',
+		queueVideo: 'Видео',
+		queueRemove: 'Удалить из очереди',
 		queueUnavailable: 'Очередь станет доступна после подключения серверной очереди.',
 		participantsHeading: 'Участники',
 		inRoom: 'в комнате',
@@ -84,7 +86,7 @@ export const ru = {
 			idle: 'Ожидание второго участника',
 			joining: 'Вход в комнату…',
 			syncing: 'Синхронизируется',
-			online: 'В комнате',
+			online: 'Синхронизируется',
 			reconnecting: 'Переподключение…',
 			closed: 'Комната закрыта'
 		},
