@@ -442,4 +442,63 @@ describe('RoomSession (FakeTransport)', () => {
 		expect(session.status).toBe('closed');
 		expect(session.roomState?.version).toBe(versionBefore);
 	});
+
+	it('enters the room without a player and attaches one later', async () => {
+		const clock = new FakeClock();
+		const server = new FakeTransportServer(clock);
+		const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
+		const hostRoom = await hostTransport.createRoom({
+			title: 'Test',
+			nickname: 'Host',
+			maxParticipants: 8
+		});
+		if (!('roomId' in hostRoom)) throw new Error('create failed');
+
+		const guestTransport = new FakeTransport(clock, { server, userId: GUEST_ID });
+		const session = new RoomSession({
+			transport: guestTransport,
+			clock,
+			userId: GUEST_ID,
+			nickname: 'Guest'
+		});
+
+		const joined = await session.joinByToken({ token: hostRoom.joinToken });
+		expect('roomId' in joined).toBe(true);
+		expect(session.status).toBe('online');
+		expect(session.engine).toBeNull();
+
+		const setSource = await hostTransport.applyCommand(hostRoom.roomId, 0, {
+			type: 'set_source',
+			source: { type: 'youtube', videoId: 'abcdefghijk' }
+		});
+		expect(setSource.ok).toBe(true);
+		await flushMicrotasks();
+		expect(session.roomState?.source?.type).toBe('youtube');
+
+		const player = new FakePlayer(clock);
+		session.setPlayer(player);
+		expect(session.engine).not.toBeNull();
+
+		const play = await hostTransport.applyCommand(hostRoom.roomId, 1, {
+			type: 'play',
+			position: 0
+		});
+		expect(play.ok).toBe(true);
+		await flushMicrotasks();
+
+		expect(player.getStatus()).toBe('playing');
+	});
+
+	it('marks the session reconnecting as soon as the browser goes offline and recovers online', async () => {
+		const { clock, session } = await joinedGuestSession();
+
+		session.handleOffline();
+		expect(session.status).toBe('reconnecting');
+
+		session.handleOnline();
+		clock.advance(RECONNECT_RETRY_MS);
+		await flushMicrotasks();
+
+		expect(session.status).toBe('online');
+	});
 });

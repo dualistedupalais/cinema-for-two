@@ -1,5 +1,5 @@
 begin;
-select plan(32);
+select plan(34);
 
 create temp table ctx (
   host_id uuid not null,
@@ -65,6 +65,11 @@ select public.apply_room_command(
 
 select ok((select value->>'ok' from not_host_attempt)::boolean is not true, 'non-host cannot command');
 select is((select value->>'code' from not_host_attempt), 'not_host', 'non-host error code');
+select is(
+  jsonb_typeof((select value->'state'->'source' from not_host_attempt)),
+  'null',
+  'not_host state keeps an explicit null source'
+);
 
 select set_config(
   'request.jwt.claims',
@@ -95,6 +100,11 @@ select public.apply_room_command(
 select ok((select value->>'ok' from stale_result)::boolean is not true, 'stale command rejected');
 select is((select value->>'code' from stale_result), 'version_conflict', 'version conflict code');
 select ok((select value->'state'->>'version' from stale_result)::int = 1, 'version conflict returns current state');
+select is(
+  jsonb_typeof((select value->'state'->'source' from stale_result)),
+  'null',
+  'version_conflict state keeps an explicit null source'
+);
 
 create temp table pause_result as
 select public.apply_room_command(

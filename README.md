@@ -2,7 +2,7 @@
 
 Веб-приложение для синхронного просмотра видео: участники заходят в комнату по ссылке, и воспроизведение (пауза, перемотка, смена видео) синхронизируется у всех. Видео не загружается на сервер: источники — YouTube, VK Видео и локальный MP4-файл у каждого участника.
 
-> **Статус: каркас + БД-фундамент + протокол + ядро синхронизации + транспорт и сессия комнаты + локальный MP4, YouTube и VK (флаг).** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, порты, `ClockSync`, `SyncEngine`, `SupabaseTransport`, `RoomSession`, `FakeClock`, `FakePlayer`, `FakeTransport`, адаптер локального MP4 (Video.js 10, отпечаток файла, фабрика), адаптер YouTube (`<youtube-video>`, парсер ссылок, контрактные тесты) и адаптер VK Видео (виджет + JS API за флагом `PUBLIC_FEATURE_VK`) реализованы, UI и остальная бизнес-логика ещё не реализованы. Остальные документы фиксируют **целевое состояние** и нормативные правила. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
+> **Статус: каркас + БД-фундамент + протокол + ядро синхронизации + транспорт и сессия комнаты + плееры MP4/YouTube/VK (флаг) + вход в комнату.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, порты, `ClockSync`, `SyncEngine`, `SupabaseTransport`, `RoomSession`, `FakeClock`, `FakePlayer`, `FakeTransport`, адаптер локального MP4 (Video.js 10, отпечаток файла, фабрика), адаптер YouTube (`<youtube-video>`, парсер ссылок, контрактные тесты) и адаптер VK Видео (виджет + JS API за флагом `PUBLIC_FEATURE_VK`) реализованы; UI входа (создание комнаты, вход по ссылке, статусы и переподключение) готов, плеер в комнате, чат и остальная бизнес-логика ещё нет. Остальные документы фиксируют **целевое состояние** и нормативные правила. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
 
 **Публичный запуск: не выполнен.**
 
@@ -68,10 +68,10 @@ npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwri
 | `protocol` (типы, схемы, `positionAt`) | ✅ Zod-схемы источников/состояния/команд/presence/чата/RPC, безопасные парсеры, `positionAt`, unit-тесты |
 | `ports` (Clock, Player, Transport) | ✅ контракты без реализации; `sync` общается с миром только через них |
 | `sync` (ClockSync, SyncEngine) | ✅ |
-| `transport` + `rooms` (сессия, переподключение) | ✅ `SupabaseTransport` (private Realtime, Zod, RPC, presence), `RoomSession` (вход «подписка → буфер → снимок», восстановление, автопередача хоста); unit + integration. Production `Clock` и подключение сессии к маршрутам — T4.1 |
+| `transport` + `rooms` (сессия, переподключение) | ✅ `SupabaseTransport` (private Realtime, Zod, RPC, presence), `RoomSession` (вход «подписка → буфер → снимок», восстановление, автопередача хоста), production `Clock` и подключение сессии к маршрутам; unit + integration |
 | `players` (MP4, YouTube, VK) | 🟡 MP4, YouTube, VK (флаг) ✅: Video.js 10 адаптеры, отпечаток файла, парсеры ссылок YouTube/VK, VK-виджет + JS API за `PUBLIC_FEATURE_VK`, фабрика, контрактный набор тестов |
-| UI (главная, комната, чат) | ☐ не начато |
-| E2E и устойчивость | ☐ не начато |
+| UI (главная, комната, чат) | 🟡 Вход и сессия комнаты ✅ (`ensureSession` с backoff на 429, создание/вход по ссылке, ник/название/лимит, статусы `syncing`/`online`/`reconnecting`/`closed`, копирование ссылки, pagehide/online/visibility); плеер, управление и чат — T4.2/T4.3 |
+| E2E и устойчивость | 🟡 `tests/e2e/room-entry.spec.ts`: создание, вход вторым участником, поздний вход, `room_full`, закрытая комната, переподключение; полная матрица сценариев — T5.1 |
 | Деплой, CSP, observability (no external telemetry) | ☐ не начато |
 
 Обновляйте таблицу в том же PR, где закрывается задача.

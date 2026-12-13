@@ -1,0 +1,39 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { ru } from '#lib/i18n/ru';
+import JoinRoomForm from './join-room-form.svelte';
+
+describe('JoinRoomForm', () => {
+	it('blocks an empty nickname', async () => {
+		const onJoin = vi.fn();
+		const screen = await render(JoinRoomForm, { onJoin });
+
+		await screen.getByTestId('join-submit').click();
+
+		await expect
+			.element(screen.getByTestId('join-nickname-error'))
+			.toHaveTextContent(ru.room.errors.nicknameEmpty);
+		expect(onJoin).not.toHaveBeenCalled();
+	});
+
+	it('joins with the trimmed nickname', async () => {
+		const onJoin = vi.fn();
+		const screen = await render(JoinRoomForm, { onJoin });
+
+		await screen.getByTestId('join-nickname-input').fill('  Гость  ');
+		await screen.getByTestId('join-submit').click();
+
+		expect(onJoin).toHaveBeenCalledWith('Гость');
+	});
+
+	it('shows the room_full error from the server', async () => {
+		const screen = await render(JoinRoomForm, {
+			onJoin: vi.fn(),
+			errorMessage: ru.room.errors.roomFull
+		});
+
+		await expect
+			.element(screen.getByTestId('join-error'))
+			.toHaveTextContent(ru.room.errors.roomFull);
+	});
+});

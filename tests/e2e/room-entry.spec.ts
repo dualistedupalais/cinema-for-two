@@ -1,0 +1,148 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+const ONLINE_TIMEOUT = 20_000;
+
+async function createRoom(
+	page: Page,
+	nickname: string,
+	options: { title?: string; maxParticipants?: number } = {}
+): Promise<string> {
+	await page.goto('/');
+	await page.getByTestId('nickname-input').fill(nickname);
+	if (options.title) await page.getByTestId('title-input').fill(options.title);
+	await page.getByTestId('max-participants-input').fill(String(options.maxParticipants ?? 8));
+	await page.getByTestId('create-submit').click();
+
+	await page.waitForURL((url) => /^\/r\/[0-9a-f]{32}$/.test(url.pathname), {
+		timeout: ONLINE_TIMEOUT
+	});
+	await expect(page.getByTestId('room-status')).toHaveText('На связи', {
+		timeout: ONLINE_TIMEOUT
+	});
+	return new URL(page.url()).pathname;
+}
+
+async function joinRoom(page: Page, path: string, nickname: string): Promise<void> {
+	await page.goto(path);
+	await page.getByTestId('join-nickname-input').fill(nickname);
+	await page.getByTestId('join-submit').click();
+	await expect(page.getByTestId('room-status')).toHaveText('На связи', {
+		timeout: ONLINE_TIMEOUT
+	});
+}
+
+async function openUser(
+	browser: Browser
+): Promise<{ context: Awaited<ReturnType<Browser['newContext']>>; page: Page }> {
+	const context = await browser.newContext();
+	const page = await context.newPage();
+	return { context, page };
+}
+
+test.describe('room entry', () => {
+	test('creates a room, shows the host role and the invite link', async ({ page }) => {
+		await createRoom(page, 'Хозяин', { title: 'Вечер пятницы' });
+
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Вечер пятницы');
+		await expect(page.getByTestId('room-role')).toHaveText('Хост');
+		await expect(page.getByTestId('room-members').getByRole('listitem')).toHaveCount(1);
+		// Assert a boolean so a failure never prints the room token (AGENTS.md §5).
+		expect(
+			await page
+				.getByTestId('room-link')
+				.evaluate((element) =>
+					/^https?:\/\/[^/]+\/r\/[0-9a-f]{32}$/.test(element.textContent ?? '')
+				)
+		).toBe(true);
+	});
+
+	test('a second participant joins and appears in the member list', async ({ browser }) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await joinRoom(guest.page, path, 'Гость');
+
+			await expect(guest.page.getByTestId('room-role')).toHaveText('Участник');
+			await expect(host.page.getByTestId('room-members').getByRole('listitem')).toHaveCount(2);
+			await expect(guest.page.getByTestId('room-members')).toContainText('Гость');
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+
+	test('a late participant joins after others are already online', async ({ browser }) => {
+		const host = await openUser(browser);
+		const early = await openUser(browser);
+		const late = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await joinRoom(early.page, path, 'Ранний');
+			await joinRoom(late.page, path, 'Поздний');
+
+			await expect(late.page.getByTestId('room-members').getByRole('listitem')).toHaveCount(3);
+			await expect(host.page.getByTestId('room-members')).toContainText('Поздний');
+		} finally {
+			await host.context.close();
+			await early.context.close();
+			await late.context.close();
+		}
+	});
+
+	test('a full room rejects the third participant', async ({ browser }) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		const extra = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин', { maxParticipants: 2 });
+			await joinRoom(guest.page, path, 'Гость');
+
+			await extra.page.goto(path);
+			await extra.page.getByTestId('join-nickname-input').fill('Лишний');
+			await extra.page.getByTestId('join-submit').click();
+
+			await expect(extra.page.getByTestId('join-error')).toHaveText(
+				'В комнате нет свободных мест.',
+				{
+					timeout: ONLINE_TIMEOUT
+				}
+			);
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+			await extra.context.close();
+		}
+	});
+
+	test('an unknown token shows the closed state', async ({ page }) => {
+		await page.goto(`/r/${randomUUID().replaceAll('-', '')}`);
+		await page.getByTestId('join-nickname-input').fill('Гость');
+		await page.getByTestId('join-submit').click();
+
+		await expect(page.getByTestId('room-closed')).toBeVisible({ timeout: ONLINE_TIMEOUT });
+	});
+
+	test('a participant reconnects after losing the network', async ({ browser }) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await joinRoom(guest.page, path, 'Гость');
+
+			await guest.context.setOffline(true);
+			await expect(guest.page.getByTestId('room-reconnecting')).toBeVisible({
+				timeout: ONLINE_TIMEOUT
+			});
+
+			await guest.context.setOffline(false);
+			await expect(guest.page.getByTestId('room-status')).toHaveText('На связи', {
+				timeout: ONLINE_TIMEOUT
+			});
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+});

@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types';
+import { AUTH_RETRY_DELAYS_MS } from './config';
 
 let browserClient: SupabaseClient<Database> | null = null;
 
@@ -26,16 +27,48 @@ export function getSupabaseClient(): SupabaseClient<Database> {
 	return browserClient;
 }
 
-export async function ensureAnonymousSession(
-	client: SupabaseClient<Database> = getSupabaseClient()
-): Promise<string> {
+/** Supabase reports HTTP 429 through `status` or a rate-limit message. */
+export function isRateLimitError(error: unknown): boolean {
+	if (typeof error !== 'object' || error === null) return false;
+	const status = (error as { status?: unknown }).status;
+	if (status === 429) return true;
+	const message = (error as { message?: unknown }).message;
+	return typeof message === 'string' && /\b429\b|rate.?limit/i.test(message);
+}
+
+export interface EnsureSessionOptions {
+	client?: SupabaseClient<Database>;
+	/** Test seam: replace the real backoff wait. */
+	wait?: (delayMs: number) => Promise<void>;
+	delaysMs?: readonly number[];
+}
+
+function defaultWait(delayMs: number): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, delayMs);
+	});
+}
+
+/**
+ * Anonymous auth without CAPTCHA (docs/01 §5.1). The session lives in localStorage,
+ * so returning users reuse the same `auth.uid()`; a 429 is retried with backoff.
+ * Room tokens are never passed here and never logged.
+ */
+export async function ensureSession(options: EnsureSessionOptions = {}): Promise<string> {
+	const client = options.client ?? getSupabaseClient();
+	const wait = options.wait ?? defaultWait;
+	const delays = options.delaysMs ?? AUTH_RETRY_DELAYS_MS;
+
 	const existing = await client.auth.getSession();
 	const existingUser = existing.data.session?.user;
 	if (existingUser?.id) return existingUser.id;
 
-	const signed = await client.auth.signInAnonymously();
-	if (signed.error || !signed.data.user) {
-		throw signed.error ?? new Error('anonymous_sign_in_failed');
+	for (let attempt = 0; ; attempt += 1) {
+		const signed = await client.auth.signInAnonymously();
+		if (!signed.error && signed.data.user) return signed.data.user.id;
+		const error = signed.error ?? new Error('anonymous_sign_in_failed');
+		const delay = delays[attempt];
+		if (!isRateLimitError(error) || delay === undefined) throw error;
+		await wait(delay);
 	}
-	return signed.data.user.id;
 }

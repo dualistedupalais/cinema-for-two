@@ -99,6 +99,12 @@ select throws_ok(
   'client cannot invoke internal room_state_json serializer'
 );
 
+select throws_ok(
+  $$select public.room_failure('x')$$,
+  'permission denied for function room_failure',
+  'client cannot invoke internal room_failure helper'
+);
+
 -- Non-members see no table rows and cannot use another room.
 select set_config(
   'request.jwt.claims',
@@ -256,6 +262,16 @@ create temp table full_attempt as select public.join_room((select join_token fro
 
 select ok((select value->>'ok' from full_attempt)::boolean is not true, 'room_full rejected');
 select is((select value->>'code' from full_attempt), 'room_full', 'room_full error code');
+select is(
+  (select value->'state'->>'version' from full_attempt),
+  '0',
+  'room_full includes the current room state'
+);
+select is(
+  jsonb_typeof((select value->'state'->'source' from full_attempt)),
+  'null',
+  'room_full state keeps an explicit null source'
+);
 
 -- claim_host when original host has been silent >3m and caller is earliest active member.
 create temp table claim_ctx (room_id uuid, join_token text, host_id uuid, guest_id uuid);
