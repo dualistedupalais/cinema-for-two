@@ -177,8 +177,12 @@ export class SyncEngine {
 		if (this.destroyed) return;
 		this.destroyed = true;
 		// The adapter outlives this engine (reconnect reuses it); a leftover soft-correction
-		// rate would otherwise stay applied.
-		this.player.setRate(NORMAL_RATE);
+		// rate would otherwise stay applied. A throwing adapter must not skip the cleanup.
+		try {
+			this.player.setRate(NORMAL_RATE);
+		} catch {
+			// Best effort: a destroyed adapter has nothing left to reset.
+		}
 		this.stopScheduling();
 		this.cancelPendingSeek?.();
 		this.cancelPendingSeek = null;

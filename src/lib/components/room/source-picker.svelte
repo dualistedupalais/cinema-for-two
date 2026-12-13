@@ -2,7 +2,7 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
-	import { isVkEnabled } from '#lib/players/factory';
+	import { isVkEnabled } from '#lib/players/flags';
 	import { parseVkUrl, parseYouTubeUrl } from '#lib/players/parse-url';
 	import type { VideoSource } from '#lib/protocol/schemas';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';

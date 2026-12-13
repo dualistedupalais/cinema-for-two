@@ -97,6 +97,8 @@ export class RoomSession {
 	#lastPresence: PresenceMeta | null = null;
 	#presenceRoomId: string | null = null;
 	#e2eHookInstalled = false;
+	/** Set while a freshly created engine is applying the confirmed state. */
+	#engineInit: Promise<void> | null = null;
 	#onNotice?: (notice: SyncNotice | 'room_not_found' | 'room_closed') => void;
 	#onStateApplied?: (state: RoomState) => void;
 
@@ -297,15 +299,22 @@ export class RoomSession {
 	}
 
 	async sendCommand(command: RoomCommand): Promise<CommandDispatch> {
-		const engine = this.#engine;
-		if (engine) {
-			await engine.enqueue(command);
+		const existing = this.#engine;
+		if (existing) {
+			// No `await` on the common path: a seek must schedule its debounce synchronously.
+			if (this.#engineInit) await this.#engineInit;
+			await existing.enqueue(command);
 			return { ok: true };
 		}
 		const created = this.#ensureEngineForCommands();
 		if (!created) return { ok: false, code: 'not_ready' };
 		// A fresh engine starts at version 0; the server rejects older expected versions.
-		if (this.roomState) await created.applyState(this.roomState);
+		if (this.roomState) {
+			this.#engineInit = created.applyState(this.roomState).finally(() => {
+				this.#engineInit = null;
+			});
+			await this.#engineInit;
+		}
 		await created.enqueue(command);
 		return { ok: true };
 	}

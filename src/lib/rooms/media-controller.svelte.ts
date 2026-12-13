@@ -3,6 +3,7 @@ import type { Player, PlayerStatus } from '../ports/player';
 import type { Unsubscribe } from '../ports/transport';
 import { positionAt } from '../protocol/position';
 import type { FileStatus, PresencePlayerStatus, VideoSource } from '../protocol/schemas';
+import type { LoadContextResolver } from '../sync/engine';
 import { BrowserClock } from './browser-clock';
 import { IdlePlayer } from './idle-player';
 import { LocalFileFlow } from './local-file-flow.svelte';
@@ -49,6 +50,7 @@ export class RoomMediaController {
 	#cancelTick: ClockCanceller | null = null;
 	#unsubscribers: Unsubscribe[] = [];
 	#lastPresence: { fileStatus: FileStatus; playerStatus: PresencePlayerStatus } | null = null;
+	readonly #resolveLoadContext: LoadContextResolver;
 
 	constructor(session: RoomSession, options: MediaControllerOptions = {}) {
 		this.#session = session;
@@ -69,7 +71,8 @@ export class RoomMediaController {
 			computeFingerprint: options.computeFingerprint,
 			readDuration: options.readDuration
 		});
-		session.setLoadContextResolver((source) => this.localFile.contextFor(source));
+		this.#resolveLoadContext = (source) => this.localFile.contextFor(source);
+		session.setLoadContextResolver(this.#resolveLoadContext);
 	}
 
 	get isHost(): boolean {
@@ -89,6 +92,8 @@ export class RoomMediaController {
 	attach(host: HTMLElement): void {
 		if (this.#host === host) return;
 		this.#host = host;
+		// `detach` clears the resolver; a re-attached stage must get its file back.
+		this.#session.setLoadContextResolver(this.#resolveLoadContext);
 		this.#startTicker();
 		const source = this.#session.roomState?.source ?? null;
 		if (source !== null) void this.syncSource(source);
@@ -102,6 +107,8 @@ export class RoomMediaController {
 		this.#adapterType = null;
 		const adapter = this.#adapter;
 		this.#adapter = null;
+		// Cleared before `dispose` so the `none` status it reports is not deduplicated away.
+		this.#lastPresence = null;
 		this.#session.setLoadContextResolver(null);
 		adapter?.destroy();
 		// The engine outlives the stage (host commands still need it); it must not keep
@@ -114,7 +121,6 @@ export class RoomMediaController {
 		this.adapterError = null;
 		this.adapterErrorMessage = null;
 		this.playBlocked = false;
-		this.#lastPresence = null;
 	}
 
 	/**
@@ -218,13 +224,14 @@ export class RoomMediaController {
 		this.playBlocked = false;
 		// Listeners belong to the adapter being replaced, not to this controller.
 		for (const unsubscribe of this.#unsubscribers.splice(0)) unsubscribe();
-		this.#session.setPlayer(next);
-		previous?.destroy();
+		// Subscribe before handing the adapter over: `setPlayer` reloads the source
+		// synchronously, and a first-load error/status must not be missed.
 		next.setVolume(this.volume);
 		next.setMuted(this.muted);
 		this.#bind(next);
-		// The engine loads the confirmed source inside `setPlayer`, so `ready`/`duration`
-		// of the first load may already be gone by now.
+		this.#session.setPlayer(next);
+		previous?.destroy();
+		// The engine may have finished loading before this point; adopt what it left behind.
 		this.#adopt(next);
 	}
 

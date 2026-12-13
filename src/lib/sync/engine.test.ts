@@ -727,6 +727,32 @@ describe('SyncEngine load context', () => {
 		expect(commands.some((command) => command.type === 'pause')).toBe(true);
 	});
 
+	it('stays silent when a destroyed adapter drops its load', async () => {
+		const { engine, player, notices } = makeEngine();
+		await engine.applyState(makeState({ version: 1, source, status: 'paused' }));
+		vi.spyOn(player, 'load').mockImplementation(() =>
+			Promise.reject(
+				Object.assign(new Error('destroyed'), {
+					code: 'player_destroyed',
+					recoverable: false
+				})
+			)
+		);
+
+		await engine.reloadSource();
+
+		// Unmounting the stage is not a playback error.
+		expect(notices).not.toContain('player_error');
+	});
+
+	it('restores the playback rate when destroyed', () => {
+		const { engine, player } = makeEngine();
+		player.setRate(0.95);
+		engine.destroy();
+
+		expect(player.getRate()).toBe(1);
+	});
+
 	it('maps autoplay failures to play_blocked and other player errors to player_error', () => {
 		const { player, notices } = makeEngine();
 		player.injectError('autoplay_blocked', 'blocked by browser', true);

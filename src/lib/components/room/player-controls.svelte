@@ -35,6 +35,8 @@
 	const max = $derived(Math.max(controller.durationSec ?? 0, 1));
 	// The button acts on the confirmed room state, so it must not follow a local buffer.
 	const playing = $derived(controller.roomPlaying);
+	// While the host drags, the 250 ms ticker must not pull the handle back.
+	let draft = $state<number | null>(null);
 </script>
 
 <div
@@ -62,9 +64,13 @@
 			min="0"
 			{max}
 			step="1"
-			value={Math.min(controller.positionSec, max)}
+			value={draft ?? Math.min(controller.positionSec, max)}
 			aria-label={ru.player.seek}
-			oninput={(event) => controller.seekTo(Number(event.currentTarget.value))}
+			oninput={(event) => (draft = Number(event.currentTarget.value))}
+			onchange={(event) => {
+				controller.seekTo(Number(event.currentTarget.value));
+				draft = null;
+			}}
 		/>
 	{/if}
 

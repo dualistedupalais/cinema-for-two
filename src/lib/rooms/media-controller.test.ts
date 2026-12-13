@@ -446,6 +446,29 @@ describe('RoomMediaController', () => {
 		controller.detach();
 	});
 
+	it('drops an adapter that finished creating after detach', async () => {
+		const { clock, session } = await hostRoom();
+		let release: (player: FakePlayer) => void = () => {};
+		const controller = new RoomMediaController(session, {
+			clock,
+			createAdapter: () =>
+				new Promise<FakePlayer>((resolve) => {
+					release = resolve;
+				}),
+			computeFingerprint: () => Promise.resolve(FINGERPRINT),
+			readDuration: () => Promise.resolve(DURATION_SEC)
+		});
+		controller.attach(fakeHost());
+		const creating = controller.syncSource(YOUTUBE_SOURCE);
+		controller.detach();
+		const late = new FakePlayer(clock, { durationSec: DURATION_SEC });
+		const destroy = vi.spyOn(late, 'destroy');
+		release(late);
+		await creating;
+
+		expect(destroy).toHaveBeenCalledTimes(1);
+	});
+
 	it('publishes presence only when the file or player status actually changes', async () => {
 		const { clock, transport, session, roomId } = await hostRoom();
 		await transport.applyCommand(roomId, 0, { type: 'set_source', source: LOCAL_SOURCE });
