@@ -236,8 +236,10 @@ export class SupabaseTransport implements Transport {
 		const parsed = parseChatEvent(event);
 		if (!parsed.ok) return;
 		const channel = this.#liveChannel;
-		if (!channel) return;
-		await channel.send({ type: 'broadcast', event: 'chat', payload: parsed.value });
+		// Reject instead of resolving: ChatStore must not show a message that never left.
+		if (!channel) throw new Error('chat_channel_unavailable');
+		const status = await channel.send({ type: 'broadcast', event: 'chat', payload: parsed.value });
+		if (status !== 'ok') throw new Error('chat_send_failed');
 	}
 
 	async serverTimeMs(): Promise<number> {

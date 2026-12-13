@@ -433,6 +433,9 @@ export class RoomSession {
 		if (this.#chatRoomId !== roomId) {
 			this.#chatRoomId = roomId;
 			this.chat.reset();
+			// Roster and presence belong to the previous room; drop them before the new snapshot.
+			this.presence = {};
+			this.members = [];
 		}
 		this.#cleanupLive();
 		this.#bufferedState = [];

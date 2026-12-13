@@ -91,11 +91,9 @@ test.describe('room chat and presence', () => {
 			const path = await createRoom(host.page, 'Хозяин');
 			await joinRoom(guest.page, path, 'Гость');
 
+			// No per-message waits: the sender window is 10 s, so five sends must stay inside it.
 			for (let index = 0; index < 5; index += 1) {
 				await sendChat(guest.page, `Сообщение ${index}`);
-				await expect(host.page.getByTestId('chat-message')).toHaveCount(index + 1, {
-					timeout: ONLINE_TIMEOUT
-				});
 			}
 			await sendChat(guest.page, 'Лишнее');
 
@@ -103,7 +101,9 @@ test.describe('room chat and presence', () => {
 				'Слишком часто. Подождите пару секунд.',
 				{ timeout: ONLINE_TIMEOUT }
 			);
-			await expect(host.page.getByTestId('chat-message')).toHaveCount(5);
+			await expect(host.page.getByTestId('chat-message')).toHaveCount(5, {
+				timeout: ONLINE_TIMEOUT
+			});
 		} finally {
 			await host.context.close();
 			await guest.context.close();

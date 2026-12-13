@@ -18,6 +18,7 @@ class FakeChannel {
 	readonly sent: unknown[] = [];
 	readonly tracked: unknown[] = [];
 	failTrack: Error | null = null;
+	sendResponse = 'ok';
 	presence: Record<string, unknown[]> = {};
 	private readonly callbacks = new Set<SubscribeCallback>();
 	private readonly handlers = new Map<string, BroadcastHandler[]>();
@@ -44,9 +45,9 @@ class FakeChannel {
 		for (const callback of [...this.callbacks]) callback(status, err);
 	}
 
-	send(message: unknown): Promise<'ok'> {
+	send(message: unknown): Promise<string> {
 		this.sent.push(message);
-		return Promise.resolve('ok');
+		return Promise.resolve(this.sendResponse);
 	}
 
 	track(meta: unknown): Promise<'ok'> {
@@ -232,6 +233,23 @@ describe('SupabaseTransport', () => {
 
 		await transport.sendChat({ ...event, v: 2 } as unknown as ChatEvent);
 		expect(liveChannel.sent).toHaveLength(1);
+	});
+
+	it('rejects a chat send that could not leave the client', async () => {
+		const { transport, liveChannel } = await connected();
+		const event: ChatEvent = {
+			v: PROTOCOL_VERSION,
+			id: '00000000-0000-4000-8000-0000000000c2',
+			nickname: 'Guest',
+			text: 'hello',
+			ts: 1
+		};
+
+		liveChannel.sendResponse = 'timed out';
+		await expect(transport.sendChat(event)).rejects.toThrow('chat_send_failed');
+
+		liveChannel.sendResponse = 'ok';
+		await expect(transport.sendChat(event)).resolves.toBeUndefined();
 	});
 
 	it('parses presence strictly and ignores a missing protocol version', async () => {

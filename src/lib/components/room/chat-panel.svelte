@@ -38,11 +38,13 @@
 		}
 	}
 
-	// Keep the newest message visible; the list itself is the only scroll container.
+	// Follow new messages only while the reader is already at the bottom.
 	$effect(() => {
 		if (!listEl) return;
 		const total = chat.messages.length;
 		if (total === 0) return;
+		const atBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 40;
+		if (!atBottom && total > 1) return;
 		listEl.scrollTop = listEl.scrollHeight;
 	});
 </script>
@@ -79,6 +81,7 @@
 				id="chat-input"
 				data-testid="chat-input"
 				bind:value={text}
+				oninput={() => (error = null)}
 				placeholder={ru.room.chat.placeholder}
 				autocomplete="off"
 				maxlength={CHAT_MAX_LEN}
