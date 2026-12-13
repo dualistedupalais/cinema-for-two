@@ -51,6 +51,10 @@ export class ChatStore {
 		this.#createId = options.createId ?? (() => crypto.randomUUID());
 	}
 
+	get nickname(): string {
+		return this.#nickname;
+	}
+
 	get canSend(): boolean {
 		return this.#inWindow(this.#sentAt, this.#now(), CHAT_RATE_WINDOW_MS).length < CHAT_RATE_MAX;
 	}

@@ -3,15 +3,16 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 const ONLINE_TIMEOUT = 20_000;
 
 async function createRoom(page: Page, nickname: string): Promise<string> {
-	await page.goto('/');
+	await page.goto('/new');
 	await page.getByTestId('nickname-input').fill(nickname);
-	await page.getByTestId('max-participants-input').fill('8');
+	await page.getByTestId('source-youtube').click();
+	await page.getByTestId('video-url-input').fill('https://youtu.be/dQw4w9WgXcQ');
 	await page.getByTestId('create-submit').click();
 
 	await page.waitForURL((url) => /^\/r\/[0-9a-f]{32}$/.test(url.pathname), {
 		timeout: ONLINE_TIMEOUT
 	});
-	await expect(page.getByTestId('room-status')).toHaveText('На связи', {
+	await expect(page.getByTestId('room-status')).toHaveText('Синхронизируется', {
 		timeout: ONLINE_TIMEOUT
 	});
 	return new URL(page.url()).pathname;
@@ -21,7 +22,7 @@ async function joinRoom(page: Page, path: string, nickname: string): Promise<voi
 	await page.goto(path);
 	await page.getByTestId('join-nickname-input').fill(nickname);
 	await page.getByTestId('join-submit').click();
-	await expect(page.getByTestId('room-status')).toHaveText('На связи', {
+	await expect(page.getByTestId('room-status')).toHaveText('Синхронизируется', {
 		timeout: ONLINE_TIMEOUT
 	});
 }
@@ -46,6 +47,8 @@ test.describe('room chat and presence', () => {
 		try {
 			const path = await createRoom(host.page, 'Хозяин');
 			await joinRoom(guest.page, path, 'Гость');
+			await host.page.getByTestId('room-menu').click();
+			await host.page.getByTestId('room-participants').click();
 			await expect(host.page.getByTestId('room-members')).toContainText('Гость');
 
 			await sendChat(guest.page, 'Привет, <img src=x onerror="document.title=\'xss\'">');
@@ -126,7 +129,7 @@ test.describe('room chat and presence', () => {
 				timeout: ONLINE_TIMEOUT
 			});
 			await guest.context.setOffline(false);
-			await expect(guest.page.getByTestId('room-status')).toHaveText('На связи', {
+			await expect(guest.page.getByTestId('room-status')).toHaveText('Синхронизируется', {
 				timeout: ONLINE_TIMEOUT
 			});
 
@@ -148,6 +151,8 @@ test.describe('room chat and presence', () => {
 			const path = await createRoom(host.page, 'Хозяин');
 			await joinRoom(guest.page, path, 'Гость');
 
+			await host.page.getByTestId('room-menu').click();
+			await host.page.getByTestId('room-participants').click();
 			const hostRow = host.page.getByTestId('room-members').getByRole('listitem').first();
 			await expect(hostRow).toContainText('Хозяин');
 			await expect(hostRow).toContainText('Хост');

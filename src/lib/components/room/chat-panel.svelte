@@ -1,6 +1,9 @@
 <script lang="ts">
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
+	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
+	import X from '@lucide/svelte/icons/x';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import type { ChatErrorCode, ChatStore } from '#lib/chat/chat-store.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { CHAT_MAX_LEN } from '#lib/protocol/constants';
@@ -8,9 +11,11 @@
 
 	interface Props {
 		chat: ChatStore;
+		count?: number;
+		onClose?: () => void;
 	}
 
-	let { chat }: Props = $props();
+	let { chat, count = 1, onClose }: Props = $props();
 
 	let text = $state('');
 	let error = $state<string | null>(null);
@@ -49,49 +54,108 @@
 	});
 </script>
 
-<section class="space-y-2" aria-labelledby="chat-heading" data-testid="chat-panel">
-	<h2 id="chat-heading" class="text-lg font-semibold">{ru.room.chat.heading}</h2>
-	<div
-		bind:this={listEl}
-		class="h-64 overflow-y-auto rounded-md border p-3"
+<section
+	class="cft-chat-panel flex min-h-0 flex-1 flex-col gap-2 rounded-[28px] border border-border p-3"
+	aria-labelledby="chat-heading"
+	data-testid="chat-panel"
+>
+	<header class="flex shrink-0 items-center justify-between px-1 py-1">
+		<div>
+			<h2 id="chat-heading" class="text-xl font-extrabold tracking-tight">
+				{ru.room.chat.heading}
+			</h2>
+			<p class="mt-0.5 text-xs text-muted-foreground">
+				{count}
+				{ru.room.inRoom}
+			</p>
+		</div>
+		{#if onClose}
+			<Button
+				type="button"
+				size="icon-lg"
+				variant="secondary"
+				class="rounded-full"
+				aria-label={ru.room.close}
+				onclick={onClose}
+			>
+				<X />
+			</Button>
+		{/if}
+	</header>
+	<ScrollArea
+		bind:viewportRef={listEl}
+		class="h-56 rounded-xl border border-border sm:h-64 lg:h-auto lg:min-h-24 lg:flex-1"
 		role="log"
 		aria-live="polite"
 		aria-relevant="additions"
 		data-testid="chat-messages"
 	>
-		{#if chat.messages.length === 0}
-			<p class="text-sm text-muted-foreground" data-testid="chat-empty">{ru.room.chat.empty}</p>
-		{:else}
-			<ul class="space-y-1">
-				{#each chat.messages as message (message.id)}
-					<li class="text-sm" data-testid="chat-message">
-						<span class="font-medium">{message.nickname}:</span>
-						<span class="break-words"> {message.text}</span>
-						<time class="ml-1 text-xs text-muted-foreground">{formatClockTime(message.ts)}</time>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</div>
+		<div class="flex min-h-full flex-col justify-end gap-2 p-3">
+			{#if chat.messages.length === 0}
+				<div
+					class="mx-auto rounded-xl bg-secondary px-3 py-2 text-[13px] text-muted-foreground"
+					data-testid="chat-empty"
+				>
+					{ru.room.chat.empty}
+				</div>
+			{:else}
+				<ul class="space-y-2">
+					{#each chat.messages as message (message.id)}
+						<li
+							class="flex flex-col {message.nickname === chat.nickname
+								? 'items-end'
+								: 'items-start'}"
+							data-testid="chat-message"
+						>
+							<div
+								class="max-w-[78%] px-3.5 py-2 text-[15px] break-words {message.nickname ===
+								chat.nickname
+									? 'rounded-[18px_18px_4px_18px] bg-primary text-primary-foreground'
+									: 'rounded-[18px_18px_18px_4px] border border-border bg-secondary'}"
+							>
+								<span>{message.text}</span>
+							</div>
+							<time class="mt-1 px-1 text-[11px] text-muted-foreground">
+								{formatClockTime(message.ts)}
+							</time>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</div>
+	</ScrollArea>
 
-	<form class="flex items-end gap-2" novalidate onsubmit={send}>
+	<form class="flex shrink-0 items-end gap-2" novalidate onsubmit={send}>
 		<div class="flex-1 space-y-1.5">
 			<label class="sr-only" for="chat-input">{ru.room.chat.inputLabel}</label>
 			<Input
 				id="chat-input"
 				data-testid="chat-input"
+				class="h-14 rounded-2xl"
 				bind:value={text}
 				oninput={() => (error = null)}
 				placeholder={ru.room.chat.placeholder}
 				autocomplete="off"
 				maxlength={CHAT_MAX_LEN}
 				aria-invalid={error !== null}
+				aria-describedby={error === null ? undefined : 'chat-error'}
 			/>
 		</div>
-		<Button type="submit" data-testid="chat-send" disabled={busy}>{ru.room.chat.send}</Button>
+		<Button
+			type="submit"
+			size="icon-lg"
+			class="size-14 shrink-0 rounded-2xl"
+			data-testid="chat-send"
+			aria-label={ru.room.chat.send}
+			disabled={busy}
+		>
+			<ArrowRight />
+		</Button>
 	</form>
 
 	{#if error}
-		<p data-testid="chat-error" class="text-sm text-destructive" role="alert">{error}</p>
+		<p id="chat-error" data-testid="chat-error" class="text-sm text-destructive" role="alert">
+			{error}
+		</p>
 	{/if}
 </section>

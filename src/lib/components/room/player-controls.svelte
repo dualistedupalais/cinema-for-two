@@ -5,6 +5,9 @@
 	import Play from '@lucide/svelte/icons/play';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import VolumeX from '@lucide/svelte/icons/volume-x';
+	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+	import RotateCw from '@lucide/svelte/icons/rotate-cw';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import type { FullscreenController } from '#lib/hooks/fullscreen.svelte';
 	import { ru } from '#lib/i18n/ru';
@@ -28,9 +31,11 @@
 			| 'toggleMuted'
 		>;
 		fullscreen: Pick<FullscreenController, 'active' | 'toggle'>;
+		chatOpen?: boolean;
+		onChatToggle?: () => void;
 	}
 
-	let { controller, fullscreen }: Props = $props();
+	let { controller, fullscreen, chatOpen = false, onChatToggle }: Props = $props();
 
 	const max = $derived(Math.max(controller.durationSec ?? 0, 1));
 	// The button acts on the confirmed room state, so it must not follow a local buffer.
@@ -41,12 +46,22 @@
 
 <div
 	data-testid="player-controls"
-	class="flex flex-wrap items-center gap-3 border-t border-border bg-background/80 p-3 text-foreground"
+	class="mx-3 mb-3 flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-[20px] border border-border bg-background/78 px-3 pt-2 [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))] text-foreground backdrop-blur"
 >
 	{#if controller.isHost}
 		<Button
 			variant="ghost"
-			size="icon"
+			size="icon-lg"
+			data-testid="player-seek-back"
+			class="size-10 rounded-full"
+			aria-label={ru.player.seekBack}
+			onclick={() => controller.seekTo(Math.max(controller.positionSec - 10, 0))}
+		>
+			<RotateCcw class="size-5" />
+		</Button>
+		<Button
+			variant="ghost"
+			size="icon-lg"
 			data-testid="player-play"
 			aria-label={playing ? ru.player.pause : ru.player.play}
 			onclick={() => void controller.togglePlay()}
@@ -57,10 +72,26 @@
 				<Play />
 			{/if}
 		</Button>
+		<Button
+			variant="ghost"
+			size="icon-lg"
+			data-testid="player-seek-forward"
+			class="size-10 rounded-full"
+			aria-label={ru.player.seekForward}
+			onclick={() =>
+				controller.seekTo(
+					Math.min(
+						controller.positionSec + 10,
+						controller.durationSec === null ? controller.positionSec + 10 : controller.durationSec
+					)
+				)}
+		>
+			<RotateCw class="size-5" />
+		</Button>
 		<input
 			type="range"
 			data-testid="player-seek"
-			class="min-w-24 flex-1 accent-primary"
+			class="cft-range order-last mt-1 min-w-24 flex-1 basis-40 sm:order-none sm:mt-0"
 			min="0"
 			{max}
 			step="1"
@@ -74,17 +105,30 @@
 		/>
 	{/if}
 
-	<span class="text-sm tabular-nums">{formatTime(controller.positionSec)}</span>
-	<span class="text-sm text-muted-foreground tabular-nums">
+	<span class="text-xs tabular-nums sm:text-sm">{formatTime(controller.positionSec)}</span>
+	<span class="text-xs text-muted-foreground tabular-nums sm:text-sm">
 		{controller.durationSec === null
 			? ru.player.durationUnknown
 			: formatTime(controller.durationSec)}
 	</span>
 
-	<div class="ml-auto flex items-center gap-2">
+	<div class="ml-auto flex items-center gap-1 sm:gap-2">
+		{#if fullscreen.active && onChatToggle}
+			<Button
+				variant={chatOpen ? 'default' : 'ghost'}
+				size={chatOpen ? 'sm' : 'icon-lg'}
+				data-testid="player-chat"
+				aria-pressed={chatOpen}
+				aria-label={ru.room.chatOpen}
+				onclick={onChatToggle}
+			>
+				<MessageCircle class="size-5" />
+				{#if chatOpen}<span class="text-sm">{ru.room.chatOpen}</span>{/if}
+			</Button>
+		{/if}
 		<Button
 			variant="ghost"
-			size="icon"
+			size="icon-lg"
 			data-testid="player-mute"
 			aria-pressed={controller.muted}
 			aria-label={controller.muted ? ru.player.unmute : ru.player.mute}
@@ -99,7 +143,7 @@
 		<input
 			type="range"
 			data-testid="player-volume"
-			class="w-20 accent-primary"
+			class="cft-range w-16 sm:w-20"
 			min="0"
 			max="1"
 			step={VOLUME_STEP}
@@ -109,7 +153,7 @@
 		/>
 		<Button
 			variant="ghost"
-			size="icon"
+			size="icon-lg"
 			data-testid="player-fullscreen"
 			aria-pressed={fullscreen.active}
 			aria-label={fullscreen.active ? ru.player.exitFullscreen : ru.player.fullscreen}

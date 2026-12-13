@@ -83,6 +83,10 @@ export class RoomMediaController {
 		return this.#session.roomState?.source != null;
 	}
 
+	get roomStateSource(): VideoSource | null {
+		return this.#session.roomState?.source ?? null;
+	}
+
 	/** Confirmed room playback state; the play/pause button acts on this, not on the adapter. */
 	get roomPlaying(): boolean {
 		return this.#session.roomState?.status === 'playing';
@@ -197,6 +201,12 @@ export class RoomMediaController {
 	async retryPlayback(): Promise<void> {
 		this.playBlocked = false;
 		await this.#session.engine?.tick(true);
+	}
+
+	async retryAdapter(): Promise<void> {
+		const source = this.#session.roomState?.source;
+		if (source == null) return;
+		await this.syncSource(source);
 	}
 
 	async #createFor(source: VideoSource): Promise<void> {

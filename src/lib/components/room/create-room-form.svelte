@@ -2,69 +2,66 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
+	import { NICKNAME_MAX_LEN } from '#lib/protocol/constants';
 	import {
-		MAX_PARTICIPANTS_MAX,
-		MIN_PARTICIPANTS,
-		NICKNAME_MAX_LEN,
-		TITLE_MAX_LEN
-	} from '#lib/protocol/constants';
-	import {
-		defaultMaxParticipants,
-		validateMaxParticipants,
 		validateNickname,
-		validateTitle,
-		type CreateRoomFormValue
+		type CreateRoomFormValue,
+		type LinkSourceKind
 	} from '#lib/rooms/entry';
 
 	interface Props {
 		busy?: boolean;
 		errorMessage?: string | null;
+		/** Owned by the route so the name survives the hop to the link screen and back. */
+		nickname?: string;
 		onCreate: (value: CreateRoomFormValue) => void;
+		/** YouTube and VK continue on the link screen; the name stays on this screen's owner. */
+		onPickLink: (kind: LinkSourceKind) => void;
 	}
 
-	let { busy = false, errorMessage = null, onCreate }: Props = $props();
+	let {
+		busy = false,
+		errorMessage = null,
+		nickname = $bindable(''),
+		onCreate,
+		onPickLink
+	}: Props = $props();
 
-	let nickname = $state('');
-	let title = $state('');
-	let maxParticipants = $state(String(defaultMaxParticipants()));
 	let nicknameError = $state<string | null>(null);
-	let titleError = $state<string | null>(null);
-	let maxError = $state<string | null>(null);
+	// A File is a class instance: deep proxies cannot wrap it (AGENTS.md §4).
+	let file = $state.raw<File | null>(null);
+	let fileInput: HTMLInputElement | null = $state(null);
+
+	function handleFile(event: Event): void {
+		const input = event.currentTarget as HTMLInputElement;
+		file = input.files?.[0] ?? null;
+		input.value = '';
+	}
 
 	function handleSubmit(event: SubmitEvent): void {
 		event.preventDefault();
-		if (busy) return;
-
-		const nicknameResult = validateNickname(nickname);
-		const titleResult = validateTitle(title);
-		const maxResult = validateMaxParticipants(maxParticipants);
-
-		nicknameError = nicknameResult.ok
+		if (busy || file === null) return;
+		const result = validateNickname(nickname);
+		nicknameError = result.ok
 			? null
-			: nicknameResult.code === 'nickname_empty'
+			: result.code === 'nickname_empty'
 				? ru.room.errors.nicknameEmpty
-				: nicknameResult.code === 'nickname_too_long'
+				: result.code === 'nickname_too_long'
 					? ru.room.errors.nicknameTooLong
 					: ru.room.errors.nicknameInvalid;
-		titleError = titleResult.ok ? null : ru.room.errors.titleTooLong;
-		maxError = maxResult === null ? ru.room.errors.maxParticipants : null;
-
-		if (!nicknameResult.ok || !titleResult.ok || maxResult === null) return;
-
-		onCreate({
-			nickname: nicknameResult.value,
-			title: titleResult.value,
-			maxParticipants: maxResult
-		});
+		if (!result.ok) return;
+		onCreate({ nickname: result.value, file });
 	}
 </script>
 
-<form class="space-y-5" novalidate onsubmit={handleSubmit}>
-	<div class="space-y-1.5">
+<form class="flex flex-1 flex-col gap-6" novalidate onsubmit={handleSubmit}>
+	<div class="space-y-1.5 sm:w-[420px]">
 		<label class="text-sm font-medium" for="nickname">{ru.room.nicknameLabel}</label>
 		<Input
 			id="nickname"
 			data-testid="nickname-input"
+			placeholder={ru.room.nicknamePlaceholder}
+			class="h-14 rounded-2xl text-base"
 			bind:value={nickname}
 			autocomplete="nickname"
 			maxlength={NICKNAME_MAX_LEN}
@@ -85,67 +82,75 @@
 		{/if}
 	</div>
 
-	<div class="space-y-1.5">
-		<label class="text-sm font-medium" for="room-title">{ru.room.titleLabel}</label>
-		<Input
-			id="room-title"
-			data-testid="title-input"
-			bind:value={title}
-			autocomplete="off"
-			maxlength={TITLE_MAX_LEN}
-			aria-invalid={titleError !== null}
-			aria-describedby={titleError ? 'title-hint title-error' : 'title-hint'}
-		/>
-		<p id="title-hint" class="text-sm text-muted-foreground">{ru.room.titleHint}</p>
-		{#if titleError}
-			<p id="title-error" data-testid="title-error" class="text-sm text-destructive" role="alert">
-				{titleError}
-			</p>
-		{/if}
-	</div>
+	<h2 class="text-3xl font-extrabold tracking-[-0.03em] sm:text-4xl">{ru.room.sourceSection}</h2>
 
-	<div class="space-y-1.5">
-		<label class="text-sm font-medium" for="max-participants">{ru.room.maxParticipantsLabel}</label>
-		<Input
-			id="max-participants"
-			data-testid="max-participants-input"
-			bind:value={maxParticipants}
-			type="number"
-			inputmode="numeric"
-			min={MIN_PARTICIPANTS}
-			max={MAX_PARTICIPANTS_MAX}
-			step={1}
-			aria-invalid={maxError !== null}
-			aria-describedby={maxError
-				? 'max-participants-hint max-participants-error'
-				: 'max-participants-hint'}
+	<div class="grid gap-3 sm:h-[220px] sm:grid-cols-3 sm:gap-6">
+		<button
+			type="button"
+			class="cft-source-card sm:h-[220px]"
+			data-testid="source-youtube"
+			aria-pressed="false"
+			onclick={() => onPickLink('youtube')}
+		>
+			<span class="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">
+				{ru.room.sources.youtube.title}
+			</span>
+			<span class="text-sm text-brand-tint sm:text-base">{ru.room.sources.youtube.hint}</span>
+		</button>
+
+		<button
+			type="button"
+			class="cft-source-card sm:h-[220px]"
+			data-testid="source-vk"
+			aria-pressed="false"
+			onclick={() => onPickLink('vk')}
+		>
+			<span class="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">
+				{ru.room.sources.vk.title}
+			</span>
+			<span class="text-sm text-brand-tint sm:text-base">{ru.room.sources.vk.hint}</span>
+		</button>
+
+		<button
+			type="button"
+			class="cft-source-card sm:h-[220px]"
+			data-testid="source-file"
+			aria-pressed={file !== null}
+			onclick={() => fileInput?.click()}
+		>
+			<span class="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">
+				{ru.room.sources.file.title}
+			</span>
+			<span class="min-w-0 truncate text-sm text-brand-tint sm:text-base">
+				{#if file}
+					{ru.room.fileChosen}: {file.name}
+				{:else}
+					{ru.room.sources.file.hint}
+				{/if}
+			</span>
+		</button>
+		<!-- Visually hidden: the card above is the accessible control for it. -->
+		<input
+			bind:this={fileInput}
+			class="sr-only"
+			type="file"
+			accept="video/mp4,.mp4"
+			data-testid="file-input"
+			aria-label={ru.room.sources.file.title}
+			onchange={handleFile}
 		/>
-		<p id="max-participants-hint" class="text-sm text-muted-foreground">
-			{ru.room.maxParticipantsHint}
-		</p>
-		{#if maxError}
-			<p
-				id="max-participants-error"
-				data-testid="max-participants-error"
-				class="text-sm text-destructive"
-				role="alert"
-			>
-				{maxError}
-			</p>
-		{/if}
 	</div>
 
 	{#if errorMessage}
-		<p
-			data-testid="create-error"
-			class="rounded-md border border-destructive p-3 text-sm"
-			role="alert"
-		>
-			{errorMessage}
-		</p>
+		<p class="text-sm text-destructive" role="alert" data-testid="create-error">{errorMessage}</p>
 	{/if}
 
-	<Button type="submit" data-testid="create-submit" class="w-full" disabled={busy}>
+	<Button
+		type="submit"
+		data-testid="create-submit"
+		class="cft-cta mt-auto h-14 w-full text-base font-bold disabled:opacity-45 disabled:shadow-none sm:w-[360px] sm:self-center"
+		disabled={busy || file === null}
+	>
 		{busy ? ru.room.creating : ru.room.createSubmit}
 	</Button>
 </form>

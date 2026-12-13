@@ -1,95 +1,95 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import CreateRoomForm from '#lib/components/room/create-room-form.svelte';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import BrandMark from '#lib/components/brand-mark.svelte';
+	import Button from '#lib/components/ui/button/button.svelte';
+	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
-	import type { CreateRoomFormValue } from '#lib/rooms/entry';
-	import { discardHandedOffSession, handOffSession } from '#lib/rooms/pending-session';
-	import type { RoomSession } from '#lib/rooms/session.svelte';
-	import { isRateLimitError } from '#lib/supabase/client';
-	import { entryErrorMessage } from './room-errors';
-	import { openRoomSession } from './room-session';
+	import { parseJoinLink } from '#lib/rooms/entry';
 
-	let busy = $state(false);
-	let errorMessage = $state<string | null>(null);
-	let ownedSession = $state.raw<RoomSession | null>(null);
-	let handedOff = false;
-	let disposed = false;
+	let joinValue = $state('');
+	let joinError = $state<string | null>(null);
 
-	onDestroy(() => {
-		disposed = true;
-		// A handed-off session belongs to the room page now.
-		if (!handedOff) void ownedSession?.disconnect();
-	});
-
-	async function handleCreate(value: CreateRoomFormValue): Promise<void> {
-		if (busy) return;
-		busy = true;
-		errorMessage = null;
-		let session: RoomSession | null = null;
-		try {
-			session = await openRoomSession(value.nickname);
-			ownedSession = session;
-			if (disposed) {
-				await session.disconnect();
-				ownedSession = null;
-				session = null;
-				return;
-			}
-			const result = await session.createRoom({
-				title: value.title,
-				maxParticipants: value.maxParticipants
-			});
-			if (disposed) {
-				await session.disconnect();
-				ownedSession = null;
-				session = null;
-				return;
-			}
-			if (!('roomId' in result)) {
-				errorMessage = entryErrorMessage(result.code);
-				await session.disconnect();
-				ownedSession = null;
-				session = null;
-				return;
-			}
-			// The room page adopts this live session instead of joining twice.
-			handOffSession(result.joinToken, session);
-			handedOff = true;
-			await goto(resolve('/r/[token]', { token: result.joinToken }));
-		} catch (error) {
-			errorMessage = isRateLimitError(error)
-				? ru.room.errors.authRateLimited
-				: ru.room.errors.connection;
-			if (handedOff) {
-				// The navigation failed after the handoff: release the live session.
-				discardHandedOffSession();
-				handedOff = false;
-				ownedSession = null;
-			} else {
-				await session?.disconnect();
-			}
-		} finally {
-			busy = false;
+	function handleJoin(event: SubmitEvent): void {
+		event.preventDefault();
+		const token = parseJoinLink(joinValue);
+		if (token === null) {
+			joinError = ru.room.invalidLink;
+			return;
 		}
+		joinError = null;
+		// The room page asks for the name and joins from there.
+		void goto(resolve('/r/[token]', { token }));
 	}
 </script>
 
-<main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
-	<header class="space-y-2">
-		<h1 class="text-3xl font-semibold tracking-tight">{ru.appName}</h1>
-		<p class="text-muted-foreground">{ru.room.createIntro}</p>
-	</header>
+<svelte:head>
+	<title>{ru.appName}</title>
+</svelte:head>
 
-	<section
-		class="space-y-4 rounded-xl border p-5"
-		aria-labelledby="create-heading"
-		data-testid="create-room"
+<main
+	id="main"
+	tabindex="-1"
+	class="cft-canvas flex min-h-dvh w-full flex-col items-center px-6 pt-7 [padding-bottom:max(3rem,env(safe-area-inset-bottom))] pb-12"
+>
+	<div
+		class="flex w-full max-w-[35rem] flex-1 flex-col items-center justify-center gap-7 sm:max-w-[560px] sm:gap-8"
 	>
-		<h2 id="create-heading" class="text-xl font-semibold">{ru.room.createHeading}</h2>
-		<CreateRoomForm {busy} {errorMessage} onCreate={handleCreate} />
-	</section>
+		<BrandMark class="size-10 sm:size-14" />
 
-	<p class="text-sm text-muted-foreground">{ru.room.joinByLinkHint}</p>
+		<h1
+			class="text-center text-[68px] leading-[1.05] font-extrabold tracking-[-0.03em] sm:text-[84px]"
+		>
+			{ru.appName}
+		</h1>
+
+		<form
+			class="flex w-full flex-col gap-3.5"
+			novalidate
+			onsubmit={handleJoin}
+			data-testid="join-form"
+		>
+			<div class="relative">
+				<Input
+					id="join-link"
+					data-testid="join-link-input"
+					class="h-14 rounded-2xl pr-16 text-base"
+					bind:value={joinValue}
+					autocomplete="off"
+					inputmode="url"
+					placeholder={ru.home.joinFieldLabel}
+					aria-label={ru.home.joinFieldLabel}
+					aria-invalid={joinError !== null}
+					aria-describedby={joinError ? 'join-link-error' : undefined}
+				/>
+				<button
+					type="submit"
+					data-testid="join-link-submit"
+					aria-label={ru.home.joinFieldAction}
+					class="cft-cta absolute top-1.5 right-1.5 flex size-11 min-h-0 items-center justify-center text-white"
+				>
+					<ArrowRight class="size-5" />
+				</button>
+			</div>
+			{#if joinError}
+				<p
+					id="join-link-error"
+					data-testid="join-link-error"
+					class="text-sm text-destructive"
+					role="alert"
+				>
+					{joinError}
+				</p>
+			{/if}
+			<Button
+				type="button"
+				data-testid="new-room"
+				class="cft-cta h-14 w-full text-base font-bold"
+				onclick={() => void goto(resolve('/new/[[source]]', { source: undefined }))}
+			>
+				{ru.createRoom}
+			</Button>
+		</form>
+	</div>
 </main>
