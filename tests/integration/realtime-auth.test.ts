@@ -85,9 +85,7 @@ if (!available) {
 			clients.push(member, guest, outsider);
 
 			const createdResult = await member.rpc('create_room', {
-				title: 'Realtime test',
-				nickname: 'Host',
-				max_participants: 8
+				nickname: 'Host'
 			});
 			if (createdResult.error) throw createdResult.error;
 			const created = createdResult.data as {

@@ -111,7 +111,7 @@ describe('RoomSession over real Supabase', () => {
 			nickname: 'Guest'
 		});
 
-		const created = await hostSession.createRoom({ title: 'T2.4 integration', maxParticipants: 8 });
+		const created = await hostSession.createRoom({});
 		if (!('roomId' in created)) throw new Error('room create failed');
 		expect(hostSession.status).toBe('online');
 
@@ -170,11 +170,7 @@ describe('RoomSession over real Supabase', () => {
 
 		const hostTransport = new SupabaseTransport({ client: host.client, userId: host.userId });
 		const guestTransport = new SupabaseTransport({ client: guest.client, userId: guest.userId });
-		const created = await hostTransport.createRoom({
-			title: 'T2.4 chat',
-			nickname: 'Host',
-			maxParticipants: 8
-		});
+		const created = await hostTransport.createRoom({ nickname: 'Host' });
 		if (!('roomId' in created)) throw new Error('room create failed');
 		const joined = await guestTransport.joinRoom({
 			token: created.joinToken,
