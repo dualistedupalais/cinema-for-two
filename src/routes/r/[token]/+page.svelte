@@ -210,14 +210,12 @@
 				>
 					{roomTitle}
 				</h1>
-				<p
-					class="mt-0.5 truncate text-xs text-muted-foreground sm:text-sm"
-					data-testid="room-status"
-					role="status"
-					aria-live="polite"
-				>
+				<p class="mt-0.5 truncate text-xs text-muted-foreground sm:text-sm">
 					{roomCount}
-					{ru.room.inRoom} • {ru.room.status[status]}
+					{ru.room.inRoom} •
+					<span data-testid="room-status" role="status" aria-live="polite">
+						{ru.room.status[status]}
+					</span>
 				</p>
 			</div>
 			<Button
@@ -243,7 +241,7 @@
 			role="alert"
 			data-testid="invalid-link"
 		>
-			<h2 class="text-2xl font-extrabold">{ru.room.errors.roomNotFound}</h2>
+			<h1 class="text-2xl font-extrabold">{ru.room.errors.roomNotFound}</h1>
 			<p class="mt-3 text-sm text-muted-foreground">
 				{ru.room.errors.roomNotFoundDetail}
 			</p>
@@ -257,7 +255,7 @@
 			role="alert"
 			data-testid="room-full"
 		>
-			<h2 class="text-2xl font-extrabold">{ru.room.errors.roomFull}</h2>
+			<h1 class="text-2xl font-extrabold">{ru.room.errors.roomFull}</h1>
 			<p class="mt-3 text-sm text-muted-foreground">Мест больше нет: приложение для двоих.</p>
 			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
 				{ru.room.homeFallbackTitle}
@@ -269,7 +267,7 @@
 			role="alert"
 			data-testid="room-closed"
 		>
-			<h2 class="text-2xl font-extrabold">{ru.room.errors.roomNotFound}</h2>
+			<h1 class="text-2xl font-extrabold">{ru.room.errors.roomNotFound}</h1>
 			<p class="mt-3 text-sm text-muted-foreground">{ru.room.errors.roomNotFoundDetail}</p>
 			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
 				{ru.room.homeFallbackTitle}

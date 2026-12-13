@@ -76,7 +76,9 @@ test.describe('room entry', () => {
 		try {
 			const path = await createRoom(host.page, 'Хозяин');
 			await joinRoom(early.page, path, 'Ранний');
-			await joinRoom(late.page, path, 'Поздний');
+			await late.page.goto(path);
+			await late.page.getByTestId('join-nickname-input').fill('Поздний');
+			await late.page.getByTestId('join-submit').click();
 			await expect(late.page.getByTestId('room-full')).toBeVisible({ timeout: ONLINE_TIMEOUT });
 		} finally {
 			await host.context.close();
