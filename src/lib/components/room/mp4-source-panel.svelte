@@ -56,61 +56,67 @@
 	}
 </script>
 
-<div data-testid="mp4-panel" class="space-y-3 rounded-xl border border-border p-4 text-sm">
-	{#if controller.isHost && !controller.hasSource}
-		<p class="text-muted-foreground">{ru.player.chooseLocalFileToPublish}</p>
-	{/if}
-
+<div data-testid="mp4-panel" class="space-y-2 rounded-2xl border border-border bg-card p-3 text-sm">
 	{#if showInput}
-		<div class="space-y-2">
-			<input
-				bind:this={fileInput}
-				data-testid="mp4-file-input"
-				class="sr-only"
-				tabindex="-1"
-				type="file"
-				accept={LOCAL_MP4_ACCEPT}
-				onchange={handleFileChange}
-			/>
+		<input
+			bind:this={fileInput}
+			data-testid="mp4-file-input"
+			class="sr-only"
+			tabindex="-1"
+			type="file"
+			accept={LOCAL_MP4_ACCEPT}
+			aria-label={ru.player.chooseLocalFile}
+			onchange={handleFileChange}
+		/>
+		<div class="flex flex-wrap items-center gap-2">
 			<Button variant="outline" size="sm" onclick={() => fileInput?.click()}>
 				{ru.player.chooseLocalFile}
 			</Button>
-			<p class="text-muted-foreground">{ru.player.fileStaysLocal}</p>
+			<p data-testid="mp4-status" role="status" class="min-w-0 text-muted-foreground">
+				{ru.player.fileStatus[controller.localFile.status]}
+			</p>
 		</div>
+		{#if controller.hasSource}
+			<p class="text-xs text-muted-foreground">{ru.player.fileStaysLocal}</p>
+		{/if}
+	{:else}
+		<p data-testid="mp4-status" role="status" class="text-muted-foreground">
+			{ru.player.fileStatus[controller.localFile.status]}
+		</p>
 	{/if}
 
-	<p data-testid="mp4-status" role="status">{ru.player.fileStatus[controller.localFile.status]}</p>
+	{#if controller.isHost && !controller.hasSource}
+		<p class="text-xs text-muted-foreground">{ru.player.chooseLocalFileToPublish}</p>
+	{/if}
 
 	{#if controller.localFile.status === 'mismatch'}
-		<div class="space-y-2">
-			<p role="alert" class="text-destructive">{ru.player.fileMismatch}</p>
-			<Button
-				variant="outline"
-				size="sm"
-				data-testid="mp4-use-anyway"
-				onclick={() => controller.localFile.useAnyway()}
-			>
-				{ru.player.useAnyway}
-			</Button>
-		</div>
+		<p role="alert" class="text-destructive">{ru.player.fileMismatch}</p>
+		<Button
+			variant="outline"
+			size="sm"
+			data-testid="mp4-use-anyway"
+			onclick={() => controller.localFile.useAnyway()}
+		>
+			{ru.player.useAnyway}
+		</Button>
 	{/if}
 
 	{#if controller.localFile.status === 'ready'}
-		<div class="space-y-1">
-			<p class="font-medium">
+		<div class="text-xs text-muted-foreground">
+			<p class="font-medium text-foreground">
 				{controller.localFile.selection?.name ?? ru.player.fileStatus.ready}
 			</p>
-			<p class="text-muted-foreground">{ru.player.reselectAfterReload}</p>
+			<p>{ru.player.reselectAfterReload}</p>
 		</div>
 	{/if}
 
 	{#if controller.localFile.status === 'error'}
-		<div class="space-y-2">
+		<div class="space-y-1.5">
 			<p role="alert" class="text-destructive">
 				{errorText(controller.localFile.errorCode)}
 			</p>
 			{#if needsConversion}
-				<p class="text-muted-foreground">{ru.player.conversionHint}</p>
+				<p class="text-xs break-words text-muted-foreground">{ru.player.conversionHint}</p>
 			{/if}
 			{#if showInput}
 				<Button

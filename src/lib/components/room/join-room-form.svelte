@@ -32,12 +32,13 @@
 	}
 </script>
 
-<form class="space-y-5" novalidate onsubmit={handleSubmit}>
+<form class="space-y-4" novalidate onsubmit={handleSubmit}>
 	<div class="space-y-1.5">
 		<label class="text-sm font-medium" for="join-nickname">{ru.room.nicknameLabel}</label>
 		<Input
 			id="join-nickname"
 			data-testid="join-nickname-input"
+			class="h-11"
 			bind:value={nickname}
 			autocomplete="nickname"
 			maxlength={NICKNAME_MAX_LEN}
@@ -70,7 +71,7 @@
 		</p>
 	{/if}
 
-	<Button type="submit" data-testid="join-submit" class="w-full" disabled={busy}>
+	<Button type="submit" data-testid="join-submit" class="h-11 w-full text-base" disabled={busy}>
 		{busy ? ru.room.joining : ru.room.joinSubmit}
 	</Button>
 </form>

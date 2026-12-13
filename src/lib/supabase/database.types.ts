@@ -140,7 +140,7 @@ export type Database = {
 			};
 			claim_host: { Args: { roomId: string }; Returns: Json };
 			create_room: {
-				Args: { max_participants?: number; nickname: string; title: string };
+				Args: { nickname: string };
 				Returns: Json;
 			};
 			get_room_snapshot: { Args: { roomId: string }; Returns: Json };
