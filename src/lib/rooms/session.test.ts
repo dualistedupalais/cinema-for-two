@@ -22,11 +22,7 @@ async function joinedGuestSession() {
 	const clock = new FakeClock();
 	const server = new FakeTransportServer(clock);
 	const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
-	const hostRoom = await hostTransport.createRoom({
-		title: 'Test',
-		nickname: 'Host',
-		maxParticipants: 8
-	});
+	const hostRoom = await hostTransport.createRoom({ nickname: 'Host' });
 	if (!('roomId' in hostRoom)) throw new Error('create failed');
 	const guestTransport = new FakeTransport(clock, { server, userId: GUEST_ID });
 	const player = new FakePlayer(clock);
@@ -55,9 +51,7 @@ describe('RoomSession (FakeTransport)', () => {
 		const server = new FakeTransportServer(clock);
 		const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
 		const hostRoom = await hostTransport.createRoom({
-			title: 'Test',
-			nickname: 'Host',
-			maxParticipants: 8
+			nickname: 'Host'
 		});
 		if (!('roomId' in hostRoom)) throw new Error('create failed');
 
@@ -82,9 +76,7 @@ describe('RoomSession (FakeTransport)', () => {
 		const server = new FakeTransportServer(clock);
 		const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
 		const hostRoom = await hostTransport.createRoom({
-			title: 'Test',
-			nickname: 'Host',
-			maxParticipants: 8
+			nickname: 'Host'
 		});
 		if (!('roomId' in hostRoom)) throw new Error('create failed');
 		const guestTransport = new FakeTransport(clock, { server, userId: GUEST_ID });
@@ -128,9 +120,7 @@ describe('RoomSession (FakeTransport)', () => {
 		const server = new FakeTransportServer(clock);
 		const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
 		const hostRoom = await hostTransport.createRoom({
-			title: 'Test',
-			nickname: 'Host',
-			maxParticipants: 8
+			nickname: 'Host'
 		});
 		if (!('roomId' in hostRoom)) throw new Error('create failed');
 
@@ -269,9 +259,7 @@ describe('RoomSession (FakeTransport)', () => {
 		const server = new FakeTransportServer(clock);
 		const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
 		const hostRoom = await hostTransport.createRoom({
-			title: 'Test',
-			nickname: 'Host',
-			maxParticipants: 8
+			nickname: 'Host'
 		});
 		if (!('roomId' in hostRoom)) throw new Error('create failed');
 
@@ -399,9 +387,7 @@ describe('RoomSession (FakeTransport)', () => {
 		await flushMicrotasks();
 
 		const second = await hostTransport.createRoom({
-			title: 'Second',
-			nickname: 'Host',
-			maxParticipants: 8
+			nickname: 'Host'
 		});
 		if (!('roomId' in second)) throw new Error('create failed');
 		await session.joinByToken({ token: second.joinToken });
@@ -457,9 +443,7 @@ describe('RoomSession (FakeTransport)', () => {
 		const server = new FakeTransportServer(clock);
 		const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
 		const hostRoom = await hostTransport.createRoom({
-			title: 'Test',
-			nickname: 'Host',
-			maxParticipants: 8
+			nickname: 'Host'
 		});
 		if (!('roomId' in hostRoom)) throw new Error('create failed');
 
@@ -516,9 +500,7 @@ describe('RoomSession (FakeTransport)', () => {
 		const server = new FakeTransportServer(clock);
 		const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
 		const hostRoom = await hostTransport.createRoom({
-			title: 'Test',
-			nickname: 'Host',
-			maxParticipants: 8
+			nickname: 'Host'
 		});
 		if (!('roomId' in hostRoom)) throw new Error('create failed');
 		const guestTransport = new FakeTransport(clock, { server, userId: GUEST_ID });
@@ -570,9 +552,7 @@ describe('RoomSession (FakeTransport)', () => {
 		const server = new FakeTransportServer(clock);
 		const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
 		const hostRoom = await hostTransport.createRoom({
-			title: 'Test',
-			nickname: 'Host',
-			maxParticipants: 8
+			nickname: 'Host'
 		});
 		if (!('roomId' in hostRoom)) throw new Error('create failed');
 		const guestTransport = new FakeTransport(clock, { server, userId: GUEST_ID });
@@ -605,7 +585,7 @@ describe('RoomSession (FakeTransport)', () => {
 			userId: HOST_ID,
 			nickname: 'Host'
 		});
-		const created = await session.createRoom({ title: 'Test', maxParticipants: 8 });
+		const created = await session.createRoom({});
 		if (!('roomId' in created)) throw new Error('create failed');
 
 		const applyCommand = vi.spyOn(transport, 'applyCommand');
@@ -642,9 +622,7 @@ describe('RoomSession (FakeTransport)', () => {
 		await flushMicrotasks();
 
 		const second = await hostTransport.createRoom({
-			title: 'Second',
-			nickname: 'Host',
-			maxParticipants: 8
+			nickname: 'Host'
 		});
 		if (!('roomId' in second)) throw new Error('create failed');
 		await session.joinByToken({ token: second.joinToken });

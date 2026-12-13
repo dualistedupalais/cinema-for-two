@@ -164,7 +164,11 @@
 	});
 </script>
 
-<main class="mx-auto max-w-3xl space-y-4 p-6">
+<svelte:head>
+	<title>{ru.dev.playerTitle} — {ru.appName}</title>
+</svelte:head>
+
+<main id="main" tabindex="-1" class="mx-auto max-w-3xl space-y-4 p-6">
 	<h1 class="text-2xl font-semibold">{ru.dev.playerTitle}</h1>
 	<p class="text-sm text-muted-foreground">{ru.dev.playerHint}</p>
 

@@ -40,7 +40,7 @@ async function hostRoom() {
 	const server = new FakeTransportServer(clock);
 	const transport = new FakeTransport(clock, { server, userId: HOST_ID });
 	const session = new RoomSession({ transport, clock, userId: HOST_ID, nickname: 'Host' });
-	const created = await session.createRoom({ title: 'Test', maxParticipants: 8 });
+	const created = await session.createRoom({});
 	if (!('roomId' in created)) throw new Error('create failed');
 	return { clock, transport, session, roomId: created.roomId };
 }
@@ -49,11 +49,7 @@ async function guestRoom() {
 	const clock = new FakeClock();
 	const server = new FakeTransportServer(clock);
 	const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
-	const created = await hostTransport.createRoom({
-		title: 'Test',
-		nickname: 'Host',
-		maxParticipants: 8
-	});
+	const created = await hostTransport.createRoom({ nickname: 'Host' });
 	if (!('roomId' in created)) throw new Error('create failed');
 	const transport = new FakeTransport(clock, { server, userId: GUEST_ID });
 	const session = new RoomSession({ transport, clock, userId: GUEST_ID, nickname: 'Guest' });

@@ -1,24 +1,18 @@
-import {
-	MAX_PARTICIPANTS_DEFAULT,
-	MAX_PARTICIPANTS_MAX,
-	MIN_PARTICIPANTS,
-	JOIN_TOKEN_PATTERN,
-	NICKNAME_MAX_LEN,
-	TITLE_MAX_LEN
-} from '../protocol/constants';
+import { JOIN_TOKEN_PATTERN, NICKNAME_MAX_LEN } from '../protocol/constants';
 import { nicknameSchema } from '../protocol/schemas';
 
 export type NicknameError = 'nickname_empty' | 'nickname_too_long' | 'nickname_invalid';
-export type TitleError = 'title_too_long';
 
 export interface CreateRoomFormValue {
 	nickname: string;
-	title: string;
-	maxParticipants: number;
+	/** The creator's MP4 chosen on the "New room" screen; published once the room is live. */
+	file: File | null;
 }
 
-export type EntryFieldResult<T> =
-	{ ok: true; value: T } | { ok: false; code: NicknameError | TitleError };
+export type EntryFieldResult<T> = { ok: true; value: T } | { ok: false; code: NicknameError };
+
+/** Screens under `/new/[[source]]`; `file` stays on the picker itself. */
+export type LinkSourceKind = 'youtube' | 'vk';
 
 /**
  * Client-side copy of the RPC validation (docs/03 §5). The server re-validates every
@@ -35,25 +29,22 @@ export function validateNickname(raw: string): EntryFieldResult<string> {
 	return { ok: true, value: parsed.data };
 }
 
-export function validateTitle(raw: string): EntryFieldResult<string> {
-	const trimmed = raw.replace(/^ +| +$/g, '');
-	if (trimmed.length > TITLE_MAX_LEN) return { ok: false, code: 'title_too_long' };
-	return { ok: true, value: trimmed };
-}
-
-/** The form pre-fills the default (8); any integer outside 2..20 is rejected. */
-export function validateMaxParticipants(raw: string | number): number | null {
-	const value = typeof raw === 'number' ? raw : Number(raw);
-	if (!Number.isInteger(value)) return null;
-	if (value < MIN_PARTICIPANTS || value > MAX_PARTICIPANTS_MAX) return null;
-	return value;
-}
-
-export function defaultMaxParticipants(): number {
-	return MAX_PARTICIPANTS_DEFAULT;
-}
-
 /** Room tokens are 32 lowercase hex characters; never log the value (AGENTS.md §5). */
 export function isJoinToken(value: string): boolean {
 	return JOIN_TOKEN_PATTERN.test(value);
+}
+
+/**
+ * The home field accepts either a bare token or a full invite link (`…/r/<token>`);
+ * rooms have no short codes (design.md §5.01). Returns the token or null.
+ */
+export function parseJoinLink(raw: string): string | null {
+	const value = raw.trim();
+	if (isJoinToken(value)) return value;
+	try {
+		const url = new URL(value);
+		return /\/r\/([0-9a-f]{32})\/?$/.exec(url.pathname)?.[1] ?? null;
+	} catch {
+		return null;
+	}
 }

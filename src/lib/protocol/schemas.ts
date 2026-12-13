@@ -5,12 +5,9 @@ import {
 	LOCAL_MP4_DURATION_MAX_SEC,
 	LOCAL_MP4_NAME_MAX_LEN,
 	LOCAL_MP4_SIZE_MAX_BYTES,
-	MAX_PARTICIPANTS_MAX,
-	MIN_PARTICIPANTS,
 	NICKNAME_MAX_LEN,
 	POSITION_MAX_SEC,
-	PROTOCOL_VERSION,
-	TITLE_MAX_LEN
+	PROTOCOL_VERSION
 } from './constants';
 
 function hasControlCharacters(value: string): boolean {
@@ -135,10 +132,10 @@ export const chatEventSchema = z.strictObject({
 	ts: z.number().int().nonnegative()
 });
 
+// Rooms are for exactly two people and have no title (owner decision, design/roadmap.md §2);
+// the DB keeps the columns for compatibility, the client no longer sends them.
 export const createRoomInputSchema = z.strictObject({
-	title: z.string().max(TITLE_MAX_LEN),
-	nickname: nicknameSchema,
-	maxParticipants: z.number().int().min(MIN_PARTICIPANTS).max(MAX_PARTICIPANTS_MAX).optional()
+	nickname: nicknameSchema
 });
 
 export const joinRoomInputSchema = z.strictObject({

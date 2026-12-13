@@ -1,6 +1,10 @@
 import type { Clock } from '../ports/clock';
 import type { Transport, TransportStatus, Unsubscribe } from '../ports/transport';
-import { PROTOCOL_VERSION, POSITION_MAX_SEC } from '../protocol/constants';
+import {
+	MAX_PARTICIPANTS_DEFAULT,
+	POSITION_MAX_SEC,
+	PROTOCOL_VERSION
+} from '../protocol/constants';
 import {
 	roomCommandSchema,
 	type ChatEvent,
@@ -89,7 +93,7 @@ export class FakeTransportServer {
 			id,
 			joinToken,
 			hostId: userId,
-			maxParticipants: input.maxParticipants ?? 8,
+			maxParticipants: MAX_PARTICIPANTS_DEFAULT,
 			members: new Map([
 				[userId, { nickname: input.nickname, joinedAtMs: now, lastSeenAtMs: now }]
 			]),

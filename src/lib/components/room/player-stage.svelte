@@ -5,18 +5,25 @@
 	import { SEEK_KEYBOARD_STEP_SEC } from '#lib/rooms/media-config';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { untrack } from 'svelte';
+	import MessageCircle from '@lucide/svelte/icons/message-circle';
+	import Minimize from '@lucide/svelte/icons/minimize';
+	import type { ChatStore } from '#lib/chat/chat-store.svelte';
 	import PlayerControls from './player-controls.svelte';
+	import ChatPanel from './chat-panel.svelte';
 
 	interface Props {
 		controller: RoomMediaController;
+		chat: ChatStore;
+		participantCount?: number;
 	}
 
-	let { controller }: Props = $props();
+	let { controller, chat, participantCount = 1 }: Props = $props();
 
 	// Constructing the controller does not touch `document`, so SSR/import stays safe.
 	const fullscreen = new FullscreenController();
 	let container = $state<HTMLElement | null>(null);
 	let mount = $state<HTMLElement | null>(null);
+	let chatOpen = $state(false);
 
 	// Untracked on purpose: `attach` reads session/controller `$state`, and that must not
 	// turn into an effect dependency (it would detach the player on every room update).
@@ -69,6 +76,24 @@
 		}
 		event.preventDefault();
 	}
+
+	function openSource(): void {
+		const source = controller.roomStateSource;
+		if (source?.type === 'youtube') {
+			window.open(
+				`https://www.youtube.com/watch?v=${source.videoId}`,
+				'_blank',
+				'noopener,noreferrer'
+			);
+		} else if (source?.type === 'vk') {
+			const hash = source.hash === undefined ? '' : `?hash=${source.hash}`;
+			window.open(
+				`https://vkvideo.ru/video${source.ownerId}_${source.videoId}${hash}`,
+				'_blank',
+				'noopener,noreferrer'
+			);
+		}
+	}
 </script>
 
 <!-- The stage itself is the single keyboard focus stop for the player shortcuts. -->
@@ -79,7 +104,8 @@
 	bind:this={container}
 	data-testid="player-stage"
 	data-fullscreen={fullscreen.active}
-	class="relative aspect-video w-full overflow-hidden rounded-xl border border-border bg-black"
+	data-chat-open={chatOpen}
+	class="relative aspect-video w-full overflow-hidden rounded-2xl border border-border bg-black"
 	class:cft-pseudo-fullscreen={fullscreen.pseudo}
 	role="group"
 	aria-label={ru.player.stageLabel}
@@ -87,25 +113,72 @@
 	onkeydown={handleKeydown}
 >
 	<!-- The adapter mounts itself here; no URL is ever written into this element. -->
-	<div bind:this={mount} data-testid="player-mount" class="absolute inset-0"></div>
+	<div bind:this={mount} data-testid="player-mount" class="cft-player-mount absolute inset-0"></div>
+
+	{#if fullscreen.active}
+		<div class="absolute top-3 right-3 z-30 flex items-center gap-2">
+			<Button
+				type="button"
+				variant={chatOpen ? 'default' : 'secondary'}
+				size={chatOpen ? 'sm' : 'icon-lg'}
+				class={chatOpen ? 'h-9 rounded-full' : 'size-9 rounded-full sm:size-11'}
+				data-testid="fullscreen-chat"
+				aria-pressed={chatOpen}
+				aria-label={ru.room.chatOpen}
+				onclick={() => (chatOpen = !chatOpen)}
+			>
+				<MessageCircle class="size-5" />
+				{#if chatOpen}<span>{ru.room.chatOpen}</span>{/if}
+			</Button>
+			<Button
+				type="button"
+				size="icon-lg"
+				variant="secondary"
+				class="size-9 rounded-full sm:size-11"
+				aria-label={ru.player.exitFullscreen}
+				onclick={() => void fullscreen.toggle()}
+			>
+				<Minimize class="size-5" />
+			</Button>
+		</div>
+	{/if}
+
+	{#if fullscreen.active && chatOpen}
+		<aside class="cft-fullscreen-chat absolute z-20">
+			<ChatPanel {chat} count={participantCount} onClose={() => (chatOpen = false)} />
+		</aside>
+	{/if}
 
 	<span
 		data-testid="player-status"
 		role="status"
 		aria-live="polite"
-		class="absolute top-2 left-2 rounded bg-background/80 px-2 py-1 text-xs text-foreground"
+		class="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-md bg-background/85 px-2 py-1 text-xs text-foreground backdrop-blur"
 	>
 		{controller.hasSource ? ru.player.status[controller.playerStatus] : ru.player.noSource}
 	</span>
 
 	{#if controller.adapterError}
-		<p
+		<div
 			data-testid="player-error"
 			role="alert"
-			class="absolute inset-x-2 top-10 rounded-md border border-destructive bg-background/90 p-2 text-sm text-destructive"
+			class="cft-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col items-center justify-center rounded-[28px] border border-border p-6 text-center"
 		>
-			{controller.adapterErrorMessage ?? ru.player.mediaError}
-		</p>
+			<h2 class="text-xl font-extrabold">{ru.player.mediaError}</h2>
+			<p class="mt-2 text-sm text-muted-foreground">
+				{controller.adapterErrorMessage ?? ru.player.mediaError}
+			</p>
+			<div class="mt-5 flex w-full gap-3">
+				<Button type="button" class="cft-cta flex-1" onclick={() => void controller.retryAdapter()}>
+					{ru.player.retry}
+				</Button>
+				{#if controller.roomStateSource?.type === 'youtube' || controller.roomStateSource?.type === 'vk'}
+					<Button type="button" variant="outline" class="cft-cta-soft flex-1" onclick={openSource}>
+						{ru.player.openSource}
+					</Button>
+				{/if}
+			</div>
+		</div>
 	{/if}
 
 	{#if controller.playBlocked}
@@ -116,7 +189,12 @@
 		</div>
 	{/if}
 
-	<div class="absolute inset-x-0 bottom-0">
-		<PlayerControls {controller} {fullscreen} />
+	<div class="cft-player-controls-shell absolute inset-x-0 bottom-0 z-10">
+		<PlayerControls
+			{controller}
+			{fullscreen}
+			{chatOpen}
+			onChatToggle={() => (chatOpen = !chatOpen)}
+		/>
 	</div>
 </div>

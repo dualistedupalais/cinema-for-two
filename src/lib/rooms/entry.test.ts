@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	defaultMaxParticipants,
-	isJoinToken,
-	validateMaxParticipants,
-	validateNickname,
-	validateTitle
-} from './entry';
+import { isJoinToken, parseJoinLink, validateNickname } from './entry';
 
 describe('validateNickname', () => {
 	it('trims ASCII spaces and accepts a normal nickname', () => {
@@ -26,32 +20,21 @@ describe('validateNickname', () => {
 	});
 });
 
-describe('validateTitle', () => {
-	it('allows an empty title and trims edges', () => {
-		expect(validateTitle('')).toEqual({ ok: true, value: '' });
-		expect(validateTitle('  Вечер  ')).toEqual({ ok: true, value: 'Вечер' });
+describe('parseJoinLink', () => {
+	const token = '0123456789abcdef0123456789abcdef';
+
+	it('accepts a bare token and a full invite link', () => {
+		expect(parseJoinLink(token)).toBe(token);
+		expect(parseJoinLink(`  ${token} `)).toBe(token);
+		expect(parseJoinLink(`https://example.com/r/${token}`)).toBe(token);
+		expect(parseJoinLink(`https://example.com/r/${token}/`)).toBe(token);
 	});
 
-	it('rejects a title longer than 80 characters', () => {
-		expect(validateTitle('a'.repeat(81))).toEqual({ ok: false, code: 'title_too_long' });
-	});
-});
-
-describe('validateMaxParticipants', () => {
-	it('defaults to 8', () => {
-		expect(defaultMaxParticipants()).toBe(8);
-	});
-
-	it('accepts the 2..20 range', () => {
-		expect(validateMaxParticipants('2')).toBe(2);
-		expect(validateMaxParticipants(20)).toBe(20);
-	});
-
-	it('rejects values outside the range and non-numbers', () => {
-		expect(validateMaxParticipants('1')).toBeNull();
-		expect(validateMaxParticipants('21')).toBeNull();
-		expect(validateMaxParticipants('2.5')).toBeNull();
-		expect(validateMaxParticipants('abc')).toBeNull();
+	it('rejects anything that is not a room link: rooms have no short codes', () => {
+		expect(parseJoinLink('K7M2-QX9')).toBeNull();
+		expect(parseJoinLink(`https://example.com/other/${token}`)).toBeNull();
+		expect(parseJoinLink(`https://example.com/r/${token}extra`)).toBeNull();
+		expect(parseJoinLink('')).toBeNull();
 	});
 });
 

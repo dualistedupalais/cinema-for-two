@@ -19,7 +19,7 @@ select set_config(
 from ctx;
 
 create temp table created_room as
-select public.create_room('Happy path', 'Host', 8) as value;
+select public.create_room('Host') as value;
 
 update ctx
 set

@@ -299,36 +299,16 @@ describe('presenceMetaSchema and chatEventSchema', () => {
 });
 
 describe('RPC input schemas', () => {
-	it('validates create_room title, nickname and participant bounds', () => {
-		expect(
-			createRoomInputSchema.safeParse({
-				title: 'Фильм',
-				nickname: 'Аня',
-				maxParticipants: 2
-			}).success
-		).toBe(true);
-		expect(
-			createRoomInputSchema.safeParse({
-				title: 'Фильм',
-				nickname: 'Аня',
-				maxParticipants: 20
-			}).success
-		).toBe(true);
+	it('create_room carries only the nickname: no title, no participant limit', () => {
+		expect(createRoomInputSchema.safeParse({ nickname: 'Аня' }).success).toBe(true);
+		// Rooms seat exactly two and have no title (design/roadmap.md §2).
 		expect(
 			createRoomInputSchema.safeParse({ title: 'x'.repeat(81), nickname: 'Аня' }).success
 		).toBe(false);
-		expect(
-			createRoomInputSchema.safeParse({ title: 'Фильм', nickname: '  ', maxParticipants: 2 })
-				.success
-		).toBe(false);
-		expect(
-			createRoomInputSchema.safeParse({ title: 'Фильм', nickname: 'Аня', maxParticipants: 1 })
-				.success
-		).toBe(false);
-		expect(
-			createRoomInputSchema.safeParse({ title: 'Фильм', nickname: 'Аня', maxParticipants: 21 })
-				.success
-		).toBe(false);
+		expect(createRoomInputSchema.safeParse({ nickname: 'Аня', maxParticipants: 2 }).success).toBe(
+			false
+		);
+		expect(createRoomInputSchema.safeParse({ nickname: '  ' }).success).toBe(false);
 	});
 
 	it('validates join token shape and nickname trimming', () => {

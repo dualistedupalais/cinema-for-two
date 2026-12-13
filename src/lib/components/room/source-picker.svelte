@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Link2 from '@lucide/svelte/icons/link-2';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
@@ -55,21 +56,44 @@
 	}
 </script>
 
-<form data-testid="source-picker" class="space-y-3" novalidate onsubmit={handleSubmit}>
-	<div class="space-y-1.5">
-		<label class="text-sm font-medium" for="source-url">{ru.player.sourceHeading}</label>
-		<Input
-			id="source-url"
-			data-testid="source-url-input"
-			bind:value={url}
-			placeholder={ru.player.urlPlaceholder}
-			aria-invalid={error !== null}
-			aria-describedby="source-url-hint"
-		/>
-		<p id="source-url-hint" class="text-sm text-muted-foreground">{ru.player.sourceHint}</p>
-		{#if error}
-			<p data-testid="source-url-error" class="text-sm text-destructive" role="alert">{error}</p>
-		{/if}
+<form
+	data-testid="source-picker"
+	class="space-y-2 rounded-2xl border border-border bg-card p-3"
+	novalidate
+	onsubmit={handleSubmit}
+>
+	<label
+		class="text-xs font-bold tracking-[0.14em] text-muted-foreground uppercase"
+		for="source-url"
+	>
+		{ru.player.sourceSection}
+	</label>
+	<div class="flex flex-col gap-2 sm:flex-row">
+		<div class="relative min-w-0 flex-1">
+			<Link2
+				class="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground"
+				aria-hidden="true"
+			/>
+			<Input
+				id="source-url"
+				data-testid="source-url-input"
+				class="h-14 rounded-2xl pl-11 text-base"
+				bind:value={url}
+				placeholder={ru.player.urlPlaceholder}
+				aria-invalid={error !== null}
+				aria-describedby="source-url-hint"
+			/>
+		</div>
+		<Button
+			type="submit"
+			class="cft-cta h-14 shrink-0 px-6 text-base font-bold"
+			data-testid="source-url-submit"
+		>
+			{ru.player.applyUrl}
+		</Button>
 	</div>
-	<Button type="submit" data-testid="source-url-submit">{ru.player.applyUrl}</Button>
+	<p id="source-url-hint" class="text-xs text-muted-foreground">{ru.player.sourceHint}</p>
+	{#if error}
+		<p data-testid="source-url-error" class="text-sm text-destructive" role="alert">{error}</p>
+	{/if}
 </form>

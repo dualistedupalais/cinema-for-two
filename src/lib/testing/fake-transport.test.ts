@@ -16,9 +16,7 @@ describe('FakeTransport deterministic delivery', () => {
 		const events: StateEvent[] = [];
 		transport.onState((event) => events.push(event));
 		const created = await transport.createRoom({
-			title: 'Фильм',
-			nickname: 'Аня',
-			maxParticipants: 2
+			nickname: 'Аня'
 		});
 		await transport.connect(created.roomId);
 
@@ -33,7 +31,7 @@ describe('FakeTransport deterministic delivery', () => {
 		const transport = new FakeTransport(new FakeClock(), { userId });
 		const events: StateEvent[] = [];
 		transport.onState((event) => events.push(event));
-		const created = await transport.createRoom({ title: 'Фильм', nickname: 'Аня' });
+		const created = await transport.createRoom({ nickname: 'Аня' });
 		await transport.connect(created.roomId);
 		transport.server.faults.duplicateRate = 1;
 
@@ -46,7 +44,7 @@ describe('FakeTransport deterministic delivery', () => {
 
 	it('supports claimHost at zero latency', async () => {
 		const serverTransport = new FakeTransport(new FakeClock(), { userId });
-		const created = await serverTransport.createRoom({ title: 'Фильм', nickname: 'Аня' });
+		const created = await serverTransport.createRoom({ nickname: 'Аня' });
 		await serverTransport.connect(created.roomId);
 		// Host present cannot claim; version remains unchanged but no crash occurs.
 		const result = await serverTransport.claimHost(created.roomId);
@@ -58,7 +56,7 @@ describe('FakeTransport deterministic delivery', () => {
 		const transport = new FakeTransport(clock, { userId });
 		const events: StateEvent[] = [];
 		transport.onState((event) => events.push(event));
-		const created = await transport.createRoom({ title: 'Фильм', nickname: 'Аня' });
+		const created = await transport.createRoom({ nickname: 'Аня' });
 		await transport.connect(created.roomId);
 		transport.server.faults.latencyMs = 100;
 

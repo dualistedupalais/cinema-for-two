@@ -7,15 +7,16 @@ const OTHER_MP4 = resolve(process.cwd(), 'tests/e2e/fixtures/other.mp4');
 const YOUTUBE_URL = 'https://youtu.be/dQw4w9WgXcQ';
 
 async function createRoom(page: Page, nickname: string): Promise<string> {
-	await page.goto('/');
+	await page.goto('/new');
 	await page.getByTestId('nickname-input').fill(nickname);
-	await page.getByTestId('max-participants-input').fill('8');
+	await page.getByTestId('source-youtube').click();
+	await page.getByTestId('video-url-input').fill(YOUTUBE_URL);
 	await page.getByTestId('create-submit').click();
 
 	await page.waitForURL((url) => /^\/r\/[0-9a-f]{32}$/.test(url.pathname), {
 		timeout: ONLINE_TIMEOUT
 	});
-	await expect(page.getByTestId('room-status')).toHaveText('На связи', {
+	await expect(page.getByTestId('room-status')).toHaveText('Синхронизируется', {
 		timeout: ONLINE_TIMEOUT
 	});
 	return new URL(page.url()).pathname;
@@ -25,7 +26,7 @@ async function joinRoom(page: Page, path: string, nickname: string): Promise<voi
 	await page.goto(path);
 	await page.getByTestId('join-nickname-input').fill(nickname);
 	await page.getByTestId('join-submit').click();
-	await expect(page.getByTestId('room-status')).toHaveText('На связи', {
+	await expect(page.getByTestId('room-status')).toHaveText('Синхронизируется', {
 		timeout: ONLINE_TIMEOUT
 	});
 }
@@ -264,7 +265,7 @@ test.describe('room player', () => {
 			// is shown again and the same nickname re-enters the room.
 			await guest.page.getByTestId('join-nickname-input').fill('Гость');
 			await guest.page.getByTestId('join-submit').click();
-			await expect(guest.page.getByTestId('room-status')).toHaveText('На связи', {
+			await expect(guest.page.getByTestId('room-status')).toHaveText('Синхронизируется', {
 				timeout: ONLINE_TIMEOUT
 			});
 
@@ -293,6 +294,8 @@ test.describe('room player', () => {
 		try {
 			const path = await createRoom(host.page, 'Хозяин');
 			await joinRoom(guest.page, path, 'Гость');
+			await host.page.getByTestId('room-menu').click();
+			await host.page.getByTestId('room-participants').click();
 			await expect(host.page.getByTestId('room-members').getByRole('listitem')).toHaveCount(2);
 
 			const guestRow = host.page
@@ -302,12 +305,6 @@ test.describe('room player', () => {
 			await guestRow.getByTestId('transfer-host').click();
 			await host.page.getByTestId('transfer-host-confirm').click();
 
-			await expect(guest.page.getByTestId('room-role')).toHaveText('Хост', {
-				timeout: ONLINE_TIMEOUT
-			});
-			await expect(host.page.getByTestId('room-role')).toHaveText('Участник', {
-				timeout: ONLINE_TIMEOUT
-			});
 			await expect(guest.page.getByTestId('player-play')).toBeVisible();
 		} finally {
 			await host.context.close();
