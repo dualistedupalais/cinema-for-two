@@ -36,9 +36,13 @@ npm run dev
 Проверки:
 
 ```bash
-npm run verify        # быстрый цикл: check + lint + test:unit + build + проверка бандла
-npm run verify:full   # + test:db (pgTAP) + test:integration + test:e2e (Playwright)
+npm run check         # типы — агент запускает в конце задачи
+npm run lint          # ESLint + Prettier — агент запускает в конце задачи
+npm run verify        # по запросу: check + lint + test:unit + build + проверка бандла
+npm run verify:full   # по запросу: + test:db (pgTAP) + test:integration + test:e2e (Playwright)
 ```
+
+По умолчанию агент делает только `check` и `lint` — один раз в конце задачи; тесты, сборку и полный `verify:full` гоняет CI и запускает человек по просьбе (`AGENTS.md` §2, §9).
 
 ## Карта документации
 

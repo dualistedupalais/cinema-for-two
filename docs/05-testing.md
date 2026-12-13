@@ -15,6 +15,8 @@
 
 `npm run verify` = `check` + `lint` + `test:unit` + `build` + `check:bundle` (production-бандл не должен содержать `FakePlayer`/`FakeTransport`/`__cft`). `npm run verify:full` = `verify` + `test:db` + `test:integration` + `test:e2e`. `npm run docs:links` checks relative links and anchors in repository Markdown.
 
+**Когда что запускается.** По умолчанию агент делает один статический прогон в конце задачи: `npm run check` + `npm run lint`. Всё остальное из этой таблицы — `test:unit`, `test:db`, `test:integration`, `test:e2e`, `test:soak`, `build`, `verify`, `verify:full`, а также `vite dev`/preview, Playwright/Puppeteer, браузер и одноразовые скрипты (`/tmp/probe/*`) — только по прямой просьбе пользователя («прогони тесты», «проверь вёрстку в браузере»). Источник истины по тестам — CI на PR: он гоняет `verify` и `full` на каждом push.
+
 ## 2. Правила
 
 1. **Детерминизм.** Unit-тесты `sync/` используют `FakeClock` (ручной ход времени); `setTimeout`/реальное время и `sleep` запрещены. Playwright — ожидание условий (`expect.poll`, `waitFor`), не `waitForTimeout`.

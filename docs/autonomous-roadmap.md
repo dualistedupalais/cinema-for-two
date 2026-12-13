@@ -19,7 +19,7 @@
 4. Если агент создал issue `ESCALATION` — ответить комментарием; следующий запуск продолжит сам.
 5. Конкретную задачу по номеру запускает команда «Сделай пункт T1.1 по roadmap и го» — правила в [agent-launch.md](agent-launch.md).
 
-Условные обозначения в промптах: «verify» = `npm run verify`; «verify:full» = `npm run verify:full`.
+Условные обозначения в промптах: «verify» = `npm run verify`; «verify:full» = `npm run verify:full`. **Локально по умолчанию запускаются только `npm run check` + `npm run lint` (один раз в конце задачи).** Все `verify`/`verify:full`/тесты/сервер/браузер внутри промптов и секций `САМОПРОВЕРКА` — **по явному запросу пользователя**; на PR их закрывает CI (`AGENTS.md` §2, §9).
 
 **Общее для всех промптов задач.** После блока `РЕЗУЛЬТАТ` агент доводит задачу до merge по циклу ниже (commit → push → PR → CI → merge → статус) — отдельно просить коммит или push не нужно. Секции `ЭСКАЛАЦИЯ` в промптах не расширяют список `AGENTS.md` §10: если их условие подпадает там под «Не требует эскалации», действует `AGENTS.md`.
 
@@ -43,7 +43,7 @@
 
 1. **Ветка.** `git fetch origin && git switch main && git pull --ff-only && git switch -c agent/<task-id>-<slug>`. Изоляция dirty checkout — [agent-launch.md](agent-launch.md) §2.
 2. **Выполнение.** Прочитать `AGENTS.md`, `КОНТЕКСТ` задачи и промпт целиком. Реализовать только scope задачи.
-3. **Самопроверка.** `npm run verify`, затем профильные проверки по `AGENTS.md` §2 (`verify:full`, `docs:links`, `svelte-autofixer`, `get_advisors`). Цикл до зелёного; одна и та же ошибка 3 итерации — эскалация.
+3. **Самопроверка.** `npm run check` + `npm run lint`, один раз в конце задачи. Профильные проверки из `AGENTS.md` §2 (`verify`, `verify:full`, `docs:links`, `svelte-autofixer`, `get_advisors`, `test:*`) — только по прямой просьбе пользователя; их закрывает CI. Одна и та же ошибка 3 итерации — эскалация.
 4. **Ревью.** R1–R4 по применимости в отдельном контексте (раздел «Ревью»); Critical и High исправить до merge.
 5. **Гит.** `git diff --stat` (нет постороннего, секретов, отладки) → commit → `git push -u origin <branch>` → `gh pr create` → `gh pr checks <n> --watch --required` → merge по гейту `AGENTS.md` §7.
 6. **Статус** — в том же PR, до merge: строка задачи в «Таблице статуса» получает ✅ и номер PR; `README.md` (статус модуля) и затронутые документы обновлены.
