@@ -44,7 +44,10 @@ test.describe('room entry', () => {
 		await page.getByTestId('room-menu').click();
 		await page.getByTestId('room-participants').click();
 		await expect(page.getByTestId('room-members').getByRole('listitem')).toHaveCount(1);
-		await page.getByRole('button', { name: 'Закрыть' }).click();
+		await page
+			.getByRole('dialog', { name: 'Участники' })
+			.getByRole('button', { name: 'Закрыть' })
+			.click();
 		await page.getByTestId('room-menu').click();
 		await page.getByTestId('room-copy-link').click();
 		await expect(page.getByTestId('room-copy-link')).toContainText('Ссылка скопирована');
