@@ -11,6 +11,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import type { ChatErrorCode, ChatStore } from '#lib/chat/chat-store.svelte';
+	import { untrack } from 'svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { CHAT_MAX_LEN } from '#lib/protocol/constants';
 	import { formatClockTime } from './format-time';
@@ -37,11 +38,13 @@
 
 	$effect(() => {
 		if (!live) return;
-		liveOwners.push(uid);
-		return () => {
-			const index = liveOwners.indexOf(uid);
-			if (index !== -1) liveOwners.splice(index, 1);
-		};
+		// Untracked: reading the array inside the effect that writes it re-triggers itself.
+		untrack(() => liveOwners.push(uid));
+		return () =>
+			untrack(() => {
+				const index = liveOwners.indexOf(uid);
+				if (index !== -1) liveOwners.splice(index, 1);
+			});
 	});
 	const announces = $derived(liveOwners[liveOwners.length - 1] === uid);
 
