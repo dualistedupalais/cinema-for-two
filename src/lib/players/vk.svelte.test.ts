@@ -147,6 +147,12 @@ function createHarness(
 		api,
 		iframe,
 		source,
+		inspect: {
+			// VK has no playback-rate API; null says "not observable" instead of lying.
+			rate: () => null,
+			muted: () => api.player.muted,
+			volume: () => api.player.volume
+		},
 		load: () => player.load(source),
 		expectedCapabilities: VK_CAPABILITIES,
 		cleanup: () => player.destroy()
@@ -176,6 +182,21 @@ describe('VkPlayer adaptation details', () => {
 	it('initializes when the widget is ready before the inited listener exists', async () => {
 		const { player, load } = createHarness({ emitInited: false });
 		await expect(load()).resolves.toBeUndefined();
+		expect(player.getStatus()).toBe('ready');
+		player.destroy();
+	});
+
+	it('recovers a lost inited event when the widget starts with duration 0', async () => {
+		const { player, api, load } = createHarness({ emitInited: false, initTimeoutMs: 1000 });
+		api.player.duration = 0;
+		const loading = load();
+		await vi.waitFor(() => expect(api.initedEmitted).toBe(true));
+
+		// No `inited` reached the listener and the duration was unknown at bind time;
+		// the first timeupdate with a real duration must still finish the load.
+		api.player.duration = 120;
+		api.player.emit('timeupdate');
+		await expect(loading).resolves.toBeUndefined();
 		expect(player.getStatus()).toBe('ready');
 		player.destroy();
 	});
