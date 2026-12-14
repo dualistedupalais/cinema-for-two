@@ -61,6 +61,7 @@ object-src 'none'; base-uri 'self'; form-action 'self';
 - Realtime → **Allow public access to channels: выключено** (server-side `private_only=true`; только private-каналы).
 - Database → Extensions → `pg_cron` включён.
 - Лимиты запросов Auth оставить по умолчанию (анонимные входы: ориентир 30/час на IP).
+- **Диагностика «комнаты не создаются».** Если `POST /auth/v1/signup` возвращает `422` с `error_code: anonymous_provider_disabled` и `GET /auth/v1/settings` показывает `external.anonymous_users: false`, значит тумблер выключен **в том проекте, на который смотрит `PUBLIC_SUPABASE_URL`**, — создание и вход не работают ни на проде, ни локально против hosted. Сверить ref в URL и включить Anonymous Sign-Ins именно там; `auth.users` пуст — признак, что ни один вход не проходил.
 - **Локальный `supabase/config.toml` поднимает `anonymous_users` до 500 для e2e/integration.** Не переносить это значение в hosted: `supabase config push` отправляет весь объявленный конфиг, поэтому перед ним обязателен `supabase config diff` (в диффе не должно быть `auth.rate_limit.*`) или настройка через dashboard/Management API.
 
 Миграции (`supabase/migrations/*.sql`):
