@@ -28,7 +28,7 @@ import { IdlePlayer } from './idle-player';
 import { mergeParticipants, type ParticipantRow } from './participants';
 
 /** A host command that could not be dispatched because no player adapter is attached yet. */
-export type CommandDispatch = { ok: true } | { ok: false; code: 'not_ready' };
+export type CommandDispatch = { ok: true } | { ok: false; code: 'not_ready' | 'command_failed' };
 
 /**
  * Authentication happens before `RoomSession` exists (see `openRoomSession`), so the
@@ -315,24 +315,30 @@ export class RoomSession {
 	}
 
 	async sendCommand(command: RoomCommand): Promise<CommandDispatch> {
-		const existing = this.#engine;
-		if (existing) {
-			// No `await` on the common path: a seek must schedule its debounce synchronously.
-			if (this.#engineInit) await this.#engineInit;
-			await existing.enqueue(command);
+		try {
+			const existing = this.#engine;
+			if (existing) {
+				// No `await` on the common path: a seek must schedule its debounce synchronously.
+				if (this.#engineInit) await this.#engineInit;
+				await existing.enqueue(command);
+				return { ok: true };
+			}
+			const created = this.#ensureEngineForCommands();
+			if (!created) return { ok: false, code: 'not_ready' };
+			// A fresh engine starts at version 0; the server rejects older expected versions.
+			if (this.roomState) {
+				this.#engineInit = created.applyState(this.roomState).finally(() => {
+					this.#engineInit = null;
+				});
+				await this.#engineInit;
+			}
+			await created.enqueue(command);
 			return { ok: true };
+		} catch {
+			// The engine queue can reject (state application, player load); callers are often
+			// `void`, so turn it into the typed failure the contract promises.
+			return { ok: false, code: 'command_failed' };
 		}
-		const created = this.#ensureEngineForCommands();
-		if (!created) return { ok: false, code: 'not_ready' };
-		// A fresh engine starts at version 0; the server rejects older expected versions.
-		if (this.roomState) {
-			this.#engineInit = created.applyState(this.roomState).finally(() => {
-				this.#engineInit = null;
-			});
-			await this.#engineInit;
-		}
-		await created.enqueue(command);
-		return { ok: true };
 	}
 
 	/**
@@ -792,6 +798,11 @@ export class RoomSession {
 		// keep the old room pollable after a failed join/create.
 		this.roomId = null;
 		this.roomState = null;
+		// The roster and presence belonged to the abandoned room; the chat is not history.
+		this.presence = {};
+		this.members = [];
+		this.#chatRoomId = null;
+		this.chat.reset();
 		if (this.#unsubscribers.length === 0) return;
 		// Invalidate any in-flight entry before tearing down, so it cannot revive the session.
 		this.#connectGeneration += 1;
