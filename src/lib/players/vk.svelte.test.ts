@@ -111,9 +111,11 @@ class FakeVkApi implements VkApi {
 	iframe: HTMLIFrameElement | null = null;
 	emitInited = true;
 	initedEmitted = false;
+	failInit = false;
 
 	VideoPlayer(iframe: HTMLIFrameElement): VkPlayerApi {
 		this.iframe = iframe;
+		if (this.failInit) throw new Error('widget API is broken');
 		queueMicrotask(() => {
 			this.initedEmitted = true;
 			if (this.emitInited) this.player.emit('inited');
@@ -200,6 +202,18 @@ describe('VkPlayer adaptation details', () => {
 			initTimeoutMs: 1000
 		});
 		await expect(load()).rejects.toMatchObject({ code: 'vk_script_failed' });
+		expect(player.getStatus()).toBe('error');
+		player.destroy();
+	});
+
+	it('reports a widget initialization failure separately from a script failure', async () => {
+		const { player, api, load } = createHarness();
+		api.failInit = true;
+		const errors: Array<{ code: string; recoverable: boolean }> = [];
+		player.on('error', (event) => errors.push(event));
+
+		await expect(load()).rejects.toMatchObject({ code: 'vk_init_failed' });
+		expect(errors[0]).toMatchObject({ code: 'vk_init_failed', recoverable: true });
 		expect(player.getStatus()).toBe('error');
 		player.destroy();
 	});

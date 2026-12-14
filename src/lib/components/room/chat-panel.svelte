@@ -1,3 +1,9 @@
+<script module lang="ts">
+	// Fullscreen mounts a second chat panel; only the newest one owns the live region,
+	// otherwise every message is announced twice.
+	let liveOwners: string[] = $state([]);
+</script>
+
 <script lang="ts">
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
@@ -13,9 +19,11 @@
 		chat: ChatStore;
 		count?: number;
 		onClose?: () => void;
+		/** Set false when another mounted panel already announces messages. */
+		live?: boolean;
 	}
 
-	let { chat, count = 1, onClose }: Props = $props();
+	let { chat, count = 1, onClose, live = true }: Props = $props();
 	// Two panels can be mounted at once (sidebar + fullscreen), so ids must be per instance.
 	const uid = $props.id();
 	const headingId = `${uid}-heading`;
@@ -26,6 +34,16 @@
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 	let listEl = $state<HTMLElement | null>(null);
+
+	$effect(() => {
+		if (!live) return;
+		liveOwners.push(uid);
+		return () => {
+			const index = liveOwners.indexOf(uid);
+			if (index !== -1) liveOwners.splice(index, 1);
+		};
+	});
+	const announces = $derived(liveOwners[liveOwners.length - 1] === uid);
 
 	const errors: Record<ChatErrorCode, string> = {
 		empty: ru.room.chat.errors.empty,
@@ -38,10 +56,12 @@
 		event.preventDefault();
 		if (busy) return;
 		busy = true;
-		const result = await chat.send(text);
+		const submitted = text;
+		const result = await chat.send(submitted);
 		busy = false;
 		if (result.ok) {
-			text = '';
+			// Keep whatever the user typed while the send was in flight.
+			if (text === submitted) text = '';
 			error = null;
 		} else {
 			error = errors[result.code];
@@ -49,12 +69,18 @@
 	}
 
 	// Follow new messages only while the reader is already at the bottom.
+	let previousScrollHeight = 0;
 	$effect(() => {
 		if (!listEl) return;
-		const total = chat.messages.length;
-		if (total === 0) return;
-		const atBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 40;
-		if (!atBottom && total > 1) return;
+		const messages = chat.messages;
+		// Keyed on the last id, not the length: the buffer caps at a fixed size, so a
+		// new message at the limit leaves the length unchanged.
+		if (messages.at(-1)?.id === undefined) return;
+		// Measured against the height before this message was inserted: after insertion the
+		// distance to the bottom equals the new message's height, which fails the threshold.
+		const atBottom = previousScrollHeight - listEl.scrollTop - listEl.clientHeight < 40;
+		previousScrollHeight = listEl.scrollHeight;
+		if (!atBottom && messages.length > 1) return;
 		listEl.scrollTop = listEl.scrollHeight;
 	});
 </script>
@@ -91,7 +117,7 @@
 		bind:viewportRef={listEl}
 		class="h-56 rounded-xl border border-border sm:h-64 lg:h-auto lg:min-h-24 lg:flex-1"
 		role="log"
-		aria-live="polite"
+		aria-live={announces ? 'polite' : 'off'}
 		aria-relevant="additions"
 		data-testid="chat-messages"
 	>

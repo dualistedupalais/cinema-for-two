@@ -7,8 +7,6 @@ import { VideoJsLocalPlayer } from './videojs-local';
 import { VkPlayer } from './vk';
 import { YouTubePlayer } from './youtube';
 
-/** Re-exported so adapter callers keep one import site. */
-
 export interface CreatePlayerOptions {
 	/** Mount point for DOM-based adapters (local MP4, YouTube, VK). */
 	host?: HTMLElement;
@@ -39,6 +37,8 @@ export async function createPlayer(
 	source: VideoSource,
 	options: CreatePlayerOptions = {}
 ): Promise<Player> {
+	// The E2E seam runs before the VK feature flag on purpose: e2e drives a fake
+	// player, so it must not depend on PUBLIC_FEATURE_VK being set in the preview build.
 	if ((source.type === 'youtube' || source.type === 'vk') && import.meta.env.PUBLIC_E2E === '1') {
 		if (!options.clock) {
 			throw new Error('createPlayer: clock is required for FakePlayer in PUBLIC_E2E mode');

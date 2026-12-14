@@ -40,6 +40,10 @@ describe('parseYouTubeUrl', () => {
 		['https://youtu.be/', 'invalid_id'],
 		['https://youtube.com/embed/dQw4w9WgXcQ/extra', 'invalid_id'],
 		['https://youtube.com/channel/dQw4w9WgXcQ', 'invalid_id'],
+		['https://www.youtube.com/embed/videoseries?list=PL123', 'unsupported_url'],
+		['https://www.youtube.com/embed/live_stream?channel=UC123', 'unsupported_url'],
+		['videoseries', 'unsupported_url'],
+		['live_stream', 'unsupported_url'],
 		[`https://youtube.com/watch?v=${'a'.repeat(2100)}`, 'too_long']
 	])('rejects %s with %s', (input, code) => {
 		expect(parseYouTubeUrl(input)).toEqual({ ok: false, code });

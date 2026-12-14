@@ -15,7 +15,7 @@ Dev и prod — разные проекты Supabase. **Доступ к конс
 ## 2. Frontend на Vercel
 
 - Каркас: SvelteKit + `adapter-static`, SPA-режим: `export const ssr = false` в `src/routes/+layout.ts`; Kit-конфигурация (включая адаптер) живёт в `vite.config.ts` (`sveltekit({ adapter: adapter({ fallback: 'index.html' }) })`) — в проекте нет `svelte.config.js`. Опция `fallback: 'index.html'` уже зафиксирована в `vite.config.ts`.
-- Vercel: Build Command `npm run build`, Output Directory — как у адаптера (`build`).
+- Vercel: Build Command `npm run build` и Output Directory `build` теперь заданы в `vercel.json` (`buildCommand`/`outputDirectory`); `build` — каталог, в который пишет `adapter-static` с `fallback: 'index.html'`.
 - `vercel.json` лежит в репозитории (не эскиз в документации): SPA-rewrite `/(.*)` → `/index.html` и заголовки на `/(.*)`:
   - `Referrer-Policy: strict-origin-when-cross-origin` — обязателен, см. §3;
   - `X-Content-Type-Options: nosniff`;
@@ -23,7 +23,7 @@ Dev и prod — разные проекты Supabase. **Доступ к конс
   - `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
   Существующие статические файлы Vercel отдаёт раньше rewrite; прямой заход на `/r/<token>` отдаёт `index.html`, дальше маршрутизирует клиент.
   Заголовка `Content-Security-Policy` в `vercel.json` **нет намеренно**: политика едет `<meta>`-тегом из SvelteKit вместе с хешами текущей сборки; второй заголовок браузер применил бы как пересечение политик (строже — то есть сломал бы инлайновый бутстрап), и он неизбежно разошёлся бы с хешами новой сборки (§3).
-- Проверка деплоя после `npm run build`: `node scripts/check-production-bundle.mjs` — CSP-мета с `frame-src`/`connect-src`, отсутствие тестовых двойников и включённого E2E-хука, валидный `vercel.json` с rewrite.
+- Проверка деплоя после `npm run build`: `node scripts/check-production-bundle.mjs` — CSP-мета с `frame-src`/`connect-src`, отсутствие тестовых двойников и включённого E2E-хука, валидный `vercel.json` с rewrite, четырьмя заголовками и `buildCommand`/`outputDirectory`.
 - Переменные окружения (Production и Preview задаются отдельно): `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY`, `PUBLIC_FEATURE_VK`. **`PUBLIC_E2E` в Production и Preview не задаётся вовсе** (`PUBLIC_E2E=1` выставляет только `playwright.config.ts` для e2e-сборки; с ним в бандл попадают `FakePlayer`/`__cft` — см. `scripts/check-production-bundle.mjs`). Никаких Sentry keys.
 - Vercel Hobby разрешён только для некоммерческого использования. При появлении рекламы/донатов — Pro.
 
@@ -37,7 +37,7 @@ CSP задана в `vite.config.ts` через Kit-конфиг `sveltekit({ cs
 
 ```
 default-src 'self';
-script-src 'self' https://vk.ru 'sha256-…';        # хеши дописывает Kit
+script-src 'self' https://vk.ru https://www.youtube.com 'sha256-…';  # хеши дописывает Kit
 frame-src https://www.youtube.com https://www.youtube-nocookie.com https://vk.ru;
 connect-src 'self' https://www.youtube.com https://<project-ref>.supabase.co wss://<project-ref>.supabase.co;
 img-src 'self' data: blob: https://i.ytimg.com;
@@ -49,6 +49,7 @@ object-src 'none'; base-uri 'self'; form-action 'self';
 - `connect-src` собирается из `PUBLIC_SUPABASE_URL`: origin как есть (http(s)) плюс тот же хост по `ws(s)`, потому что Realtime идёт по WebSocket. Локальный стек — `http://127.0.0.1:54321` и `ws://127.0.0.1:54321`. Если переменной нет, остаётся `'self'`. Значение читается на сборке (`loadEnv`), то есть политика фиксируется в артефакте деплоя — prod-проект Supabase попадает в CSP только из prod-сборки.
 - `https://www.youtube.com` в `connect-src` нужен oEmbed-запросу, которым панель очереди подставляет название ролика (это `fetch`, а не iframe; сам iframe закрыт `frame-src`).
 - `https://vk.ru` — единственный внешний origin VK-виджета: с него грузятся и скрипт, и iframe. `vk.com` и `vkvideo.ru` встречаются только в пользовательских ссылках и как источник ресурсов не подключаются, поэтому в политике не нужны.
+- `https://www.youtube.com` в `script-src` нужен потому, что `@videojs/youtube-video` грузит `https://www.youtube.com/iframe_api` скриптом в родительский документ (сам iframe закрыт `frame-src`). Без этого YouTube не играет в прод-сборке.
 - `frame-ancestors` в `<meta>` игнорируется браузером, поэтому запрет встраивания отдаётся заголовком `X-Frame-Options: DENY` из `vercel.json` (§2). Отдельного CSP-заголовка нет: он дублировал бы `<meta>` и разошёлся бы с хешами сборки.
 - `style-src 'unsafe-inline'` нужен инлайновым стилям компонентов; `script-src` без `unsafe-inline` (его заменяют хеши Kit).
 - В dev/preview CSP применяется тоже (Kit отдаёт её заголовком). `tests/e2e/csp.spec.ts` проходит вход, публикацию источника и play и падает, если консоль сообщила о нарушении политики (критерий R-7). Новый внешний origin добавляется в `csp.directives` в `vite.config.ts`, а не в `vercel.json`; после правки — `npm run build` и `node scripts/check-production-bundle.mjs`.

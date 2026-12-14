@@ -119,6 +119,8 @@ export class RoomMediaController {
 		// pointing at a destroyed adapter.
 		if (adapter !== null) this.#session.setPlayer(new IdlePlayer());
 		this.localFile.dispose();
+		// Others must not keep seeing the destroyed adapter's ready/playing presence.
+		this.#publishPresence();
 		this.playerStatus = 'idle';
 		this.positionSec = 0;
 		this.durationSec = null;
@@ -241,7 +243,8 @@ export class RoomMediaController {
 		try {
 			next = await this.#createAdapter(source, host);
 		} catch (error) {
-			this.#setAdapterError(error);
+			// A stale factory failure must not overwrite the error of the current adapter.
+			if (generation === this.#generation) this.#setAdapterError(error);
 			return;
 		}
 		// A newer source arrived while the factory was running: this adapter is already stale.

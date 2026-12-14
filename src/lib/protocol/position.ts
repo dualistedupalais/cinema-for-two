@@ -17,7 +17,13 @@ export function positionAt(
 			: state.anchorPosition;
 
 	const lower = Math.max(0, raw);
-	if (durationSec === null || durationSec === undefined || !Number.isFinite(durationSec)) {
+	// A zero, negative or NaN duration means "not reported yet", not a real bound.
+	if (
+		durationSec === null ||
+		durationSec === undefined ||
+		!Number.isFinite(durationSec) ||
+		durationSec <= 0
+	) {
 		return lower;
 	}
 	return Math.min(lower, Math.max(0, durationSec));

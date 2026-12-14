@@ -467,6 +467,25 @@ select is(
   'too_many_rooms',
   'third open room is refused'
 );
+
+-- Quota counts open rooms by host, not membership: leaving one frees nothing.
+create temp table quota_leave_ctx (host_id uuid not null, room_one uuid, room_two uuid);
+insert into quota_leave_ctx (host_id) values (gen_random_uuid());
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', host_id, 'role', 'authenticated')::text,
+  true
+) from quota_leave_ctx;
+
+update quota_leave_ctx set room_one = (public.create_room('One') ->> 'roomId')::uuid;
+update quota_leave_ctx set room_two = (public.create_room('Two') ->> 'roomId')::uuid;
+
+select public.leave_room((select room_one from quota_leave_ctx));
+select is(
+  (select public.create_room('Three') ->> 'code'),
+  'too_many_rooms',
+  'leaving a room does not free a quota slot'
+);
 reset role;
 
 select * from finish();

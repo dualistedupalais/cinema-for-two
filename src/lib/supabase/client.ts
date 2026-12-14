@@ -49,12 +49,22 @@ function defaultWait(delayMs: number): Promise<void> {
 	});
 }
 
+let inFlight: Promise<string> | null = null;
+
 /**
  * Anonymous auth without CAPTCHA (docs/01 §5.1). The session lives in localStorage,
  * so returning users reuse the same `auth.uid()`; a 429 is retried with backoff.
  * Room tokens are never passed here and never logged.
  */
-export async function ensureSession(options: EnsureSessionOptions = {}): Promise<string> {
+export function ensureSession(options: EnsureSessionOptions = {}): Promise<string> {
+	// Concurrent callers (two tabs opening at once) must share one anonymous sign-in.
+	inFlight ??= runEnsureSession(options).finally(() => {
+		inFlight = null;
+	});
+	return inFlight;
+}
+
+async function runEnsureSession(options: EnsureSessionOptions): Promise<string> {
 	const client = options.client ?? getSupabaseClient();
 	const wait = options.wait ?? defaultWait;
 	const delays = options.delaysMs ?? AUTH_RETRY_DELAYS_MS;

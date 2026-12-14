@@ -6,7 +6,8 @@ import type { VideoSource } from '../protocol/schemas';
 import {
 	DURATION_WAIT_TIMEOUT_MS,
 	PLAY_CONFIRM_TIMEOUT_MS,
-	SEEK_CONFIRM_TOLERANCE_SEC
+	SEEK_CONFIRM_TOLERANCE_SEC,
+	YOUTUBE_LOAD_TIMEOUT_MS
 } from './config';
 import { PlayerLoadError } from './errors';
 
@@ -54,6 +55,8 @@ export interface YouTubeMediaElementLike extends EventTarget {
 export interface YouTubeTimeouts {
 	playConfirmMs: number;
 	durationWaitMs: number;
+	/** How long a silent iframe may stay in `loading` before the load fails. */
+	loadTimeoutMs: number;
 	/** How long an unsolicited pause stays "probably an ad" without progress. */
 	adSuspectMs: number;
 }
@@ -119,9 +122,11 @@ export class YouTubePlayer implements Player {
 	#playTimer: ReturnType<typeof setTimeout> | null = null;
 	#adTimer: ReturnType<typeof setTimeout> | null = null;
 	#durationTimer: ReturnType<typeof setTimeout> | null = null;
+	#loadTimer: ReturnType<typeof setTimeout> | null = null;
 	readonly #timeouts: YouTubeTimeouts = {
 		playConfirmMs: PLAY_CONFIRM_TIMEOUT_MS,
 		durationWaitMs: DURATION_WAIT_TIMEOUT_MS,
+		loadTimeoutMs: YOUTUBE_LOAD_TIMEOUT_MS,
 		adSuspectMs: DEFAULT_AD_SUSPECT_MS
 	};
 	readonly #listeners: ListenerMap = {
@@ -140,6 +145,9 @@ export class YouTubePlayer implements Player {
 		}
 		if (options.timeouts?.durationWaitMs !== undefined) {
 			this.#timeouts.durationWaitMs = options.timeouts.durationWaitMs;
+		}
+		if (options.timeouts?.loadTimeoutMs !== undefined) {
+			this.#timeouts.loadTimeoutMs = options.timeouts.loadTimeoutMs;
 		}
 		if (options.timeouts?.adSuspectMs !== undefined) {
 			this.#timeouts.adSuspectMs = options.timeouts.adSuspectMs;
@@ -188,6 +196,7 @@ export class YouTubePlayer implements Player {
 		this.#clearTimers();
 		this.#loading = true;
 		this.#clearAdSuspicion();
+		this.#expectedPlaying = false;
 		this.#seeking = false;
 		this.#pendingSeek = null;
 		this.#seekOrigin = null;
@@ -211,6 +220,13 @@ export class YouTubePlayer implements Player {
 
 		return new Promise<void>((resolve, reject) => {
 			this.#pendingLoad = { resolve, reject };
+			// A blocked iframe (CSP, extension) never fires a single event; without
+			// this guard the room would stay in `loading` forever.
+			this.#loadTimer = setTimeout(() => {
+				this.#loadTimer = null;
+				if (this.#destroyed || !this.#loading) return;
+				this.#fail('load_timeout', ru.player.youtubeLoadFailed, true);
+			}, this.#timeouts.loadTimeoutMs);
 			let loading: Promise<void> | void;
 			try {
 				loading = this.#element.load();
@@ -371,6 +387,12 @@ export class YouTubePlayer implements Player {
 		this.#adTimer = null;
 	}
 
+	#clearLoadTimer(): void {
+		if (this.#loadTimer === null) return;
+		clearTimeout(this.#loadTimer);
+		this.#loadTimer = null;
+	}
+
 	#clearAdSuspicion(): void {
 		this.#clearAdTimer();
 		this.#adSuspected = false;
@@ -409,6 +431,7 @@ export class YouTubePlayer implements Player {
 		this.#clearPlayTimer();
 		this.#clearAdTimer();
 		this.#clearDurationTimer();
+		this.#clearLoadTimer();
 	}
 
 	/**
@@ -450,6 +473,7 @@ export class YouTubePlayer implements Player {
 
 	#finishLoad(): void {
 		this.#clearDurationTimer();
+		this.#clearLoadTimer();
 		const duration = this.getDuration();
 		if (duration === null) return;
 		this.#loading = false;
@@ -594,6 +618,8 @@ export class YouTubePlayer implements Player {
 			this.#emit('duration', { duration: this.getDuration() });
 			return;
 		}
+		// Metadata proves the iframe is alive; the duration wait covers the rest.
+		this.#clearLoadTimer();
 		if (this.#element.error) {
 			this.#failFromMediaError();
 			return;

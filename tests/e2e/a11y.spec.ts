@@ -10,7 +10,7 @@ async function createRoom(page: Page, nickname: string): Promise<void> {
 	await page.getByTestId('source-youtube').click();
 	await page.getByTestId('video-url-input').fill('https://youtu.be/dQw4w9WgXcQ');
 	await page.getByTestId('create-submit').click();
-	await expect(page.getByTestId('room-status')).toHaveText('Синхронизируется', {
+	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
 		timeout: ONLINE_TIMEOUT
 	});
 }

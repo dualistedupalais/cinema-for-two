@@ -359,6 +359,12 @@ export class SupabaseTransport implements Transport {
 				}
 				if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
 					this.#channelUp[label] = true;
+					if (label === 'live') {
+						// A socket rejoin loses server-side presence, so the same meta must be
+						// tracked again; the dedup only holds within one subscription.
+						this.#lastPresence = null;
+						this.#lastPresenceSentAt = 0;
+					}
 					if (!settled) {
 						settled = true;
 						resolve();

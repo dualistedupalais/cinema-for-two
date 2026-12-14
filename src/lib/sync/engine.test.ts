@@ -141,6 +141,20 @@ describe('SyncEngine correction', () => {
 		expect(playing.pause).toHaveBeenCalledOnce();
 	});
 
+	it('paused: a seek starts a cooldown so it is not repeated every tick', async () => {
+		const made = await correctionEngine('paused', 10, 1);
+		await made.engine.tick();
+		expect(made.seek).toHaveBeenCalledOnce();
+		made.seek.mockClear();
+
+		await made.engine.tick();
+		expect(made.seek).not.toHaveBeenCalled();
+
+		made.clock.advance(SEEK_COOLDOWN_MS);
+		await made.engine.tick();
+		expect(made.seek).toHaveBeenCalledOnce();
+	});
+
 	it('ended follower follows a room rewind: seeks to expected and resumes playback', async () => {
 		const clock = new FakeClock();
 		const player = new FakePlayer(clock, { durationSec: 60 });
@@ -362,6 +376,25 @@ describe('SyncEngine echo and host actions', () => {
 		const seeks = commands.filter((command) => command.type === 'seek');
 		expect(seeks).toEqual([{ type: 'seek', position: 3 }]);
 	});
+
+	it('a debounced seek survives an unrelated confirmed state', async () => {
+		const { engine, player, transport, clock } = makeEngine();
+		const commands: RoomCommand[] = [];
+		vi.spyOn(transport, 'applyCommand').mockImplementation((_roomId, _version, command) => {
+			commands.push(command);
+			return Promise.resolve(conflict());
+		});
+		await engine.applyState(makeState({ version: 1, status: 'playing', anchorAtMs: clock.mono() }));
+
+		player.userSeek(5);
+		await engine.applyState(makeState({ version: 2, status: 'playing', anchorAtMs: clock.mono() }));
+		clock.advance(SEEK_DEBOUNCE_MS);
+		await flush();
+
+		expect(commands.filter((command) => command.type === 'seek')).toEqual([
+			{ type: 'seek', position: 5 }
+		]);
+	});
 });
 
 describe('SyncEngine command queue', () => {
@@ -394,6 +427,48 @@ describe('SyncEngine command queue', () => {
 		await first;
 		expect(commands).toHaveLength(2);
 		expect(commands[1]).toEqual({ type: 'pause', position: 4 });
+	});
+
+	it('a confirmed source change keeps a queued set_source', async () => {
+		const { engine, transport, clock } = makeEngine();
+		const sourceB: VideoSource = { type: 'youtube', videoId: 'BBBBBBBBBBB' };
+		const sourceC: VideoSource = { type: 'youtube', videoId: 'CCCCCCCCCCC' };
+		const commands: RoomCommand[] = [];
+		const gates: Array<() => void> = [];
+		vi.spyOn(transport, 'applyCommand').mockImplementation((_roomId, _version, command) => {
+			commands.push(command);
+			const version = commands.length + 1;
+			return new Promise<CommandResult>((resolve) => {
+				gates.push(() =>
+					resolve({
+						ok: true,
+						state: makeState({
+							version,
+							source: command.type === 'set_source' ? command.source : source,
+							status: 'paused',
+							anchorAtMs: clock.mono()
+						}),
+						serverNowMs: clock.mono()
+					})
+				);
+			});
+		});
+		await engine.applyState(makeState({ version: 1, source, status: 'paused' }));
+
+		const first = engine.enqueue({ type: 'set_source', source: sourceB });
+		await flush();
+		const second = engine.enqueue({ type: 'set_source', source: sourceC });
+		await flush();
+		expect(commands).toHaveLength(1);
+
+		gates[0]!();
+		await flush();
+		expect(commands).toHaveLength(2);
+		expect(commands[1]).toEqual({ type: 'set_source', source: sourceC });
+
+		gates[1]!();
+		await Promise.all([first, second]);
+		expect(engine.roomState?.source).toEqual(sourceC);
 	});
 
 	it('on version_conflict applies returned state, drops the action, and reports version_conflict', async () => {

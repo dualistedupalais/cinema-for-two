@@ -89,7 +89,6 @@
 			type="button"
 			class="cft-source-card sm:h-[220px]"
 			data-testid="source-youtube"
-			aria-pressed="false"
 			onclick={() => onPickLink('youtube')}
 		>
 			<span class="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">
@@ -102,7 +101,6 @@
 			type="button"
 			class="cft-source-card sm:h-[220px]"
 			data-testid="source-vk"
-			aria-pressed="false"
 			onclick={() => onPickLink('vk')}
 		>
 			<span class="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">
@@ -133,6 +131,7 @@
 		<input
 			bind:this={fileInput}
 			class="sr-only"
+			tabindex="-1"
 			type="file"
 			accept="video/mp4,.mp4"
 			data-testid="file-input"

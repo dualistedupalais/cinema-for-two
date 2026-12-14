@@ -28,6 +28,7 @@ class FakeYouTubeElement extends EventTarget implements YouTubeMediaElementLike 
 	loadCalls = 0;
 	metadataDispatched = false;
 	suppressPlayEvents = false;
+	suppressLoadEvents = false;
 	playError: Error | null = null;
 	loadError: Error | null = null;
 	#currentTime = 0;
@@ -66,6 +67,7 @@ class FakeYouTubeElement extends EventTarget implements YouTubeMediaElementLike 
 		this.loadCalls += 1;
 		return Promise.resolve().then(() => {
 			if (this.loadError) throw this.loadError;
+			if (this.suppressLoadEvents) return;
 			if (this.error) {
 				this.dispatchEvent(new Event('error'));
 				return;
@@ -124,7 +126,7 @@ function createHarness(timeouts: Partial<YouTubeTimeouts> = {}) {
 	const element = new FakeYouTubeElement();
 	const player = new YouTubePlayer({
 		element,
-		timeouts: { playConfirmMs: 30, durationWaitMs: 30, ...timeouts }
+		timeouts: { playConfirmMs: 30, durationWaitMs: 30, loadTimeoutMs: 30, ...timeouts }
 	});
 	return {
 		player,
@@ -276,6 +278,18 @@ describe('YouTubePlayer adaptation details', () => {
 		element.loadError = new Error('network down');
 
 		await expect(load()).rejects.toMatchObject({ code: 'load_failed' });
+		expect(player.getStatus()).toBe('error');
+		player.destroy();
+	});
+
+	it('fails a load the iframe never reports on', async () => {
+		const { player, element, load } = createHarness({ loadTimeoutMs: 20 });
+		element.suppressLoadEvents = true;
+		const errors: Array<{ code: string; recoverable: boolean }> = [];
+		player.on('error', (event) => errors.push(event));
+
+		await expect(load()).rejects.toMatchObject({ code: 'load_timeout' });
+		expect(errors[0]).toMatchObject({ code: 'load_timeout', recoverable: true });
 		expect(player.getStatus()).toBe('error');
 		player.destroy();
 	});

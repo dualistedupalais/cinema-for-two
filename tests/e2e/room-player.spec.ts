@@ -16,7 +16,7 @@ async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.waitForURL((url) => /^\/r\/[0-9a-f]{32}$/.test(url.pathname), {
 		timeout: ONLINE_TIMEOUT
 	});
-	await expect(page.getByTestId('room-status')).toHaveText('Синхронизируется', {
+	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
 		timeout: ONLINE_TIMEOUT
 	});
 	return new URL(page.url()).pathname;
@@ -26,7 +26,7 @@ async function joinRoom(page: Page, path: string, nickname: string): Promise<voi
 	await page.goto(path);
 	await page.getByTestId('join-nickname-input').fill(nickname);
 	await page.getByTestId('join-submit').click();
-	await expect(page.getByTestId('room-status')).toHaveText('Синхронизируется', {
+	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
 		timeout: ONLINE_TIMEOUT
 	});
 }
@@ -278,7 +278,7 @@ test.describe('room player', () => {
 			// is shown again and the same nickname re-enters the room.
 			await guest.page.getByTestId('join-nickname-input').fill('Гость');
 			await guest.page.getByTestId('join-submit').click();
-			await expect(guest.page.getByTestId('room-status')).toHaveText('Синхронизируется', {
+			await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {
 				timeout: ONLINE_TIMEOUT
 			});
 

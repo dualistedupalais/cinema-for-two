@@ -18,3 +18,8 @@ export function claimNewRoomSource(): NewRoomSource | null {
 	staged = null;
 	return source;
 }
+
+/** Drops a staged source when the room it was meant for was never entered. */
+export function discardNewRoomSource(): void {
+	staged = null;
+}

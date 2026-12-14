@@ -59,7 +59,9 @@ export default defineConfig(({ mode }) => {
 						'default-src': ['self'],
 						// VK loads its widget script from vk.ru only; vk.com and
 						// vkvideo.ru appear in user links and are never fetched.
-						'script-src': ['self', 'https://vk.ru'],
+						// @videojs/youtube-video injects https://www.youtube.com/iframe_api
+						// into the parent document, so YouTube needs a script source too.
+						'script-src': ['self', 'https://vk.ru', 'https://www.youtube.com'],
 						'frame-src': [
 							'https://www.youtube.com',
 							'https://www.youtube-nocookie.com',

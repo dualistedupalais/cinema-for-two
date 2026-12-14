@@ -4,7 +4,6 @@ export const PROTOCOL_VERSION = 1 as const;
 
 /** The app is for exactly two people (owner decision 13.12.2026, design/roadmap.md §2). */
 export const MAX_PARTICIPANTS_DEFAULT = 2;
-export const MAX_PARTICIPANTS_MAX = 2;
 
 export const TICK_INTERVAL_MS = 500;
 export const SNAPSHOT_POLL_MS = 30_000;

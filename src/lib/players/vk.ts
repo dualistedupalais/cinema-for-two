@@ -104,6 +104,7 @@ export function loadVkApi(): Promise<VkApi> {
 				resolve(api);
 			} else {
 				vkApiPromise = null;
+				script.remove();
 				reject(new Error('VK VideoPlayer API is unavailable'));
 			}
 		};
@@ -214,9 +215,16 @@ export class VkPlayer implements Player {
 	}
 
 	async #attach(generation: number): Promise<void> {
+		let api: VkApi;
 		try {
-			const api = this.#injectedApi ?? (await (this.#apiLoader?.() ?? loadVkApi()));
-			if (this.#destroyed || !this.#loading || generation !== this.#loadGeneration) return;
+			api = this.#injectedApi ?? (await (this.#apiLoader?.() ?? loadVkApi()));
+		} catch {
+			if (this.#destroyed || generation !== this.#loadGeneration) return;
+			this.#fail('vk_script_failed', ru.player.vkScriptFailed, true);
+			return;
+		}
+		if (this.#destroyed || !this.#loading || generation !== this.#loadGeneration) return;
+		try {
 			this.#vk = api.VideoPlayer(this.#iframe);
 			this.#bind();
 			// `inited` can fire before the listener exists; recover if the widget
@@ -229,8 +237,10 @@ export class VkPlayer implements Player {
 				});
 			}
 		} catch {
+			// The script loaded, so this is not a network problem: the widget API
+			// failed to initialize (blocked iframe, broken widget).
 			if (this.#destroyed || generation !== this.#loadGeneration) return;
-			this.#fail('vk_script_failed', ru.player.vkScriptFailed, true);
+			this.#fail('vk_init_failed', ru.player.vkInitTimeout, true);
 		}
 	}
 
@@ -248,13 +258,14 @@ export class VkPlayer implements Player {
 	}
 
 	seek(positionSec: number): void {
-		if (this.#destroyed || !this.#vk) return;
+		if (this.#destroyed) return;
 		const duration = this.getDuration();
 		const max = duration ?? Number.POSITIVE_INFINITY;
 		const target = Math.min(max, Math.max(0, Number.isFinite(positionSec) ? positionSec : 0));
 		this.#seekOrigin = this.getPosition();
 		this.#pendingSeek = target;
-		this.#vk.seek(target);
+		// The API may not be ready yet; #finishLoad applies the pending target then.
+		this.#vk?.seek(target);
 	}
 
 	/**
@@ -360,6 +371,8 @@ export class VkPlayer implements Player {
 				return;
 			}
 			// A script that hangs is as fatal as one that errors; allow a retry.
+			// Remove it too, otherwise the retry appends a second copy to the head.
+			document.querySelector(`script[src="${VK_SCRIPT_URL}"]`)?.remove();
 			vkApiPromise = null;
 			this.#fail('init_timeout', ru.player.vkInitTimeout, true);
 		}, this.#initTimeoutMs);
@@ -407,6 +420,7 @@ export class VkPlayer implements Player {
 		this.#emit('duration', { duration });
 		this.#setStatus('ready');
 		this.#resolvePending();
+		if (this.#pendingSeek !== null) this.#vk?.seek(this.#pendingSeek);
 	}
 
 	#fail(code: string, message: string, recoverable: boolean): PlayerLoadError {

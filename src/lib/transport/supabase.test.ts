@@ -433,6 +433,20 @@ describe('SupabaseTransport', () => {
 		wall.mockRestore();
 	});
 
+	it('re-tracks the same presence after the live channel re-subscribes', async () => {
+		const { transport, liveChannel } = await connected();
+		const meta = presenceMeta();
+		await transport.trackPresence(meta);
+		expect(liveChannel.tracked).toEqual([meta]);
+
+		// A socket rejoin loses the server-side presence; the identical meta must go out again.
+		liveChannel.emit('CHANNEL_ERROR', new Error('network'));
+		liveChannel.emit('SUBSCRIBED');
+		await transport.trackPresence(meta);
+
+		expect(liveChannel.tracked).toEqual([meta, meta]);
+	});
+
 	it('skips an identical presence update once it was sent', async () => {
 		const { transport, liveChannel } = await connected();
 		const meta = presenceMeta();
