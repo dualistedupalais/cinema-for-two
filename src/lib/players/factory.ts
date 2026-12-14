@@ -3,9 +3,6 @@ import type { Player } from '../ports/player';
 import type { VideoSource } from '../protocol/schemas';
 import { ru } from '../i18n/ru';
 import { isVkEnabled } from './flags';
-import { VideoJsLocalPlayer } from './videojs-local';
-import { VkPlayer } from './vk';
-import { YouTubePlayer } from './youtube';
 
 export interface CreatePlayerOptions {
 	/** Mount point for DOM-based adapters (local MP4, YouTube, VK). */
@@ -47,13 +44,20 @@ export async function createPlayer(
 		return new FakePlayer(options.clock, { preset: source.type });
 	}
 
+	// One adapter per chunk: an MP4 room must not download the YouTube and VK players.
 	switch (source.type) {
-		case 'local_mp4':
+		case 'local_mp4': {
+			const { VideoJsLocalPlayer } = await import('./videojs-local');
 			return new VideoJsLocalPlayer({ host: options.host });
-		case 'youtube':
+		}
+		case 'youtube': {
+			const { YouTubePlayer } = await import('./youtube');
 			return new YouTubePlayer({ host: options.host });
-		case 'vk':
+		}
+		case 'vk': {
 			if (!isVkEnabled()) throw new PlayerFeatureDisabledError();
+			const { VkPlayer } = await import('./vk');
 			return new VkPlayer({ host: options.host });
+		}
 	}
 }
