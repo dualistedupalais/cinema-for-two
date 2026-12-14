@@ -531,6 +531,7 @@
 
 				<RoomMedia
 					{session}
+					onChooseSource={() => (activePanel = 'queue')}
 					onController={(controller: RoomMediaController) => {
 						mediaController = controller;
 					}}

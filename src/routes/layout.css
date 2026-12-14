@@ -144,6 +144,14 @@
 	background: var(--color-black);
 }
 
+/* Docked VK panel: in fullscreen the video takes the remaining height instead of a
+   fixed aspect ratio, and the panel stays below it. Unlayered to outrank utilities. */
+[data-fullscreen='true'] .cft-video-area {
+	aspect-ratio: auto;
+	flex: 1 1 0%;
+	min-height: 0;
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;

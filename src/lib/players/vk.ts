@@ -1,6 +1,7 @@
 import { ru } from '../i18n/ru';
 import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '../ports/player';
 import type { VideoSource } from '../protocol/schemas';
+import { VK_SEEK_JUMP_SEC } from './config';
 import { PlayerLoadError } from './errors';
 
 /** Official widget endpoints (dev.vk.ru/en/widgets/video). */
@@ -150,6 +151,8 @@ export class VkPlayer implements Player {
 	#status: PlayerStatus = 'idle';
 	#pendingSeek: number | null = null;
 	#seekOrigin: number | null = null;
+	/** Last `timeupdate` sample for native-seek detection: position and mono time. */
+	#lastTick: { position: number; monoMs: number } | null = null;
 	#lastDuration: number | null = null;
 	#adActive = false;
 	#awaitingDuration = false;
@@ -200,6 +203,7 @@ export class VkPlayer implements Player {
 		this.#loading = true;
 		this.#pendingSeek = null;
 		this.#seekOrigin = null;
+		this.#lastTick = null;
 		this.#lastDuration = null;
 		this.#adActive = false;
 		this.#awaitingDuration = false;
@@ -264,6 +268,7 @@ export class VkPlayer implements Player {
 		const target = Math.min(max, Math.max(0, Number.isFinite(positionSec) ? positionSec : 0));
 		this.#seekOrigin = this.getPosition();
 		this.#pendingSeek = target;
+		this.#lastTick = null;
 		// The API may not be ready yet; #finishLoad applies the pending target then.
 		this.#vk?.seek(target);
 	}
@@ -417,6 +422,7 @@ export class VkPlayer implements Player {
 		this.#awaitingDuration = false;
 		this.#loading = false;
 		this.#lastDuration = duration;
+		this.#lastTick = null;
 		this.#emit('duration', { duration });
 		this.#setStatus('ready');
 		this.#resolvePending();
@@ -433,6 +439,7 @@ export class VkPlayer implements Player {
 		this.#adActive = false;
 		this.#pendingSeek = null;
 		this.#seekOrigin = null;
+		this.#lastTick = null;
 		this.#emit('error', { code, message, recoverable });
 		this.#setStatus('error');
 		this.#rejectPending(error);
@@ -462,6 +469,7 @@ export class VkPlayer implements Player {
 			return;
 		}
 		if (this.#status === 'error') return;
+		const hadPendingSeek = this.#pendingSeek !== null;
 		if (this.#pendingSeek !== null) {
 			const position = this.getPosition();
 			const origin = this.#seekOrigin;
@@ -482,10 +490,46 @@ export class VkPlayer implements Player {
 			this.#lastDuration = duration;
 			this.#emit('duration', { duration });
 		}
+		// A sample taken during our own seek (confirmed or still pending) is not a
+		// user action; resuming tracking on the next tick also avoids the jump
+		// between the old and the target position reading as a native seek.
+		if (hadPendingSeek || this.#pendingSeek !== null) {
+			this.#lastTick = null;
+			return;
+		}
+		this.#trackNativeSeek();
 	};
+
+	/**
+	 * The widget offers no seek event: `timeupdate` jumps only by itself during a
+	 * seek. This runs only when no own seek is pending, so a jump the elapsed
+	 * playback time cannot explain is the user scrubbing VK's native bar
+	 * (docs/04-players.md §5).
+	 */
+	#trackNativeSeek(): void {
+		const position = this.getPosition();
+		const monoMs = performance.now();
+		const last = this.#lastTick;
+		this.#lastTick = { position, monoMs };
+		if (last === null || this.#adActive) return;
+		const elapsedSec = Math.max(0, (monoMs - last.monoMs) / 1000);
+		const expected = this.#status === 'playing' ? last.position + elapsedSec : last.position;
+		if (Math.abs(position - expected) <= VK_SEEK_JUMP_SEC) return;
+		this.#emit('seeked', { position });
+	}
+
+	/**
+	 * Play/pause/ad transitions move the position without a seek (e.g. an ad
+	 * resuming the content): restart tracking at the observed point, so only a
+	 * later unexplainable jump counts as a native seek.
+	 */
+	#markPositionDiscontinuity(): void {
+		this.#lastTick = { position: this.getPosition(), monoMs: performance.now() };
+	}
 
 	readonly #onStarted: VkEventListener = () => {
 		if (this.#isInactive()) return;
+		this.#markPositionDiscontinuity();
 		// During an ad or a seek, the widget's play state is not a user action.
 		if (this.#adActive) {
 			this.#setStatus('ad');
@@ -498,6 +542,7 @@ export class VkPlayer implements Player {
 
 	readonly #onPaused: VkEventListener = () => {
 		if (this.#isInactive()) return;
+		this.#markPositionDiscontinuity();
 		if (this.#adActive) {
 			this.#setStatus('ad');
 			return;
@@ -516,18 +561,21 @@ export class VkPlayer implements Player {
 
 	readonly #onEnded: VkEventListener = () => {
 		if (this.#isInactive()) return;
+		this.#markPositionDiscontinuity();
 		this.#adActive = false;
 		this.#setStatus('ended');
 	};
 
 	readonly #onAdStarted: VkEventListener = () => {
 		if (this.#isInactive()) return;
+		this.#markPositionDiscontinuity();
 		this.#adActive = true;
 		this.#setStatus('ad');
 	};
 
 	readonly #onAdCompleted: VkEventListener = () => {
 		if (this.#isInactive()) return;
+		this.#markPositionDiscontinuity();
 		this.#adActive = false;
 		// SyncEngine resyncs immediately when the playing status returns.
 		this.#setStatus('playing');

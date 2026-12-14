@@ -301,6 +301,72 @@ describe('VkPlayer adaptation details', () => {
 		player.destroy();
 	});
 
+	describe('native seek detection', () => {
+		it('reports a jump the elapsed playback time cannot explain', async () => {
+			const { player, api, load } = createHarness();
+			await load();
+			const seeked: number[] = [];
+			player.on('seeked', (event) => seeked.push(event.position));
+
+			// Normal playback: the position follows the wall clock, so nothing is reported.
+			api.player.time = 10;
+			api.player.emit('timeupdate');
+			api.player.time = 11;
+			api.player.emit('timeupdate');
+			expect(seeked).toEqual([]);
+
+			// VK's native bar has no seek event: only the position jump reveals it.
+			api.player.time = 90;
+			api.player.emit('timeupdate');
+			expect(seeked).toEqual([90]);
+			player.destroy();
+		});
+
+		it('ignores small drift, rewind noise and ad playback', async () => {
+			const { player, api, load } = createHarness();
+			await load();
+			const seeked: number[] = [];
+			player.on('seeked', (event) => seeked.push(event.position));
+
+			api.player.time = 30;
+			api.player.emit('timeupdate');
+			api.player.time = 31.5;
+			api.player.emit('timeupdate');
+			expect(seeked).toEqual([]);
+
+			api.player.emit('adStarted');
+			api.player.time = 120;
+			api.player.emit('timeupdate');
+			api.player.emit('adCompleted');
+			expect(seeked).toEqual([]);
+			expect(player.getStatus()).toBe('playing');
+			player.destroy();
+		});
+
+		it('does not mistake our own seek for a native one', async () => {
+			const { player, api, load } = createHarness();
+			await load();
+			const seeked: number[] = [];
+			player.on('seeked', (event) => seeked.push(event.position));
+
+			api.player.time = 10;
+			api.player.emit('timeupdate');
+			api.player.time = 11;
+			api.player.emit('timeupdate');
+
+			player.seek(80);
+			api.player.time = 80;
+			api.player.emit('timeupdate');
+			api.player.time = 81;
+			api.player.emit('timeupdate');
+			api.player.time = 82;
+			api.player.emit('timeupdate');
+
+			expect(seeked).toEqual([80]);
+			player.destroy();
+		});
+	});
+
 	it('maps widget errors to a recoverable player error', async () => {
 		const { player, api, load } = createHarness();
 		await load();

@@ -10,9 +10,11 @@
 		session: RoomSession;
 		/** Lets the room page drive the same controller (the queue publishes through it). */
 		onController?: (controller: RoomMediaController) => void;
+		/** Host-only recovery from a failed load: open the page's source picker. */
+		onChooseSource?: () => void;
 	}
 
-	let { session, onController }: Props = $props();
+	let { session, onController, onChooseSource }: Props = $props();
 
 	const controller = untrack(() => new RoomMediaController(session));
 
@@ -36,7 +38,12 @@
 </script>
 
 <div class="space-y-3">
-	<PlayerStage {controller} chat={session.chat} participantCount={session.members.length} />
+	<PlayerStage
+		{controller}
+		chat={session.chat}
+		participantCount={session.members.length}
+		{onChooseSource}
+	/>
 	<!-- A local-MP4 room is the only one where a viewer needs a file of their own. -->
 	{#if controller.isHost || session.roomState?.source?.type === 'local_mp4'}
 		<Mp4SourcePanel {controller} sourceType={session.roomState?.source?.type ?? null} />

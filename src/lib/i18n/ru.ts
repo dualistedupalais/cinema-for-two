@@ -127,6 +127,7 @@ export const ru = {
 		mediaError: 'Ошибка воспроизведения видео.',
 		retry: 'Повторить',
 		openSource: 'Открыть источник',
+		chooseAnotherSource: 'Выбрать другое видео',
 		invalidSource: 'Адаптер локального MP4 принимает только source.type = local_mp4.',
 		loadSuperseded: 'Загрузка видео была заменена другой.',
 		autoplayBlocked: 'Нажмите, чтобы продолжить.',

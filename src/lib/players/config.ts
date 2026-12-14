@@ -14,3 +14,10 @@ export const DURATION_WAIT_TIMEOUT_MS = 5000;
  * declared failed. A blocked iframe (CSP, extension) never fires an event.
  */
 export const YOUTUBE_LOAD_TIMEOUT_MS = 10_000;
+
+/**
+ * VK reports whole seconds and has no seek event, so a `timeupdate` position
+ * further than this from the extrapolated playback position is a native seek
+ * (docs/04-players.md §5). Below it lies timer drift, not a user action.
+ */
+export const VK_SEEK_JUMP_SEC = 3;

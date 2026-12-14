@@ -56,7 +56,7 @@ interface Player {
 | `softRate` | да | **нет** как sync policy, хотя API `setPlaybackRate` есть | **нет** |
 | `timePrecisionSec` | ~0.01 | ~0.01 | **1** (целые секунды) |
 | `hideNativeControls` | да (свои контролы) | да (`controls={false}`; app-rendered `media-*` controls) | **нет** (не гарантируется) |
-| `reliableSeekEvent` | да (`seeked`) | условно `seeked`, но `seeked` в списке API недостаточен; проверить `seeking→seeked→timeupdate`, `seek()` resolution и `currentTime` | **нет** (только `timeupdate`) |
+| `reliableSeekEvent` | да (`seeked`) | условно `seeked`, но `seeked` в списке API недостаточен; проверить `seeking→seeked→timeupdate`, `seek()` resolution и `currentTime` | **нет события**: нативный seek определяется по скачку `timeupdate` от ожидаемой позиции (порог 3 с) |
 | Реклама | нет | возможна (у каждого своя; события в IFrame API не документированы — эвристика) | есть (`adStarted`/`adCompleted`) |
 | Автозапуск | ограничения браузера | ограничения браузера; если после `play()` нет `play`/`playing` за таймаут — recoverable-сигнал `autoplay_blocked` (пакет 10.8.0 не отдаёт `onAutoplayBlocked` наружу) | ограничения браузера |
 | Допуск синхронизации (NFR) | ≤ 0.5 с | ≤ 0.5 с | ≤ 2 с |
@@ -108,7 +108,8 @@ interface Player {
 - Embed: `https://vk.ru/video_ext.php?oid=<ownerId>&id=<videoId>[&hash=<hash>]&js_api=1` (домен сверить; исторически `vk.com`). Параметр `js_api=1` обязателен для управления. Для непубличных видео нужен `hash` (ключ доступа выдаётся при экспорте); без него видео может не встроиться — показать подсказку.
 - JS API подключается динамически скриптом `videoplayer.js` с домена VK (внешний неверсионируемый код; загрузка при выборе VK-источника, не на старте). Домен скрипта и iframe — в CSP.
 - Ограничения, влияющие на дизайн: `getCurrentTime()`/`getDuration()` возвращают **целые секунды**; управления скоростью нет; события перемотки нет (только `timeupdate`); есть события рекламы (`adStarted`/`adCompleted`) → статус `ad`.
-- Нативные контролы скрыть нельзя: действия не-хоста внутри iframe откатываются (`SyncEngine`, §6.5 протокола), действия хоста внутри iframe превращаются в команды.
+- Нативные контролы скрыть нельзя: действия не-хоста внутри iframe откатываются (`SyncEngine`, §6.5 протокола), действия хоста внутри iframe превращаются в команды. Поэтому наши контролы VK-сцены выводятся **отдельной строкой под iframe** (`player-stage.svelte`, `docked`), чтобы не перекрывать нативную панель VK; выбор качества, субтитров и аудиодорожек остаётся в нативной шестерёнке VK.
+- Нативный seek (перетаскивание ползунка VK) события не даёт. Адаптер сравнивает позицию `timeupdate` с ожидаемой по прошедшему времени; скачок больше `VK_SEEK_JUMP_SEC = 3` с — это перемотка → событие `seeked` (источник — `VkPlayer`, дальше решает `SyncEngine`).
 - Виджет может не работать в Firefox и Safari (блокировщики/защита от трекинга): при таймауте инициализации (≈ 10 с) показать `error` с пояснением и советом открыть в Chrome/Edge.
 - Допуск синхронизации шире (см. §2 и протокол §6.3).
 
@@ -118,7 +119,9 @@ interface Player {
 - **Embed:** `https://vk.ru/video_ext.php?oid=<ownerId>&id=<videoId>[&hash=<hash>]&js_api=1` (домен подтверждён документацией; исторически `vk.com`). `js_api=1` обязателен для управления. Для непубличных видео нужен `hash`.
 - **Скрипт:** `https://vk.ru/js/api/videoplayer.js` загружается один раз и только при выборе VK-источника; неудачная загрузка не кэшируется. Домен скрипта и iframe — в CSP (`docs/06` §3).
 - **События → контракт:** `inited` → `ready` (+`duration`); `started`/`resumed` → `playing` + `play` (во время рекламы или перемотки обновляется только статус, без `play`/`pause`, чтобы не рождались ложные команды); `paused` → `paused` + `pause` (кроме позиции у конца); `ended` → `ended`; `timeupdate` → подтверждение перемотки/обновление duration; `adStarted` → `ad`; `adCompleted` → `playing`; `error` → recoverable `error`.
-- **Ограничения:** `getCurrentTime()`/`getDuration()` возвращают **целые секунды**; управления скоростью нет (`setRate` — намеренный no-op, `softRate=false`); события перемотки нет (подтверждение по `timeupdate` с допуском 1 с); нативные контролы не скрываются.
+- **Ограничения:** `getCurrentTime()`/`getDuration()` возвращают **целые секунды**; управления скоростью нет (`setRate` — намеренный no-op, `softRate=false`); события перемотки нет (подтверждение по `timeupdate` с допуском 1 с); нативные контролы не скрываются, поэтому панель приложения рисуется под iframe, а не поверх него.
+- **Нативный seek:** на `timeupdate` адаптер хранит последнюю позицию и моно-время и сравнивает новую позицию с ожидаемой (`last + elapsed` при `playing`, иначе `last`). Отклонение больше `VK_SEEK_JUMP_SEC` вне рекламы, загрузки и собственной перемотки → `seeked { position }`. Сэмплы во время собственной перемотки и после событий `started`/`paused`/`ended`/рекламы только переставляют базу, поэтому эхо собственной команды не превращается в пользовательский seek.
+- **Ошибка загрузки:** оверлей ошибки даёт хосту кнопку «Выбрать другое видео» (`onChooseSource` из страницы комнаты открывает панель источников); смена источника идёт обычной командой `set_source`, комнату пересоздавать не нужно. Гость видит «Повторить» и «Открыть источник».
 - **Ошибки:** таймаут инициализации ≈ 10 с (покрывает и зависшую загрузку `videoplayer.js`) → `init_timeout` с подсказкой про Firefox/Safari и защиту от трекинга; ошибка загрузки скрипта → `vk_script_failed`; ошибка инициализации виджета (`VideoPlayer()`, подписка на события) → `vk_init_failed` (recoverable, не выдаётся за сетевую); прямая трансляция (нет конечной duration) → `live_unsupported`; ошибка виджета → `vk_playback_error` (recoverable).
 - **Флаг:** при `PUBLIC_FEATURE_VK != "1"` фабрика отклоняет VK с `PlayerFeatureDisabledError` (`vk_feature_disabled`); UI не должен предлагать источник. Серверная Zod-валидация VK-источника включена всегда.
 
@@ -148,7 +151,7 @@ interface Player {
 | `files/duration.ts` | `readMediaDuration` на временном `<video>` с таймаутом и освобождением ресурсов |
 | `hooks/fullscreen.svelte.ts` | `FullscreenController`: native + CSS-fallback, Escape, восстановление `body.overflow` |
 | `components/room/room-media.svelte` | Композиция: `RoomMediaController`, сцена, выбор источника (только хост), MP4-панель |
-| `components/room/player-stage.svelte` | Контейнер сцены (цель fullscreen), монтирование адаптера, статус (`role="status"`), ошибка (`role="alert"`), оверлей автозапуска, горячие клавиши |
+| `components/room/player-stage.svelte` | Контейнер сцены (цель fullscreen), монтирование адаптера, статус (`role="status"`), ошибка (`role="alert"`) с переходом хоста к выбору другого источника, оверлей автозапуска, горячие клавиши; для VK панель управления вынесена строкой под iframe |
 | `components/room/player-controls.svelte` | Нативные `<input type="range">`; хост — play/pause и seek, все — громкость/mute/fullscreen; подписи `aria-label`/`aria-pressed` |
 
 | `components/room/mp4-source-panel.svelte` | Выбор файла (хост или гость в MP4-комнате), статусы, `mismatch` → «Всё равно использовать», подсказка конвертации, повторный выбор |
