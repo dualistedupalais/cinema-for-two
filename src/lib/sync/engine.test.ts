@@ -512,6 +512,51 @@ describe('SyncEngine command queue', () => {
 		expect(claimHost).toHaveBeenCalledWith(roomId);
 		expect(notices).not.toContain('command_failed');
 		expect(notices).not.toContain('not_eligible');
+
+		// A refusal is retried only once the remaining server-side window has passed.
+		clock.advance(HOST_ABSENT_SERVER_MS - HOST_ABSENT_CLAIM_MS - 1);
+		await engine.tick();
+		await flush();
+		expect(claimHost).toHaveBeenCalledTimes(1);
+
+		clock.advance(1);
+		await engine.tick();
+		await flush();
+		expect(claimHost).toHaveBeenCalledTimes(2);
+	});
+
+	it('a failed ended-pause retry cannot deadlock the state queue', async () => {
+		const clock = new FakeClock();
+		const player = new FakePlayer(clock, { durationSec: 60 });
+		const { engine, transport } = makeEngine({ clock, player });
+		let pauseAttempts = 0;
+		vi.spyOn(transport, 'applyCommand').mockImplementation((_roomId, _version, command) => {
+			if (command.type !== 'pause') return Promise.resolve(conflict());
+			pauseAttempts += 1;
+			if (pauseAttempts === 1) return Promise.reject(new Error('network down'));
+			// A confirmed state from the server: applying it from inside the pump is what
+			// used to close the cycle tick -> handleEnded -> pump -> applyState -> tick.
+			return Promise.resolve({
+				ok: true,
+				state: makeState({ version: 3, status: 'playing', anchorAtMs: clock.mono() }),
+				serverNowMs: clock.mono()
+			});
+		});
+		await engine.applyState(makeState({ version: 1, status: 'playing', anchorAtMs: clock.mono() }));
+
+		player.simulateEnded();
+		await flush();
+		expect(pauseAttempts).toBe(1);
+
+		clock.advance(SEEK_COOLDOWN_MS);
+		const settled: string[] = [];
+		void engine
+			.applyState(makeState({ version: 2, status: 'playing', anchorAtMs: clock.mono() }))
+			.then(() => settled.push('applied'));
+		for (let i = 0; i < 200; i += 1) await Promise.resolve();
+
+		expect(settled).toEqual(['applied']);
+		expect(pauseAttempts).toBe(2);
 	});
 });
 
