@@ -500,10 +500,13 @@ describe('RoomMediaController', () => {
 	});
 
 	it('publishes an idle presence when the stage detaches', async () => {
-		const { clock, session } = await hostRoom();
+		const { clock, transport, session, roomId } = await hostRoom();
+		await transport.applyCommand(roomId, 0, { type: 'set_source', source: LOCAL_SOURCE });
+		await flushMicrotasks();
 		const { controller, players } = harness(session, clock);
 		controller.attach(fakeHost());
 		await controller.syncSource(LOCAL_SOURCE);
+		await flushMicrotasks();
 		players[0]!.setStatus('playing');
 
 		const presence = vi.spyOn(session, 'updateLocalPresence');

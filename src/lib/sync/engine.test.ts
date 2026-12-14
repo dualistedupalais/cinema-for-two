@@ -131,6 +131,8 @@ async function correctionEngine(
 describe('SyncEngine correction', () => {
 	it('paused: seeks when drift exceeds ignoreBelow and pauses a playing player', async () => {
 		const seeking = await correctionEngine('paused', 10, 1);
+		// Loading the source already ran a tick that sought; its cooldown has to pass first.
+		seeking.clock.advance(SEEK_COOLDOWN_MS);
 		await seeking.engine.tick();
 		expect(seeking.seek).toHaveBeenCalledWith(10);
 		seeking.engine.destroy();
@@ -143,6 +145,8 @@ describe('SyncEngine correction', () => {
 
 	it('paused: a seek starts a cooldown so it is not repeated every tick', async () => {
 		const made = await correctionEngine('paused', 10, 1);
+		// The tick that ran while the source loaded already seeked; wait out its cooldown.
+		made.clock.advance(SEEK_COOLDOWN_MS);
 		await made.engine.tick();
 		expect(made.seek).toHaveBeenCalledOnce();
 		made.seek.mockClear();
