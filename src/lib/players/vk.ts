@@ -1,7 +1,7 @@
 import { ru } from '../i18n/ru';
 import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '../ports/player';
 import type { VideoSource } from '../protocol/schemas';
-import { VK_SEEK_JUMP_SEC } from './config';
+import { VK_SEEK_CONFIRM_TIMEOUT_MS, VK_SEEK_JUMP_SEC } from './config';
 import { PlayerLoadError } from './errors';
 
 /** Official widget endpoints (dev.vk.ru/en/widgets/video). */
@@ -150,6 +150,9 @@ export class VkPlayer implements Player {
 	#loading = false;
 	#status: PlayerStatus = 'idle';
 	#pendingSeek: number | null = null;
+	#pendingSeekAt = 0;
+	/** The position this client asked for: a jump landing there is our seek, not a user scrub. */
+	#ownSeekTarget: number | null = null;
 	#seekOrigin: number | null = null;
 	/** Last `timeupdate` sample for native-seek detection: position and mono time. */
 	#lastTick: { position: number; monoMs: number } | null = null;
@@ -268,6 +271,8 @@ export class VkPlayer implements Player {
 		const target = Math.min(max, Math.max(0, Number.isFinite(positionSec) ? positionSec : 0));
 		this.#seekOrigin = this.getPosition();
 		this.#pendingSeek = target;
+		this.#pendingSeekAt = performance.now();
+		this.#ownSeekTarget = target;
 		this.#lastTick = null;
 		// The API may not be ready yet; #finishLoad applies the pending target then.
 		this.#vk?.seek(target);
@@ -469,6 +474,16 @@ export class VkPlayer implements Player {
 			return;
 		}
 		if (this.#status === 'error') return;
+		// A seek the widget never applied must not keep the confirmation open forever: it
+		// would swallow every later sample and the play/pause events below it.
+		if (
+			this.#pendingSeek !== null &&
+			performance.now() - this.#pendingSeekAt > VK_SEEK_CONFIRM_TIMEOUT_MS
+		) {
+			this.#pendingSeek = null;
+			this.#seekOrigin = null;
+			this.#lastTick = null;
+		}
 		const hadPendingSeek = this.#pendingSeek !== null;
 		if (this.#pendingSeek !== null) {
 			const position = this.getPosition();
@@ -512,9 +527,18 @@ export class VkPlayer implements Player {
 		const last = this.#lastTick;
 		this.#lastTick = { position, monoMs };
 		if (last === null || this.#adActive) return;
+		const deltaSec = position - last.position;
 		const elapsedSec = Math.max(0, (monoMs - last.monoMs) / 1000);
-		const expected = this.#status === 'playing' ? last.position + elapsedSec : last.position;
-		if (Math.abs(position - expected) <= VK_SEEK_JUMP_SEC) return;
+		// Both checks matter. A stalled widget (buffering, background tab) keeps the position
+		// and skips `timeupdate`, so the wall clock alone would call it a seek backwards; and
+		// sparse but honest ticks move the position by more than the threshold on their own.
+		if (Math.abs(deltaSec) <= VK_SEEK_JUMP_SEC) return;
+		if (Math.abs(deltaSec - elapsedSec) <= VK_SEEK_JUMP_SEC) return;
+		if (this.#ownSeekTarget !== null) {
+			const ours = Math.abs(position - this.#ownSeekTarget) <= SEEK_CONFIRM_TOLERANCE_SEC;
+			this.#ownSeekTarget = null;
+			if (ours) return;
+		}
 		this.#emit('seeked', { position });
 	}
 

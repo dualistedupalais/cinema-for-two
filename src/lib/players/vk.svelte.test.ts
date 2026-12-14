@@ -365,6 +365,78 @@ describe('VkPlayer adaptation details', () => {
 			expect(seeked).toEqual([80]);
 			player.destroy();
 		});
+
+		it('ignores a stalled widget instead of reporting a seek backwards', async () => {
+			const { player, api, load } = createHarness();
+			await load();
+			const seeked: number[] = [];
+			player.on('seeked', (event) => seeked.push(event.position));
+			const now = vi.spyOn(performance, 'now');
+
+			// Playing, so the wall clock is the reference the stall will contradict.
+			api.player.time = 40;
+			await player.play();
+			api.player.emit('timeupdate');
+			// Buffering or a background tab: `timeupdate` stops while the wall clock runs on.
+			now.mockReturnValue(performance.now() + 12_000);
+			api.player.time = 40;
+			api.player.emit('timeupdate');
+			now.mockReturnValue(performance.now() + 24_000);
+			api.player.time = 41;
+			api.player.emit('timeupdate');
+
+			expect(seeked).toEqual([]);
+			now.mockRestore();
+			player.destroy();
+		});
+
+		it('ignores sparse but honest ticks that move further than the threshold', async () => {
+			const { player, api, load } = createHarness();
+			await load();
+			const seeked: number[] = [];
+			player.on('seeked', (event) => seeked.push(event.position));
+			const now = vi.spyOn(performance, 'now');
+
+			api.player.time = 10;
+			api.player.emit('timeupdate');
+			now.mockReturnValue(performance.now() + 5_000);
+			api.player.time = 15;
+			api.player.emit('timeupdate');
+
+			expect(seeked).toEqual([]);
+			now.mockRestore();
+			player.destroy();
+		});
+
+		it('reopens detection when the widget never applied our seek', async () => {
+			const { player, api, load } = createHarness();
+			await load();
+			const seeked: number[] = [];
+			player.on('seeked', (event) => seeked.push(event.position));
+			const now = vi.spyOn(performance, 'now');
+
+			// The widget swallows the seek: no position change, no event.
+			api.player.seek = (time: number) => {
+				api.player.seekCalls.push(time);
+			};
+			api.player.time = 10;
+			api.player.emit('timeupdate');
+			player.seek(90);
+			expect(seeked).toEqual([]);
+
+			// Past the confirmation deadline the pending seek is dropped, not kept forever.
+			now.mockReturnValue(performance.now() + 6_000);
+			api.player.emit('timeupdate');
+			// A later user scrub is still reported (the amounts here are far from both the
+			// observed position and the abandoned target).
+			api.player.time = 300;
+			now.mockReturnValue(performance.now() + 12_000);
+			api.player.emit('timeupdate');
+
+			expect(seeked).toEqual([300]);
+			now.mockRestore();
+			player.destroy();
+		});
 	});
 
 	it('maps widget errors to a recoverable player error', async () => {

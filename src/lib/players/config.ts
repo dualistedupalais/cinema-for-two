@@ -21,3 +21,10 @@ export const YOUTUBE_LOAD_TIMEOUT_MS = 10_000;
  * (docs/04-players.md §5). Below it lies timer drift, not a user action.
  */
 export const VK_SEEK_JUMP_SEC = 3;
+
+/**
+ * How long a requested seek may stay unconfirmed. The widget reports whole seconds, so a
+ * seek it silently drops (or a stalled load) must not block confirmation and status changes
+ * forever (docs/04-players.md §5).
+ */
+export const VK_SEEK_CONFIRM_TIMEOUT_MS = 5000;
