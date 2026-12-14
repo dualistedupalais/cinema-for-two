@@ -1,7 +1,13 @@
 import { ru } from '../i18n/ru';
 import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '../ports/player';
 import type { VideoSource } from '../protocol/schemas';
-import { VK_SEEK_CONFIRM_TIMEOUT_MS, VK_SEEK_JUMP_SEC } from './config';
+import {
+	PLAYER_END_TOLERANCE_SEC,
+	VK_INIT_TIMEOUT_MS,
+	VK_SEEK_CONFIRM_TIMEOUT_MS,
+	VK_SEEK_CONFIRM_TOLERANCE_SEC,
+	VK_SEEK_JUMP_SEC
+} from './config';
 import { PlayerLoadError } from './errors';
 
 /** Official widget endpoints (dev.vk.ru/en/widgets/video). */
@@ -18,9 +24,6 @@ export const VK_CAPABILITIES: PlayerCapabilities = {
 	hideNativeControls: false,
 	reliableSeekEvent: false
 };
-
-const INIT_TIMEOUT_MS = 10_000;
-const SEEK_CONFIRM_TOLERANCE_SEC = 1;
 
 export interface VkPlayerState {
 	state?: string;
@@ -175,7 +178,7 @@ export class VkPlayer implements Player {
 		this.#host = options.host ?? null;
 		this.#injectedApi = options.api ?? null;
 		this.#apiLoader = options.apiLoader ?? null;
-		this.#initTimeoutMs = options.initTimeoutMs ?? INIT_TIMEOUT_MS;
+		this.#initTimeoutMs = options.initTimeoutMs ?? VK_INIT_TIMEOUT_MS;
 		if (options.iframe) {
 			this.#iframe = options.iframe;
 			this.#ownsIframe = false;
@@ -234,15 +237,13 @@ export class VkPlayer implements Player {
 		try {
 			this.#vk = api.VideoPlayer(this.#iframe);
 			this.#bind();
-			// `inited` can fire before the listener exists; recover if the widget
-			// is already ready. Deferred so a synchronous superseding load still
-			// wins, and guarded so a stale attach cannot finish a newer load.
-			if (this.#vk.getDuration() > 0) {
-				queueMicrotask(() => {
-					if (this.#destroyed || generation !== this.#loadGeneration || !this.#loading) return;
-					this.#onInited();
-				});
-			}
+			// `inited` can fire before the listener exists; probe unconditionally.
+			// `#onInited` itself handles a still-zero duration (waits for it), and a
+			// guarded microtask lets a synchronous superseding load win.
+			queueMicrotask(() => {
+				if (this.#destroyed || generation !== this.#loadGeneration || !this.#loading) return;
+				this.#onInited();
+			});
 		} catch {
 			// The script loaded, so this is not a network problem: the widget API
 			// failed to initialize (blocked iframe, broken widget).
@@ -482,6 +483,7 @@ export class VkPlayer implements Player {
 		) {
 			this.#pendingSeek = null;
 			this.#seekOrigin = null;
+			this.#ownSeekTarget = null;
 			this.#lastTick = null;
 		}
 		const hadPendingSeek = this.#pendingSeek !== null;
@@ -491,11 +493,12 @@ export class VkPlayer implements Player {
 			// Integer seconds cannot show a move for sub-second targets; only
 			// require a moved position when the target is meaningfully far.
 			const mustMove =
-				origin !== null && Math.abs(this.#pendingSeek - origin) > SEEK_CONFIRM_TOLERANCE_SEC;
+				origin !== null && Math.abs(this.#pendingSeek - origin) > VK_SEEK_CONFIRM_TOLERANCE_SEC;
 			const moved = !mustMove || position !== origin || position === this.#pendingSeek;
-			if (moved && Math.abs(position - this.#pendingSeek) <= SEEK_CONFIRM_TOLERANCE_SEC) {
+			if (moved && Math.abs(position - this.#pendingSeek) <= VK_SEEK_CONFIRM_TOLERANCE_SEC) {
 				this.#pendingSeek = null;
 				this.#seekOrigin = null;
+				this.#ownSeekTarget = null;
 				this.#emit('seeked', { position });
 				this.#setStatus(this.#vk?.getState() === 'playing' ? 'playing' : 'paused');
 			}
@@ -535,7 +538,7 @@ export class VkPlayer implements Player {
 		if (Math.abs(deltaSec) <= VK_SEEK_JUMP_SEC) return;
 		if (Math.abs(deltaSec - elapsedSec) <= VK_SEEK_JUMP_SEC) return;
 		if (this.#ownSeekTarget !== null) {
-			const ours = Math.abs(position - this.#ownSeekTarget) <= SEEK_CONFIRM_TOLERANCE_SEC;
+			const ours = Math.abs(position - this.#ownSeekTarget) <= VK_SEEK_CONFIRM_TOLERANCE_SEC;
 			this.#ownSeekTarget = null;
 			// The engine issued this seek, so it needs no echo: reporting it would arrive
 			// after the engine's echo window (whole seconds) and read as a user scrub.
@@ -575,7 +578,7 @@ export class VkPlayer implements Player {
 		}
 		if (this.#pendingSeek !== null) return;
 		const duration = this.getDuration();
-		const atEnd = duration !== null && this.getPosition() >= duration - 1;
+		const atEnd = duration !== null && this.getPosition() >= duration - PLAYER_END_TOLERANCE_SEC;
 		if (atEnd) {
 			// A natural end pauses before `ended`; do not turn it into a command.
 			this.#setStatus('paused');
