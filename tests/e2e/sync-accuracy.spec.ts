@@ -253,16 +253,20 @@ test.describe('sync accuracy', () => {
 				await expect(guest.page.getByTestId('room-reconnecting')).toHaveCount(0, {
 					timeout: RECOVERY_TIMEOUT_MS
 				});
-				await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {
-					timeout: RECOVERY_TIMEOUT_MS
-				});
 
 				// A new anchor proves the snapshot landed; the stale local state would not move it.
+				// The status is checked after this proof: during a slow recovery the room is still
+				// `syncing` (the reconnect banner is already gone), so waiting on the text first
+				// would race the snapshot on slow browsers.
 				await expect
 					.poll(async () => (await readGuestReference(guest.page))?.anchorPosition ?? 0, {
 						timeout: RECOVERY_TIMEOUT_MS
 					})
 					.toBeGreaterThanOrEqual(SEEK_DURING_OUTAGE_SEC);
+
+				await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {
+					timeout: RECOVERY_TIMEOUT_MS
+				});
 
 				await expect
 					.poll(() => referenceGapSec(guest.page), {
