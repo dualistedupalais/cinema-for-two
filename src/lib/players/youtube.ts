@@ -5,6 +5,7 @@ import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '.
 import type { VideoSource } from '../protocol/schemas';
 import {
 	DURATION_WAIT_TIMEOUT_MS,
+	PLAYER_END_TOLERANCE_SEC,
 	PLAY_CONFIRM_TIMEOUT_MS,
 	SEEK_CONFIRM_TOLERANCE_SEC,
 	YOUTUBE_LOAD_TIMEOUT_MS
@@ -283,7 +284,8 @@ export class YouTubePlayer implements Player {
 		if (!Number.isFinite(rate) || rate <= 0) {
 			throw new RangeError('YouTubePlayer rate must be positive');
 		}
-		this.#element.playbackRate = rate;
+		// The iframe API is only verified for 0.25–2 in 0.05 steps (docs/04-players.md §4).
+		this.#element.playbackRate = Math.min(2, Math.max(0.25, Math.round(rate / 0.05) * 0.05));
 	}
 
 	setMuted(muted: boolean): void {
@@ -556,7 +558,7 @@ export class YouTubePlayer implements Player {
 		if (this.#destroyed || this.#loading) return;
 		if (this.#expectedPlaying && !this.#seeking) {
 			const duration = this.getDuration();
-			const atEnd = duration !== null && this.getPosition() >= duration - 1;
+			const atEnd = duration !== null && this.getPosition() >= duration - PLAYER_END_TOLERANCE_SEC;
 			if (!atEnd) {
 				// We did not ask for this pause, so it is probably an ad. Ads are
 				// not exposed by the iframe API (docs/04-players.md §4).
