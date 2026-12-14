@@ -2,13 +2,13 @@
 
 Веб-приложение для синхронного просмотра видео: участники заходят в комнату по ссылке, и воспроизведение (пауза, перемотка, смена видео) синхронизируется у всех. Видео не загружается на сервер: источники — YouTube, VK Видео и локальный MP4-файл у каждого участника.
 
-> **Статус: каркас + БД-фундамент + протокол + ядро синхронизации + транспорт и сессия комнаты + плееры MP4/YouTube/VK (флаг) + вход в комнату + плеер комнаты и чат.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, порты, `ClockSync`, `SyncEngine`, `SupabaseTransport`, `RoomSession`, `FakeClock`, `FakePlayer`, `FakeTransport`, адаптер локального MP4 (Video.js 10, отпечаток файла, фабрика), адаптер YouTube (`<youtube-video>`, парсер ссылок, контрактные тесты) и адаптер VK Видео (виджет + JS API за флагом `PUBLIC_FEATURE_VK`) реализованы; UI входа (создание комнаты, вход по ссылке, статусы и переподключение) готов, в комнате работают плеер с управлением хостом, список участников с presence и эфемерный чат (`ChatStore`: лимиты длины/частоты, фильтр флуда, без истории). Остальная бизнес-логика ещё нет. Остальные документы фиксируют **целевое состояние** и нормативные правила. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
+> **Статус: каркас + БД-фундамент + протокол + ядро синхронизации + транспорт и сессия комнаты + плееры MP4/YouTube/VK (флаг) + вход в комнату + плеер комнаты и чат.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, порты, `ClockSync`, `SyncEngine`, `SupabaseTransport`, `RoomSession`, `FakeClock`, `FakePlayer`, `FakeTransport`, адаптер локального MP4 (Video.js 10, отпечаток файла, фабрика), адаптер YouTube (`<youtube-video>`, парсер ссылок, контрактные тесты) и адаптер VK Видео (виджет + JS API за флагом `PUBLIC_FEATURE_VK`) реализованы; UI входа (создание комнаты, вход по ссылке, статусы и переподключение) готов, в комнате работают плеер с управлением хостом, список участников с presence и эфемерный чат (`ChatStore`: лимиты длины/частоты, фильтр флуда, без истории). Функциональность MVP по роадмапу закрыта; публичный запуск не выполнен. Остальные документы фиксируют нормативные правила и целевое состояние. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
 
 **Публичный запуск: не выполнен.**
 
 ## Возможности MVP
 
-- Комната по ссылке-токену `/r/<token>`, до N участников (по умолчанию 8, задаётся при создании, максимум 20).
+- Комната по ссылке-токену `/r/<token>` ровно на двоих участников.
 - Управляет воспроизведением **хост** (создатель комнаты); остальные смотрят. Управление можно передать другому участнику.
 - Источники: YouTube, VK Видео (за feature flag), локальный MP4 (у каждого свой файл, совпадение проверяется по отпечатку).
 - Живой чат без хранения истории.
@@ -38,7 +38,7 @@ npm run dev
 ```bash
 npm run check         # типы — агент запускает в конце задачи
 npm run lint          # ESLint + Prettier — агент запускает в конце задачи
-npm run verify        # по запросу: check + lint + test:unit + build + проверка бандла
+npm run verify        # по запросу: check + lint + test:unit + test:soak + build + проверка бандла
 npm run verify:full   # по запросу: + test:db (pgTAP) + test:integration + test:e2e (Playwright)
 ```
 
@@ -74,8 +74,8 @@ npm run verify:full   # по запросу: + test:db (pgTAP) + test:integratio
 | `sync` (ClockSync, SyncEngine) | ✅ |
 | `transport` + `rooms` (сессия, переподключение) | ✅ `SupabaseTransport` (private Realtime, Zod, RPC, presence), `RoomSession` (вход «подписка → буфер → снимок», восстановление, автопередача хоста), production `Clock` и подключение сессии к маршрутам; unit + integration |
 | `players` (MP4, YouTube, VK) | ✅ MP4, YouTube, VK (флаг): Video.js 10 адаптеры, отпечаток файла, парсеры ссылок YouTube/VK, VK-виджет + JS API за `PUBLIC_FEATURE_VK`, фабрика, контрактный набор тестов, таймауты загрузки |
-| UI (главная, комната, чат) | ✅ Вход и сессия комнаты ✅ (`ensureSession` с backoff на 429, создание/вход по ссылке, ник/название/лимит, статусы `syncing`/`online`/`reconnecting`/`closed`, копирование ссылки, pagehide/online/visibility); плеер комнаты ✅ (`RoomMediaController`: сцена, хост-управление play/pause/seek, громкость/mute, fullscreen native + CSS-fallback, выбор источника YouTube/VK, MP4-поток с отпечатком и «Всё равно использовать», передача хоста); чат ✅ (`ChatStore`: лимиты длины/частоты, фильтр флуда, без истории) и участники с presence (`mergeParticipants`, статусы файла/плеера, `catching_up`) |
+| UI (главная, комната, чат) | ✅ Вход и сессия комнаты ✅ (`ensureSession` с backoff на 429, создание/вход по ссылке, ник, статусы `syncing`/`online`/`reconnecting`/`closed`, копирование ссылки, pagehide/online/visibility); плеер комнаты ✅ (`RoomMediaController`: сцена, хост-управление play/pause/seek, громкость/mute, fullscreen native + CSS-fallback, выбор источника YouTube/VK, MP4-поток с отпечатком и «Всё равно использовать», передача хоста); чат ✅ (`ChatStore`: лимиты длины/частоты, фильтр флуда, без истории) и участники с presence (`mergeParticipants`, статусы файла/плеера, `catching_up`) |
 | E2E и устойчивость (Chromium, Firefox, WebKit) | ✅ `room-entry.spec.ts`: создание, вход вторым участником, поздний вход, `room_full`, закрытая комната, переподключение; `room-player.spec.ts`: MP4-совпадение/несовпадение, смена источника, не-хост, fullscreen, повторный выбор файла, передача хоста; `room-chat.spec.ts`: доставка, HTML как текст, лимит частоты, отсутствие истории и повтора, presence; `sync-accuracy.spec.ts`: точность ≤0.7 с, обрыв 20 с, visibility; `csp.spec.ts`: CSP без нарушений на входе/публикации/play; `a11y.spec.ts`: axe WCAG A/AA, клавиатура, 3 вьюпорта; soak — `tests/soak/`; `108` тестов × 3 проекта Playwright |
-| Деплой, CSP, observability (no external telemetry) | ✅ CSP (`sveltekit({ csp })`, enforced) + `vercel.json` (SPA-rewrite, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), проверка прод-сборки `check:bundle`, локальная наблюдаемость `?debug=1` с санитизацией (без сети и внешней телеметрии); квота `create_room`; осталось создать prod-проекты Supabase/Vercel — нужен access token владельца |
+| Деплой, CSP, observability (no external telemetry) | ✅ CSP (`sveltekit({ csp })`, enforced) + `vercel.json` (SPA-rewrite, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), проверка прод-сборки `check:bundle`, локальная наблюдаемость `?debug=1` с санитизацией (без сети и внешней телеметрии); квота `create_room`; prod-проекты Supabase/Vercel развёрнуты, публичный запуск не выполнен |
 
 Обновляйте таблицу в том же PR, где закрывается задача.
