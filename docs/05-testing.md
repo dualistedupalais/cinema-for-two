@@ -92,7 +92,7 @@
 |---|---|---|
 | R-1 | p95 расхождения ≤ 0.5 с (MP4/YouTube), ≤ 2 с (VK) за 10 мин | `test:soak` — измерено: p50 ≈ 0.000, p95 ≈ 0.002 с, p99 ≤ 1 с |
 | R-2 | Восстановление после обрыва ≤ 5 с | e2e №6: `sync-accuracy.spec.ts`, реальный обрыв 20 с |
-| R-3 | Все сценарии e2e зелёные в CI (Chromium); smoke на Firefox и WebKit | CI: три проекта Playwright, один набор спеков |
+| R-3 | Все сценарии e2e зелёные в CI (Chromium); smoke на Firefox и WebKit | CI гоняет полный набор в трёх проектах (`chromium`, `firefox`, `webkit`); фактически 108/108 |
 | R-4 | pgTAP зелёный; `get_advisors` (security) без критичных замечаний | CI + Supabase MCP |
 | R-5 | Ручная матрица физических устройств проверена или residual risk принят владельцем перед анонсом (merge не блокирует) | `06-deployment.md` §8 |
 | R-6 | Токен комнаты не попадает в console/logs/telemetry (проверено аудитом); no external telemetry | T5.4 |
