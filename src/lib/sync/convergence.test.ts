@@ -85,6 +85,7 @@ describe('SyncEngine convergence simulation', () => {
 		const samples: number[] = [];
 		let nextSampleMs = WARMUP_MS;
 		let nextClockMeasureMs = 0;
+		let driftInjected = false;
 		const ppm = [-200, 0, 200];
 
 		for (let elapsed = 0; elapsed < TOTAL_MS; elapsed += STEP_MS) {
@@ -93,6 +94,12 @@ describe('SyncEngine convergence simulation', () => {
 				clientClocks[i]!.advance(STEP_MS * (1 + ppm[i]! / 1_000_000));
 			}
 			await flush();
+
+			// A real adapter drift: without correction this stays 2 s off until the end.
+			if (!driftInjected && elapsed >= WARMUP_MS + 60_000) {
+				driftInjected = true;
+				players[1]!.simulateDrift(2);
+			}
 
 			if (elapsed >= nextClockMeasureMs) {
 				for (let i = 0; i < syncs.length; i += 1) {
@@ -111,14 +118,13 @@ describe('SyncEngine convergence simulation', () => {
 			}
 		}
 
-		const p50 = percentile(samples, 50);
 		const p95 = percentile(samples, 95);
-		const p99 = percentile(samples, 99);
-		console.log(
-			`SyncEngine convergence p50=${p50.toFixed(3)} p95=${p95.toFixed(3)} p99=${p99.toFixed(3)} samples=${samples.length}`
-		);
 		expect(samples.length).toBeGreaterThan(1000);
 		expect(p95).toBeLessThanOrEqual(0.5);
+		// The injected drift was actually corrected by the engine, not just diluted by time.
+		expect(driftInjected).toBe(true);
+		expect(players[1]!.calls.seek + players[1]!.calls.setRate).toBeGreaterThan(0);
+		expect(samples.at(-1) ?? Number.POSITIVE_INFINITY).toBeLessThan(0.3);
 
 		for (const engine of engines) engine.destroy();
 	}, 30_000);

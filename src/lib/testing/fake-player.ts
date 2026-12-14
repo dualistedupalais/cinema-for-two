@@ -259,6 +259,14 @@ export class FakePlayer implements Player {
 		this.emit('duration', { duration: durationSec });
 	}
 
+	/** Test hook: the adapter's position drifts by `deltaSec` without any user event. */
+	simulateDrift(deltaSec: number): void {
+		this.pauseProgress();
+		this.positionSec = Math.max(0, this.positionSec + deltaSec);
+		this.playingSincePosition = this.positionSec;
+		this.playingSinceMs = this.clock.mono();
+	}
+
 	private pauseProgress(): void {
 		if (this.statusValue === 'playing') {
 			this.positionSec = this.getPosition();
