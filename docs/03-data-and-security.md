@@ -34,6 +34,7 @@ create table public.room_members (
   primary key (room_id, user_id)
 );
 create index room_members_user_idx on public.room_members (user_id);
+create index room_members_room_last_seen_idx on public.room_members (room_id, last_seen_at);
 
 -- Состояние воспроизведения (одна строка на комнату)
 create table public.room_state (
@@ -109,18 +110,18 @@ create policy "room members write live" on realtime.messages
 
 Политики исполняются от `authenticated`, поэтому `execute` на `is_room_member` и `realtime_topic_room_id` выдан только этой роли (у `public` и `anon` отозван).
 
-**Supabase CLI / local:** в проверенном Supabase CLI 2.122.1 `[realtime]` **не содержит ключа private-only**. `[realtime] enabled = true` в `supabase/config.toml` не доказывает private-only. Для hosted/linked project применить Realtime Settings или CLI `config push`, где поддерживается (`config push` отправляет весь объявленный `config.toml` — не запускать его, пока в файле есть локальные отличия вроде `[auth.rate_limit]`, см. `docs/06-deployment.md` §4); иначе отдельным шагом через MCP/API (агент; `PATCH /v1/projects/{ref}/config/realtime` с `{"private_only": true}`, доступ разрешён `AGENTS.md` §10). Не добавлять несуществующий `[realtime].private_only`. Local private-only проверяется интеграционным тестом публичного отказа + успеха private-члена.
+**Supabase CLI / local:** в проверенном Supabase CLI 2.122.1 `[realtime]` **не содержит ключа private-only**. `[realtime] enabled = true` в `supabase/config.toml` не доказывает private-only. Для hosted/linked project применить Realtime Settings или CLI `config push`, где поддерживается (`config push` отправляет весь объявленный `config.toml` — не запускать его, пока в файле есть локальные отличия вроде `[auth.rate_limit]`, см. `docs/06-deployment.md` §4); иначе отдельным шагом через MCP/API (агент; `PATCH /v1/projects/{ref}/config/realtime` с `{"private_only": true}`, доступ разрешён `AGENTS.md` §10). Не добавлять несуществующий `[realtime].private_only`. Локальный стек private-only не выражает (ключа нет), поэтому интеграционный тест проверяет private-подписку участника; сам private-only на hosted проверяется настройкой проекта (dashboard/API).
 
 ## 4. RPC (клиентские контракты — в `02-protocol.md` §5; server-only — ниже)
 
 | Функция | Ключевая логика |
 |---|---|
 | `server_time_ms() → bigint` | `floor(extract(epoch from clock_timestamp()) * 1000)` |
-| `create_room(nickname)` | Валидация ника; `join_token` = 32 hex; вставка `rooms` (ровно 2 места, без title), `room_members` (хост), `room_state`; возврат `roomId`, `joinToken`, состояние |
+| `create_room(nickname)` | Валидация ника; квота: не больше 2 открытых комнат на `auth.uid()` под `pg_advisory_xact_lock` → `too_many_rooms`; `join_token` = 32 hex; вставка `rooms` (ровно 2 места, без title), `room_members` (хост), `room_state`; возврат `roomId`, `joinToken`, состояние |
 | `join_room(token, nickname)` | Найти комнату по токену; `select … for update` по строке комнаты (защита от гонки за последнее место); посчитать **активных** участников (`last_seen_at > now() − 5 мин`, исключая себя); `room_full` при достижении лимита; upsert участника; обновить `last_active_at`, `last_seen_at` |
 | `get_room_snapshot(roomId)` | Проверка членства; обновить `last_seen_at` / `last_active_at`; вернуть состояние + список участников |
 | `apply_room_command(roomId, expectedVersion, cmd)` | См. §4.1 |
-| `claim_host(roomId)` | Проверки: членство; хоста нет среди участников **или** его `last_seen_at < now() − 3 мин`; вызывающий — активный участник (`last_seen_at > now() − 90 с`) с минимальным `joined_at`. Затем `host_id := auth.uid()`, `version+1`, рассылка состояния |
+| `claim_host(roomId)` | Проверки: членство; хоста нет среди участников **или** его `last_seen_at < now() − 3 мин`; вызывающий — активный участник (`last_seen_at > now() − 90 с`) с минимальным `joined_at` (tie-break по `user_id`), иначе `not_eligible`. Затем `host_id := auth.uid()`, `version+1`, рассылка состояния |
 | `leave_room(roomId)` | Удалить свою строку из `room_members` (best effort из `pagehide`) |
 | `prune_stale()` | **Server-only** scheduled cleanup; не клиентский контракт `02-protocol.md`; `revoke execute` у `public`, `anon`, `authenticated`; см. §6 |
 
@@ -134,7 +135,7 @@ create policy "room members write live" on realtime.messages
 5. Валидация команды (§5). Некорректно → `invalid_command`.
 6. Применение: `play/pause/seek` → `anchor_position := position`, `anchor_at := clock_timestamp()`, `status` по команде (для `seek` — прежний); `set_source` → валидный `source`, `status := 'paused'`, `anchor_position := 0`; `transfer_host` → целевой пользователь должен быть участником, `host_id := target`.
 7. `version := version + 1`, `updated_at := now()`; обновить `rooms.last_active_at`.
-8. `perform realtime.send(jsonb_build_object('v',1,'state',public.room_state_json(room_id)), 'state', 'room:'||room_id||':state', true)`; вернуть `{ ok:true, state, serverNowMs }`.
+8. `perform public.publish_room_state(room_id)` (внутри — `realtime.send` с `{v:1,state}` в `room:<id>:state`, private); вернуть `{ ok:true, state, serverNowMs }`.
 
 Формат JSON состояния (camelCase, `anchorAtMs` = миллисекунды epoch от `anchor_at`) строится одной функцией `public.room_state_json(room_id)`, чтобы RPC-ответ и Broadcast были идентичны.
 
