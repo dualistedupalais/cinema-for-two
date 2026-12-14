@@ -340,7 +340,11 @@ export class SyncEngine {
 					if (this.endedPauseFailed) {
 						if (inCooldown) return;
 						this.endedPauseFailed = false;
-						await this.handleEnded();
+						// Deliberately not awaited: `handleEnded` pumps the command queue, and this
+						// tick can run inside that same queue (sendCommand -> applyState -> tick),
+						// so awaiting the pump here would wait on itself. `endedNotified` keeps
+						// the retry to one command.
+						void this.handleEnded().catch(() => {});
 					}
 					return;
 				}
