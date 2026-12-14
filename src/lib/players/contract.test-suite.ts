@@ -117,7 +117,9 @@ export function describePlayerContract(
 			expect(() => player.setVolume(0.5)).not.toThrow();
 
 			if (harness.inspect) {
-				expect(harness.inspect.rate()).toBeCloseTo(1.05, 2);
+				// null means the adapter has no observable rate control (VK).
+				const rate = harness.inspect.rate();
+				if (rate !== null) expect(rate).toBeCloseTo(1.05, 2);
 				expect(harness.inspect.muted()).toBe(true);
 				expect(harness.inspect.volume()).toBeCloseTo(0.5, 2);
 			}
