@@ -36,15 +36,18 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          # The browser set is part of the key: a chromium-only cache must not be reused
+          # after firefox/webkit are added.
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-ff-wk
 
+      # Every project in playwright.config.ts: chromium, firefox, webkit.
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps firefox webkit chromium
 
       - name: Install Playwright system dependencies
         if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+        run: npx playwright install-deps firefox webkit chromium
 
       - name: Detect migrations
         id: db

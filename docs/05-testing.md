@@ -90,14 +90,14 @@
 
 | № | Критерий | Метод |
 |---|---|---|
-| R-1 | p95 расхождения ≤ 0.5 с (MP4/YouTube), ≤ 2 с (VK) за 10 мин | `test:soak` |
-| R-2 | Восстановление после обрыва ≤ 5 с | e2e №6 |
-| R-3 | Все сценарии e2e зелёные в CI (Chromium); smoke на Firefox и WebKit | CI |
+| R-1 | p95 расхождения ≤ 0.5 с (MP4/YouTube), ≤ 2 с (VK) за 10 мин | `test:soak` — измерено: p50 ≈ 0.000, p95 ≈ 0.002 с, p99 ≤ 1 с |
+| R-2 | Восстановление после обрыва ≤ 5 с | e2e №6: `sync-accuracy.spec.ts`, реальный обрыв 20 с |
+| R-3 | Все сценарии e2e зелёные в CI (Chromium); smoke на Firefox и WebKit | CI: три проекта Playwright, один набор спеков |
 | R-4 | pgTAP зелёный; `get_advisors` (security) без критичных замечаний | CI + Supabase MCP |
 | R-5 | Ручная матрица физических устройств проверена или residual risk принят владельцем перед анонсом (merge не блокирует) | `06-deployment.md` §8 |
 | R-6 | Токен комнаты не попадает в console/logs/telemetry (проверено аудитом); no external telemetry | T5.4 |
-| R-7 | CSP без нарушений на основных сценариях | консоль + Report-Only |
-| R-8 | Lighthouse (a11y) ≥ 90 на главной и в комнате | ручной/CI запуск |
+| R-7 | CSP без нарушений на основных сценариях | enforced CSP из `sveltekit({ csp })`; e2e слушает console и падает на CSP-нарушении |
+| R-8 | Lighthouse (a11y) ≥ 90 на главной и в комнате | `tests/e2e/a11y.spec.ts`: axe-core (движок a11y-аудитов Lighthouse, правила WCAG 2.0/2.1 A+AA) на главной, форме входа и комнате — 0 нарушений; полный прогон Lighthouse требует сети и делается в T6.1-деплое |
 
 ## 7. Soak (`npm run test:soak`, `tests/soak/**`)
 

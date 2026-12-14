@@ -81,6 +81,16 @@ async function publishYoutube(page: Page): Promise<void> {
 	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
 }
 
+/**
+ * The control shell hides itself after 5 s without pointer movement and becomes
+ * `pointer-events-none`, so a click would land on the video underneath. A user moves the
+ * mouse over the stage first; this does the same before every control click.
+ */
+async function clickControl(page: Page, testId: string): Promise<void> {
+	await page.getByTestId('player-stage').hover();
+	await page.getByTestId(testId).click();
+}
+
 /** Reads the player position and status of one participant through the E2E seam. */
 async function readSample(page: Page): Promise<PlayerSample> {
 	return page.evaluate(() => {
@@ -174,7 +184,7 @@ test.describe('sync accuracy', () => {
 				timeout: ONLINE_TIMEOUT
 			});
 
-			await host.page.getByTestId('player-play').click();
+			await clickControl(host.page, 'player-play');
 			await expect(host.page.getByTestId('player-status')).toHaveText('Воспроизведение', {
 				timeout: ONLINE_TIMEOUT
 			});
@@ -217,7 +227,7 @@ test.describe('sync accuracy', () => {
 				await expect(guest.page.getByTestId('player-status')).toHaveText('Готово', {
 					timeout: ONLINE_TIMEOUT
 				});
-				await host.page.getByTestId('player-play').click();
+				await clickControl(host.page, 'player-play');
 				await expect(guest.page.getByTestId('player-status')).toHaveText('Воспроизведение', {
 					timeout: ONLINE_TIMEOUT
 				});
@@ -278,7 +288,7 @@ test.describe('sync accuracy', () => {
 			const path = await createRoom(host.page, 'Хозяин');
 			await publishYoutube(host.page);
 			await joinRoom(guest.page, path, 'Гость');
-			await host.page.getByTestId('player-play').click();
+			await clickControl(host.page, 'player-play');
 			await expect(guest.page.getByTestId('player-status')).toHaveText('Воспроизведение', {
 				timeout: ONLINE_TIMEOUT
 			});

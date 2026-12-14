@@ -106,6 +106,7 @@ export const ru = {
 			roomNotFound: 'Комната не найдена',
 			roomNotFoundDetail: 'Комната живёт 1 час после последней активности.',
 			roomFull: 'В комнате уже двое.',
+			tooManyRooms: 'У вас уже две открытые комнаты.',
 			invalidInput: 'Проверьте поля формы.',
 			connection: 'Не удалось подключиться. Проверьте сеть и попробуйте снова.',
 			authRateLimited: 'Сервис перегружен. Подождите немного и попробуйте снова.',
@@ -208,6 +209,19 @@ export const ru = {
 		fileEmpty: 'Файл пустой.',
 		fileDurationInvalid: 'Не удалось определить длительность видео.',
 		fileMetadataTimeout: 'Чтение метаданных файла заняло слишком много времени.'
+	},
+	debug: {
+		title: 'Отладка',
+		clockOffset: 'Смещение часов',
+		rtt: 'RTT',
+		version: 'Версия',
+		status: 'Статус',
+		player: 'Плеер',
+		position: 'Позиция',
+		members: 'Участники',
+		seconds: 'с',
+		recentErrors: 'Последние ошибки',
+		noErrors: 'Нет ошибок'
 	},
 	dev: {
 		playerTitle: 'Проверка адаптера MP4',

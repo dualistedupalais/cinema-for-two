@@ -450,5 +450,24 @@ select ok(
   'clients can write only :live policy'
 );
 
+-- Abuse guard: one user may hold at most two open rooms (anonymous sign-ups are cheap).
+set local role authenticated;
+create temp table quota_ctx (host_id uuid not null);
+insert into quota_ctx (host_id) values (gen_random_uuid());
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', host_id, 'role', 'authenticated')::text,
+  true
+) from quota_ctx;
+
+select public.create_room('One');
+select public.create_room('Two');
+select is(
+  (select public.create_room('Three') ->> 'code'),
+  'too_many_rooms',
+  'third open room is refused'
+);
+reset role;
+
 select * from finish();
 rollback;

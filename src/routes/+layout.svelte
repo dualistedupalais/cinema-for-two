@@ -3,9 +3,14 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import Toaster from '#lib/components/ui/sonner/sonner.svelte';
 	import { ru } from '#lib/i18n/ru';
+	import { installErrorReporting } from '#lib/observability/report';
+	import { onMount } from 'svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	// Console only, sanitized, nothing over the network (docs/06-deployment.md §6).
+	onMount(() => installErrorReporting());
 </script>
 
 <svelte:head>

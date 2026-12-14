@@ -9,6 +9,7 @@
 	import { page } from '$app/state';
 	import Badge from '#lib/components/ui/badge/badge.svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
+	import DebugPanel from '#lib/components/debug/debug-panel.svelte';
 	import JoinRoomForm from '#lib/components/room/join-room-form.svelte';
 	import ChatPanel from '#lib/components/room/chat-panel.svelte';
 	import RoomMedia from '#lib/components/room/room-media.svelte';
@@ -70,6 +71,8 @@
 	const vkEnabled = isVkEnabled();
 
 	const status = $derived<RoomSessionStatus>(session?.status ?? 'idle');
+	/** Opt-in diagnostics only; the panel itself repeats the check (docs/06-deployment.md §6). */
+	const debugEnabled = $derived(page.url.searchParams.get('debug') === '1');
 	const host = $derived(session?.isHost ?? false);
 	const selfId = $derived(session?.userId ?? null);
 	// The join screen stays narrow; the room itself uses the full two-column width.
@@ -523,6 +526,20 @@
 						mediaController = controller;
 					}}
 				/>
+
+				{#if debugEnabled}
+					<DebugPanel
+						data={{
+							clockOffsetMs: session.clockSync.currentOffsetMs(),
+							rttMs: session.clockSync.currentRttMs(),
+							version: session.roomState?.version ?? null,
+							status,
+							playerStatus: mediaController?.playerStatus ?? 'idle',
+							positionSec: mediaController?.positionSec ?? 0,
+							members: session.members.length
+						}}
+					/>
+				{/if}
 			</div>
 
 			<aside class="flex min-w-0 flex-col gap-3 lg:min-h-0">

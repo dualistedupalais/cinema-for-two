@@ -39,6 +39,16 @@ async function openUser(
 	return { context, page };
 }
 
+/**
+ * The control shell hides itself after 5 s without pointer movement and becomes
+ * `pointer-events-none`, so a click would land on the video underneath. A user moves the
+ * mouse over the stage first; this does the same before every control click.
+ */
+async function clickControl(page: Page, testId: string): Promise<void> {
+	await page.getByTestId('player-stage').hover();
+	await page.getByTestId(testId).click();
+}
+
 /** The host publishes the first local MP4 source of the room. */
 async function publishMp4(page: Page, file: string): Promise<void> {
 	await page.getByTestId('mp4-file-input').setInputFiles(file);
@@ -90,7 +100,7 @@ test.describe('room player', () => {
 				guest.page.getByTestId('player-mount').locator('video-player video')
 			).toHaveCount(1);
 
-			await host.page.getByTestId('player-play').click();
+			await clickControl(host.page, 'player-play');
 			await expect(host.page.getByTestId('player-status')).toHaveText('Воспроизведение', {
 				timeout: ONLINE_TIMEOUT
 			});
@@ -104,7 +114,7 @@ test.describe('room player', () => {
 			await expect(guest.page.getByTestId('player-seek')).toHaveCount(0);
 			await expect(guest.page.getByTestId('player-play')).toHaveCount(0);
 
-			await host.page.getByTestId('player-play').click();
+			await clickControl(host.page, 'player-play');
 			await expect(host.page.getByTestId('player-status')).toHaveText('Пауза', {
 				timeout: ONLINE_TIMEOUT
 			});
@@ -199,7 +209,7 @@ test.describe('room player', () => {
 			await expect(guest.page.getByTestId('player-mute')).toBeVisible();
 			await expect(guest.page.getByTestId('player-fullscreen')).toBeVisible();
 
-			await host.page.getByTestId('player-play').click();
+			await clickControl(host.page, 'player-play');
 			await expect(guest.page.getByTestId('player-status')).toHaveText('Воспроизведение', {
 				timeout: ONLINE_TIMEOUT
 			});
@@ -235,11 +245,11 @@ test.describe('room player', () => {
 			};
 
 			await expect(stage).toHaveAttribute('data-fullscreen', 'false');
-			await host.page.getByTestId('player-fullscreen').click();
+			await clickControl(host.page, 'player-fullscreen');
 			await expect.poll(isEntered, { timeout: ONLINE_TIMEOUT }).toBe(true);
 
 			// The control stays inside the stage in both modes, so the same locator exits.
-			await host.page.getByTestId('player-fullscreen').click();
+			await clickControl(host.page, 'player-fullscreen');
 			await expect.poll(isIdle, { timeout: ONLINE_TIMEOUT }).toBe(true);
 		} finally {
 			await host.context.close();

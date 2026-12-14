@@ -27,8 +27,6 @@ export interface VideoJsLocalPlayerOptions {
 	host?: HTMLElement;
 }
 
-export { PlayerLoadError } from './errors';
-
 interface PendingLoad {
 	resolve: () => void;
 	reject: (error: Error) => void;

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VideoSource } from '../protocol/schemas';
-import { createPlayer, isVkEnabled } from './factory';
+import { createPlayer } from './factory';
+import { isVkEnabled } from './flags';
 import { VideoJsLocalPlayer } from './videojs-local';
 import { YouTubePlayer } from './youtube';
 

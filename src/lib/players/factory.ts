@@ -8,7 +8,6 @@ import { VkPlayer } from './vk';
 import { YouTubePlayer } from './youtube';
 
 /** Re-exported so adapter callers keep one import site. */
-export { isVkEnabled };
 
 export interface CreatePlayerOptions {
 	/** Mount point for DOM-based adapters (local MP4, YouTube, VK). */
