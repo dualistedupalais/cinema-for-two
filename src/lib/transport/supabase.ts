@@ -57,8 +57,9 @@ function monoNow(): number {
 }
 
 /**
- * Realtime delivers `{ type, event, payload, meta }`; the service also adds its own
- * `id` to the payload. Only protocol fields are handed to the strict Zod schemas.
+ * Realtime delivers `{ type, event, payload, meta }`; service metadata lives on the
+ * envelope, not inside `payload`, which is exactly what the sender broadcast.
+ * Only protocol fields are handed to the strict Zod schemas.
  */
 function readBroadcastPayload(message: unknown): Record<string, unknown> | null {
 	if (typeof message !== 'object' || message === null) return null;
