@@ -66,12 +66,17 @@ async function stackAvailable(): Promise<boolean> {
 
 const available = await stackAvailable();
 const clients: SupabaseClient<Database>[] = [];
+/** Rooms created by the run: leaving them keeps local data from piling up. */
+const rooms: { client: SupabaseClient<Database>; roomId: string }[] = [];
 
 if (!available) {
 	throw new Error('Realtime authorization integration test cannot be skipped.');
 } else {
 	describe('Supabase private Realtime authorization', () => {
 		afterAll(async () => {
+			for (const { client, roomId } of rooms.splice(0)) {
+				await client.rpc('leave_room', { roomId });
+			}
 			for (const client of clients.splice(0)) {
 				await client.removeAllChannels();
 				await client.auth.stopAutoRefresh();
@@ -94,6 +99,7 @@ if (!available) {
 				state: { version: number };
 			};
 			const roomId = created.roomId;
+			rooms.push({ client: member, roomId });
 
 			const joinedResult = await guest.rpc('join_room', {
 				token: created.joinToken,

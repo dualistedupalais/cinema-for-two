@@ -77,8 +77,13 @@ if (!available) throw new Error('integration test cannot be skipped');
 
 describe('RoomSession over real Supabase', () => {
 	const clients: SupabaseClient<Database>[] = [];
+	/** Rooms created by the run: leaving them keeps local data from piling up. */
+	const rooms: { client: SupabaseClient<Database>; roomId: string }[] = [];
 
 	afterAll(async () => {
+		for (const { client, roomId } of rooms.splice(0)) {
+			await client.rpc('leave_room', { roomId });
+		}
 		for (const client of clients.splice(0)) {
 			await client.removeAllChannels();
 			await client.auth.stopAutoRefresh();
@@ -113,6 +118,7 @@ describe('RoomSession over real Supabase', () => {
 
 		const created = await hostSession.createRoom({});
 		if (!('roomId' in created)) throw new Error('room create failed');
+		rooms.push({ client: host.client, roomId: created.roomId });
 		expect(hostSession.status).toBe('online');
 
 		const joined = await guestSession.joinByToken({ token: created.joinToken });
@@ -172,6 +178,7 @@ describe('RoomSession over real Supabase', () => {
 		const guestTransport = new SupabaseTransport({ client: guest.client, userId: guest.userId });
 		const created = await hostTransport.createRoom({ nickname: 'Host' });
 		if (!('roomId' in created)) throw new Error('room create failed');
+		rooms.push({ client: host.client, roomId: created.roomId });
 		const joined = await guestTransport.joinRoom({
 			token: created.joinToken,
 			nickname: 'Guest'

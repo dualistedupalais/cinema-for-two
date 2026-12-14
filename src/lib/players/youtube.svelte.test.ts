@@ -220,6 +220,42 @@ describe('YouTubePlayer adaptation details', () => {
 		player.destroy();
 	});
 
+	it('keeps the ad suspicion when the ad timeline moves, even backwards', async () => {
+		const { player, element, load } = createHarness();
+		await load();
+		await player.play();
+		const pauseEvents: number[] = [];
+		player.on('pause', () => pauseEvents.push(1));
+
+		element.currentTime = 30;
+		element.dispatchEvent(new Event('seeked'));
+		await player.play();
+		element.simulateAdPause();
+		expect(player.getStatus()).toBe('ad');
+
+		// The ad restarts its own timeline from 0: a big backward jump is progress, not a pause.
+		element.currentTime = 0;
+		await Promise.resolve();
+		expect(player.getStatus()).toBe('ad');
+		expect(pauseEvents).toHaveLength(0);
+		player.destroy();
+	});
+
+	it('drops the ad suspicion after a short timeout without progress', async () => {
+		const { player, element, load } = createHarness({ adSuspectMs: 10 });
+		await load();
+		await player.play();
+		const pauseEvents: number[] = [];
+		player.on('pause', () => pauseEvents.push(1));
+
+		element.simulateAdPause();
+		expect(player.getStatus()).toBe('ad');
+
+		await vi.waitFor(() => expect(player.getStatus()).toBe('paused'));
+		expect(pauseEvents).toHaveLength(1);
+		player.destroy();
+	});
+
 	it('treats a blocked autoplay as a gesture problem, not a media error', async () => {
 		const { player, element, load } = createHarness();
 		await load();

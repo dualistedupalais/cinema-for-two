@@ -150,7 +150,9 @@ export class RoomMediaController {
 		if (!this.#session.isHost) return false;
 		const result = await this.#session.sendCommand({ type: 'set_source', source });
 		if (!result.ok) {
-			this.localFile.markError('publish_failed');
+			// The local-file panel only owns the MP4 flow; a failed URL publish must not
+			// leave it stuck in an error state.
+			if (source.type === 'local_mp4') this.localFile.markError('publish_failed');
 			return false;
 		}
 		return true;
@@ -169,6 +171,17 @@ export class RoomMediaController {
 		}
 		if (state.status === 'playing') {
 			await this.#session.sendCommand({ type: 'pause', position });
+			return;
+		}
+		// Playing from the very end would end again immediately: restart the player, whose
+		// seek/play events reach the room through the normal host path.
+		if (this.durationSec !== null && position >= this.durationSec - 1) {
+			if (this.#adapter) {
+				this.#adapter.seek(0);
+				await this.#adapter.play();
+			} else {
+				await this.#session.sendCommand({ type: 'play', position: 0 });
+			}
 			return;
 		}
 		const result = await this.#session.sendCommand({ type: 'play', position });
@@ -205,7 +218,18 @@ export class RoomMediaController {
 
 	async retryAdapter(): Promise<void> {
 		const source = this.#session.roomState?.source;
-		if (source == null) return;
+		if (source == null || this.#host === null) return;
+		// Force a fresh adapter: the type guard in `syncSource` would otherwise keep the
+		// failed one. Bumping the generation also discards a creation still in flight.
+		this.#generation += 1;
+		for (const unsubscribe of this.#unsubscribers.splice(0)) unsubscribe();
+		const adapter = this.#adapter;
+		this.#adapter = null;
+		this.#adapterType = null;
+		// Cleared before `setPlayer` so the idle status it reports is not deduplicated away.
+		this.#lastPresence = null;
+		if (adapter !== null) this.#session.setPlayer(new IdlePlayer());
+		adapter?.destroy();
 		await this.syncSource(source);
 	}
 

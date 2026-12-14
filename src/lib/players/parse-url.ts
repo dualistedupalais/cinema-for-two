@@ -52,7 +52,7 @@ export function parseYouTubeUrl(input: string): YouTubeUrlResult {
 	if (host === 'youtu.be') {
 		const [segment] = url.pathname.split('/').filter(Boolean);
 		videoId = segment ?? null;
-	} else if (url.pathname === '/watch') {
+	} else if (url.pathname === '/watch' || url.pathname === '/watch/') {
 		videoId = url.searchParams.get('v');
 	} else {
 		const match = PATH_FORMS.exec(url.pathname);
@@ -124,6 +124,8 @@ export function parseVkUrl(input: string): VkUrlResult {
 		ownerId = pathMatch[1] ?? null;
 		videoId = pathMatch[2] ?? null;
 		hash = pathMatch[3] ?? null;
+		// The shared link may carry the access hash only in the query.
+		hash ??= url.searchParams.get('hash');
 	} else if (url.pathname === '/video_ext.php') {
 		ownerId = url.searchParams.get('oid');
 		videoId = url.searchParams.get('id');

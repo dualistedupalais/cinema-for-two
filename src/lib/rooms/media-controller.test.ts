@@ -209,6 +209,26 @@ describe('RoomMediaController', () => {
 		controller.detach();
 	});
 
+	it('recreates the adapter on retry and destroys the failed one', async () => {
+		const { clock, transport, session, roomId } = await hostRoom();
+		const { controller, players, created } = harness(session, clock);
+		await transport.applyCommand(roomId, 0, { type: 'set_source', source: LOCAL_SOURCE });
+		await flushMicrotasks();
+		controller.attach(fakeHost());
+		await flushMicrotasks(40);
+		const failed = players[0]!;
+		const destroy = vi.spyOn(failed, 'destroy');
+		failed.injectError('media_error', 'boom');
+
+		await controller.retryAdapter();
+
+		expect(created).toHaveLength(2);
+		expect(destroy).toHaveBeenCalledTimes(1);
+		expect(players[1]).not.toBe(failed);
+		expect(controller.adapterError).toBeNull();
+		controller.detach();
+	});
+
 	it('sends host play/pause with the state position and clamps seeks', async () => {
 		const { clock, transport, session, roomId } = await hostRoom();
 		const { controller } = harness(session, clock);
@@ -324,6 +344,20 @@ describe('RoomMediaController', () => {
 		expect(await controller.setSource(LOCAL_SOURCE)).toBe(false);
 		expect(controller.localFile.errorCode).toBe('publish_failed');
 		expect(sendCommand).toHaveBeenCalledTimes(1);
+		controller.detach();
+	});
+
+	it('leaves the local file panel alone when a URL publication fails', async () => {
+		const { clock, session } = await hostRoom();
+		const { controller } = harness(session, clock);
+		controller.attach(fakeHost());
+		vi.spyOn(session, 'sendCommand').mockResolvedValue({ ok: false, code: 'not_ready' });
+		const markError = vi.spyOn(controller.localFile, 'markError');
+
+		expect(await controller.setSource(YOUTUBE_SOURCE)).toBe(false);
+
+		expect(markError).not.toHaveBeenCalled();
+		expect(controller.localFile.errorCode).toBeNull();
 		controller.detach();
 	});
 

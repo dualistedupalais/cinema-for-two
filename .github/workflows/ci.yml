@@ -9,6 +9,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# The workflow only reads the repository.
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -32,15 +36,18 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          # The browser set is part of the key: a chromium-only cache must not be reused
+          # after firefox/webkit are added.
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-ff-wk
 
+      # Every project in playwright.config.ts: chromium, firefox, webkit.
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps firefox webkit chromium
 
       - name: Install Playwright system dependencies
         if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+        run: npx playwright install-deps firefox webkit chromium
 
       - name: Detect migrations
         id: db
@@ -93,6 +100,12 @@ jobs:
           if [ -z "$anon_key" ]; then anon_key="$(read_status PUBLISHABLE_KEY)"; fi
           if [ -n "$api_url" ]; then printf 'PUBLIC_SUPABASE_URL=%s\n' "$api_url" >> "$GITHUB_ENV"; fi
           if [ -n "$anon_key" ]; then printf 'PUBLIC_SUPABASE_KEY=%s\n' "$anon_key" >> "$GITHUB_ENV"; fi
+
+      - name: Check generated database types match the migrations
+        if: steps.db.outputs.has-migrations == 'true'
+        run: |
+          npm run types
+          git diff --exit-code -- src/lib/supabase/database.types.ts
 
       - run: npm run test:db
         if: steps.db.outputs.has-migrations == 'true'

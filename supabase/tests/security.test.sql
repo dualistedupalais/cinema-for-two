@@ -49,7 +49,7 @@ select throws_ok(
   'client cannot insert rooms'
 );
 select throws_ok(
-  $$update public.rooms set title = 'x' where id = (select room_id from ctx)$$,
+  $$update public.rooms set max_participants = 1 where id = (select room_id from ctx)$$,
   'permission denied for table rooms',
   'client cannot update rooms'
 );
@@ -103,6 +103,24 @@ select throws_ok(
   $$select public.room_failure('x')$$,
   'permission denied for function room_failure',
   'client cannot invoke internal room_failure helper'
+);
+
+-- Realtime policies run as authenticated; the helpers they call are not anon-callable.
+select ok(
+  not has_function_privilege('anon', 'public.is_room_member(uuid)', 'EXECUTE'),
+  'anon cannot invoke is_room_member'
+);
+select ok(
+  has_function_privilege('authenticated', 'public.is_room_member(uuid)', 'EXECUTE'),
+  'authenticated can invoke is_room_member for RLS'
+);
+select ok(
+  not has_function_privilege('anon', 'public.realtime_topic_room_id(text)', 'EXECUTE'),
+  'anon cannot invoke realtime_topic_room_id'
+);
+select ok(
+  has_function_privilege('authenticated', 'public.realtime_topic_room_id(text)', 'EXECUTE'),
+  'authenticated can invoke realtime_topic_room_id for realtime policies'
 );
 
 -- Non-members see no table rows and cannot use another room.
@@ -431,6 +449,25 @@ select ok(
   ),
   'clients can write only :live policy'
 );
+
+-- Abuse guard: one user may hold at most two open rooms (anonymous sign-ups are cheap).
+set local role authenticated;
+create temp table quota_ctx (host_id uuid not null);
+insert into quota_ctx (host_id) values (gen_random_uuid());
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', host_id, 'role', 'authenticated')::text,
+  true
+) from quota_ctx;
+
+select public.create_room('One');
+select public.create_room('Two');
+select is(
+  (select public.create_room('Three') ->> 'code'),
+  'too_many_rooms',
+  'third open room is refused'
+);
+reset role;
 
 select * from finish();
 rollback;

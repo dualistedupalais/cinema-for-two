@@ -106,7 +106,6 @@ export type Database = {
 					join_token: string;
 					last_active_at: string;
 					max_participants: number;
-					title: string;
 				};
 				ComputedFields: never;
 				Insert: {
@@ -116,7 +115,6 @@ export type Database = {
 					join_token: string;
 					last_active_at?: string;
 					max_participants?: number;
-					title?: string;
 				};
 				Update: {
 					created_at?: string;
@@ -125,7 +123,6 @@ export type Database = {
 					join_token?: string;
 					last_active_at?: string;
 					max_participants?: number;
-					title?: string;
 				};
 				Relationships: [];
 			};
@@ -139,10 +136,7 @@ export type Database = {
 				Returns: Json;
 			};
 			claim_host: { Args: { roomId: string }; Returns: Json };
-			create_room: {
-				Args: { nickname: string };
-				Returns: Json;
-			};
+			create_room: { Args: { nickname: string }; Returns: Json };
 			get_room_snapshot: { Args: { roomId: string }; Returns: Json };
 			is_room_member: { Args: { p_room_id: string }; Returns: boolean };
 			join_room: { Args: { nickname: string; token: string }; Returns: Json };

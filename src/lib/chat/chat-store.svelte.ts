@@ -5,6 +5,7 @@ import {
 	CHAT_MAX_LEN,
 	CHAT_RATE_MAX,
 	CHAT_RATE_WINDOW_MS,
+	MAX_PARTICIPANTS_DEFAULT,
 	PROTOCOL_VERSION
 } from '../protocol/constants';
 import { parseChatEvent } from '../protocol/parse';
@@ -38,11 +39,11 @@ export class ChatStore {
 	/** Send timestamps inside the client rate window. */
 	#sentAt: number[] = [];
 	/**
-	 * Accepted messages inside the flood window. Per sender nickname, because the
-	 * broadcast payload carries no user id; a flat array keeps untrusted nicknames out
-	 * of object keys (`__proto__` and friends) and prunes itself.
+	 * Accepted messages inside the flood window, regardless of sender. Nicknames come from
+	 * the unauthenticated payload, so a per-nickname bucket would let anyone mute a chosen
+	 * participant; a flat array also keeps untrusted nicknames out of object keys.
 	 */
-	#received: { nickname: string; at: number }[] = [];
+	#receivedAt: number[] = [];
 
 	constructor(options: ChatStoreOptions) {
 		this.#nickname = options.nickname;
@@ -64,8 +65,11 @@ export class ChatStore {
 		if (!trimmed) return { ok: false, code: 'empty' };
 		if (trimmed.length > CHAT_MAX_LEN) return { ok: false, code: 'too_long' };
 		const now = this.#now();
-		this.#sentAt = this.#inWindow(this.#sentAt, now, CHAT_RATE_WINDOW_MS);
-		if (this.#sentAt.length >= CHAT_RATE_MAX) return { ok: false, code: 'rate_limited' };
+		// Rate accounting happens only after a successful send: a failed one must not
+		// consume a slot and turn a retry into `rate_limited`.
+		const sentRecently = this.#inWindow(this.#sentAt, now, CHAT_RATE_WINDOW_MS);
+		this.#sentAt = sentRecently;
+		if (sentRecently.length >= CHAT_RATE_MAX) return { ok: false, code: 'rate_limited' };
 
 		const parsed = parseChatEvent({
 			v: PROTOCOL_VERSION,
@@ -76,12 +80,12 @@ export class ChatStore {
 		});
 		if (!parsed.ok) return { ok: false, code: 'too_long' };
 
-		this.#sentAt = [...this.#sentAt, now];
 		try {
 			await this.#send(parsed.value);
 		} catch {
 			return { ok: false, code: 'send_failed' };
 		}
+		this.#sentAt = [...this.#sentAt, now];
 		// Broadcast has `self: false`, so the sender shows its own message locally.
 		this.#append(parsed.value);
 		return { ok: true, event: parsed.value };
@@ -97,13 +101,10 @@ export class ChatStore {
 
 		const now = this.#now();
 		// A stale entry must not count towards the window, so prune before counting.
-		const recent = this.#received.filter((entry) => now - entry.at < CHAT_FLOOD_WINDOW_MS);
-		const fromSender = recent.filter((entry) => entry.nickname === event.nickname);
-		if (fromSender.length >= CHAT_FLOOD_MAX) {
-			this.#received = recent;
-			return false;
-		}
-		this.#received = [...recent, { nickname: event.nickname, at: now }];
+		const recent = this.#inWindow(this.#receivedAt, now, CHAT_FLOOD_WINDOW_MS);
+		this.#receivedAt = recent;
+		if (recent.length >= CHAT_FLOOD_MAX * MAX_PARTICIPANTS_DEFAULT) return false;
+		this.#receivedAt = [...recent, now];
 
 		this.#append(event);
 		return true;
@@ -113,7 +114,7 @@ export class ChatStore {
 	reset(): void {
 		this.messages = [];
 		this.#sentAt = [];
-		this.#received = [];
+		this.#receivedAt = [];
 	}
 
 	#append(event: ChatEvent): void {

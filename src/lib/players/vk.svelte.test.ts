@@ -171,6 +171,19 @@ describe('VkPlayer adaptation details', () => {
 		player.destroy();
 	});
 
+	it('initializes when the widget is ready before the inited listener exists', async () => {
+		const { player, load } = createHarness({ emitInited: false });
+		await expect(load()).resolves.toBeUndefined();
+		expect(player.getStatus()).toBe('ready');
+		player.destroy();
+	});
+
+	it('rejects play until the widget API is ready', async () => {
+		const { player } = createHarness();
+		await expect(player.play()).rejects.toMatchObject({ code: 'not_ready' });
+		player.destroy();
+	});
+
 	it('times out when the script neither loads nor fails', async () => {
 		const { player, load } = createHarness({
 			apiLoader: () => new Promise<VkApi>(() => {}),

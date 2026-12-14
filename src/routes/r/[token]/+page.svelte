@@ -9,6 +9,7 @@
 	import { page } from '$app/state';
 	import Badge from '#lib/components/ui/badge/badge.svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
+	import DebugPanel from '#lib/components/debug/debug-panel.svelte';
 	import JoinRoomForm from '#lib/components/room/join-room-form.svelte';
 	import ChatPanel from '#lib/components/room/chat-panel.svelte';
 	import RoomMedia from '#lib/components/room/room-media.svelte';
@@ -16,9 +17,14 @@
 	import { ru } from '#lib/i18n/ru';
 	import { isJoinToken } from '#lib/rooms/entry';
 	import type { ParticipantRow } from '#lib/rooms/participants';
+	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { claimHandedOffSession } from '#lib/rooms/pending-session';
 	import type { RoomSession, RoomSessionStatus } from '#lib/rooms/session.svelte';
 	import { isRateLimitError } from '#lib/supabase/client';
+	import { isVkEnabled } from '#lib/players/flags';
+	import { parseVkUrl, parseYouTubeUrl } from '#lib/players/parse-url';
+	import type { VideoSource } from '#lib/protocol/schemas';
+	import { z } from 'zod';
 	import { entryErrorMessage, noticeMessage } from '../../room-errors';
 	import { openRoomSession } from '../../room-session';
 	import { onDestroy, onMount } from 'svelte';
@@ -37,19 +43,40 @@
 	let disposed = false;
 	let copied = $state(false);
 	let copyFailed = $state(false);
+	let copyFlashTimer: ReturnType<typeof setTimeout> | null = null;
 	let busy = $state(false);
 	let joinError = $state<string | null>(null);
 	let closed = $state(false);
 	let roomFull = $state(false);
 	let menuOpen = $state(false);
 	let activePanel = $state<'queue' | 'participants' | null>(null);
+	/** A previous source of this room; `file` keeps the local MP4 on this device. */
+	interface QueueItem {
+		id: string;
+		title: string;
+		thumbnail: string | null;
+		source: VideoSource | null;
+		file: File | null;
+	}
+	let queueItems = $state<QueueItem[]>([]);
+	let queueSource = $state<'youtube' | 'vk' | 'file' | null>(null);
+	let queueUrl = $state('');
+	let queueError = $state<string | null>(null);
+	let localFileInput = $state<HTMLInputElement | null>(null);
 	let roomHeading = $state<HTMLElement | null>(null);
+	let panelHeading = $state<HTMLElement | null>(null);
+	let menuButton = $state<HTMLElement | null>(null);
+	/** Set by `RoomMedia`; the queue publishes sources through the same controller. */
+	let mediaController = $state.raw<RoomMediaController | null>(null);
+	const vkEnabled = isVkEnabled();
 
 	const status = $derived<RoomSessionStatus>(session?.status ?? 'idle');
+	/** Opt-in diagnostics only; the panel itself repeats the check (docs/06-deployment.md §6). */
+	const debugEnabled = $derived(page.url.searchParams.get('debug') === '1');
 	const host = $derived(session?.isHost ?? false);
 	const selfId = $derived(session?.userId ?? null);
 	// The join screen stays narrow; the room itself uses the full two-column width.
-	const shellWidth = $derived(session ? 'max-w-6xl' : 'max-w-md');
+	const shellWidth = $derived(session ? 'w-full max-w-[1440px]' : 'w-full max-w-md');
 
 	/**
 	 * Snapshot members update every snapshot poll, but presence is live. Merging both
@@ -57,13 +84,12 @@
 	 */
 	const participants = $derived.by<ParticipantRow[]>(() => session?.participants ?? []);
 	const roomCount = $derived(participants.length);
-	const roomCode = $derived(tokenValid ? token.slice(0, 8).toUpperCase() : '');
 	const sourceLabel = $derived.by(() => {
 		const source = session?.roomState?.source;
 		if (!source) return ru.player.noSource;
-		if (source.type === 'youtube') return 'YouTube';
-		if (source.type === 'vk') return 'VK Видео';
-		return 'Локальный MP4';
+		if (source.type === 'youtube') return ru.room.sourceNames.youtube;
+		if (source.type === 'vk') return ru.room.sourceNames.vk;
+		return ru.room.sourceNames.localMp4;
 	});
 	const roomTitle = $derived(
 		sourceLabel === ru.player.noSource ? ru.room.roomFallbackTitle : sourceLabel
@@ -74,7 +100,12 @@
 		if (event === 'play_blocked') return;
 		// Transient notices do not deserve permanent layout space in the room.
 		toast(noticeMessage(event));
-		if (event === 'room_closed' || event === 'room_not_found') closed = true;
+		if (event === 'room_closed' || event === 'room_not_found') {
+			closed = true;
+			// Stop the channel and the snapshot poll; the closed screen replaces the room.
+			ownedSession = false;
+			void session?.disconnect();
+		}
 	}
 
 	async function handleJoin(nickname: string): Promise<void> {
@@ -127,6 +158,8 @@
 			await navigator.clipboard.writeText(inviteUrl);
 			copied = true;
 			copyFailed = false;
+			if (copyFlashTimer) clearTimeout(copyFlashTimer);
+			copyFlashTimer = setTimeout(() => (copied = false), 900);
 		} catch {
 			try {
 				const field = document.createElement('textarea');
@@ -140,6 +173,10 @@
 				field.remove();
 				copied = copiedWithFallback;
 				copyFailed = !copiedWithFallback;
+				if (copiedWithFallback) {
+					if (copyFlashTimer) clearTimeout(copyFlashTimer);
+					copyFlashTimer = setTimeout(() => (copied = false), 900);
+				}
 			} catch {
 				copied = false;
 				copyFailed = true;
@@ -155,6 +192,143 @@
 		await goto(resolve('/'));
 	}
 
+	function openQueueSource(kind: 'youtube' | 'vk' | 'file'): void {
+		queueSource = kind;
+		queueError = null;
+		queueUrl = '';
+		if (kind === 'file') {
+			localFileInput?.click();
+		}
+	}
+
+	const youtubeOEmbedSchema = z.object({
+		title: z.string().min(1).optional()
+	});
+
+	async function fetchYouTubeTitle(videoId: string): Promise<string | null> {
+		try {
+			const response = await fetch(
+				`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&format=json`
+			);
+			if (!response.ok) return null;
+			const parsed = youtubeOEmbedSchema.safeParse(await response.json());
+			return parsed.success ? (parsed.data.title ?? null) : null;
+		} catch {
+			return null;
+		}
+	}
+
+	/** Publishing is a room command; a failure is reported right in the panel. */
+	async function publishQueueSource(source: VideoSource): Promise<void> {
+		const controller = mediaController;
+		if (controller === null) {
+			queueError = ru.room.queuePanel.publishFailed;
+			return;
+		}
+		queueError = null;
+		if (!(await controller.setSource(source))) {
+			queueError = ru.room.queuePanel.publishFailed;
+			return;
+		}
+		// The player sits behind the panel backdrop: get out of the way once it is published.
+		activePanel = null;
+	}
+
+	async function selectQueueFile(file: File): Promise<void> {
+		const controller = mediaController;
+		if (controller === null) {
+			queueError = ru.room.queuePanel.publishFailed;
+			return;
+		}
+		queueError = null;
+		// `LocalFileFlow` itself decides whether this browser may publish the file.
+		await controller.localFile.select(file);
+		const code = controller.localFile.errorCode;
+		if (code !== null) {
+			queueError = code === 'publish_failed' ? ru.player.publishFailed : ru.player.fileReadError;
+			return;
+		}
+		activePanel = null;
+	}
+
+	/** Queue items live on this page only: playing one means publishing that source again. */
+	function playQueueItem(item: QueueItem): void {
+		if (!host) return;
+		if (item.file !== null) {
+			void selectQueueFile(item.file);
+			return;
+		}
+		if (item.source !== null) void publishQueueSource(item.source);
+	}
+
+	async function addQueueLink(kind: 'youtube' | 'vk'): Promise<void> {
+		const raw = queueUrl.trim();
+		let source: VideoSource;
+		let videoId: string | null = null;
+
+		if (kind === 'youtube') {
+			const parsed = parseYouTubeUrl(raw);
+			if (!parsed.ok) {
+				queueError = ru.player.urlInvalid;
+				return;
+			}
+			videoId = parsed.value.videoId;
+			source = { type: 'youtube', videoId };
+		} else {
+			const parsed = parseVkUrl(raw);
+			if (!parsed.ok) {
+				queueError = ru.player.urlInvalid;
+				return;
+			}
+			source =
+				parsed.value.hash === undefined
+					? { type: 'vk', ownerId: parsed.value.ownerId, videoId: parsed.value.videoId }
+					: {
+							type: 'vk',
+							ownerId: parsed.value.ownerId,
+							videoId: parsed.value.videoId,
+							hash: parsed.value.hash
+						};
+		}
+
+		const id = crypto.randomUUID();
+		queueItems = [
+			...queueItems,
+			{
+				id,
+				title: ru.room.sourceNames[kind],
+				thumbnail: videoId === null ? null : `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+				source,
+				file: null
+			}
+		];
+		queueSource = null;
+		queueUrl = '';
+		if (videoId !== null) {
+			void fetchYouTubeTitle(videoId).then((resolved) => {
+				if (!resolved) return;
+				queueItems = queueItems.map((item) =>
+					item.id === id ? { ...item, title: resolved } : item
+				);
+			});
+		}
+		await publishQueueSource(source);
+	}
+
+	async function handleQueueFile(event: Event): Promise<void> {
+		const input = event.currentTarget;
+		if (!(input instanceof HTMLInputElement)) return;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		queueItems = [
+			...queueItems,
+			{ id: crypto.randomUUID(), title: file.name, thumbnail: null, source: null, file }
+		];
+		queueSource = null;
+		await selectQueueFile(file);
+	}
+
 	onMount(() => {
 		if (!tokenValid) return;
 		const handedOff = claimHandedOffSession(token);
@@ -167,6 +341,33 @@
 	// Move focus to the room heading once the join screen is replaced.
 	$effect(() => {
 		if (session && roomHeading) roomHeading.focus();
+	});
+
+	// The panel makes the background inert, so focus must not stay behind it: open on the
+	// panel heading, and hand it back to the menu button when the overlay closes.
+	let overlayWasOpen = false;
+
+	$effect(() => {
+		if (activePanel !== null || menuOpen) {
+			overlayWasOpen = true;
+			panelHeading?.focus();
+			return;
+		}
+		if (!overlayWasOpen) return;
+		overlayWasOpen = false;
+		menuButton?.focus();
+	});
+
+	// Escape is the expected way out of both overlays.
+	$effect(() => {
+		if (activePanel === null && !menuOpen) return;
+		const handleKeydown = (event: KeyboardEvent): void => {
+			if (event.key !== 'Escape') return;
+			if (activePanel !== null) activePanel = null;
+			else menuOpen = false;
+		};
+		window.addEventListener('keydown', handleKeydown);
+		return () => window.removeEventListener('keydown', handleKeydown);
 	});
 
 	onMount(() => {
@@ -188,6 +389,7 @@
 
 	onDestroy(() => {
 		disposed = true;
+		if (copyFlashTimer) clearTimeout(copyFlashTimer);
 		if (ownedSession) session?.destroy();
 	});
 </script>
@@ -199,10 +401,11 @@
 <main
 	id="main"
 	tabindex="-1"
-	class="cft-canvas mx-auto flex min-h-dvh w-full flex-col gap-3 px-3 pt-3 [padding-bottom:max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:pt-4 lg:h-dvh lg:overflow-hidden {shellWidth}"
+	class="cft-canvas mx-auto flex min-h-dvh w-full flex-col gap-3 px-5 pt-3 [padding-bottom:max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:pt-4 lg:h-dvh lg:overflow-hidden lg:px-24 {shellWidth}"
 >
 	<header
 		class="relative grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-3 px-1 py-1 sm:px-2"
+		inert={activePanel !== null}
 	>
 		{#if session}
 			<Button
@@ -239,6 +442,7 @@
 				class="rounded-full"
 				aria-label={ru.room.roomMenu}
 				aria-expanded={menuOpen}
+				bind:ref={menuButton}
 				onclick={() => (menuOpen = !menuOpen)}
 				data-testid="room-menu"
 			>
@@ -270,7 +474,7 @@
 			data-testid="room-full"
 		>
 			<h1 class="text-2xl font-extrabold">{ru.room.errors.roomFull}</h1>
-			<p class="mt-3 text-sm text-muted-foreground">Мест больше нет: приложение для двоих.</p>
+			<p class="mt-3 text-sm text-muted-foreground">{ru.room.roomFullDetail}</p>
 			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
 				{ru.room.homeFallbackTitle}
 			</Button>
@@ -302,7 +506,8 @@
 		<!-- Desktop fits one screen: player left, chat right. Mobile stacks the same blocks. -->
 		<div
 			data-testid="room-view"
-			class="grid flex-1 items-stretch gap-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_21rem]"
+			class="grid flex-1 items-stretch gap-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_392px] lg:gap-6"
+			inert={activePanel !== null}
 		>
 			<div class="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
 				{#if status === 'reconnecting'}
@@ -315,14 +520,26 @@
 					</p>
 				{/if}
 
-				<RoomMedia {session} />
-				<div class="flex shrink-0 flex-col gap-1 px-1">
-					<p class="text-lg font-bold sm:text-[22px]">{roomTitle}</p>
-					<p class="text-sm text-muted-foreground">
-						{ru.room.roomCode}
-						{roomCode} · {sourceLabel}
-					</p>
-				</div>
+				<RoomMedia
+					{session}
+					onController={(controller: RoomMediaController) => {
+						mediaController = controller;
+					}}
+				/>
+
+				{#if debugEnabled}
+					<DebugPanel
+						data={{
+							clockOffsetMs: session.clockSync.currentOffsetMs(),
+							rttMs: session.clockSync.currentRttMs(),
+							version: session.roomState?.version ?? null,
+							status,
+							playerStatus: mediaController?.playerStatus ?? 'idle',
+							positionSec: mediaController?.positionSec ?? 0,
+							members: session.members.length
+						}}
+					/>
+				{/if}
 			</div>
 
 			<aside class="flex min-w-0 flex-col gap-3 lg:min-h-0">
@@ -344,12 +561,14 @@
 				<div class="mx-auto mb-2 h-[5px] w-11 rounded-full bg-border lg:hidden"></div>
 				<button
 					type="button"
-					class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold hover:bg-primary/15"
+					class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold transition-colors hover:bg-primary/15"
+					class:bg-primary={copied}
+					class:text-primary-foreground={copied}
 					role="menuitem"
 					onclick={copyLink}
 					data-testid="room-copy-link"
 				>
-					{copied ? ru.room.linkCopied : ru.room.copyLink}
+					{copied ? ru.room.copiedLink : ru.room.copyLink}
 				</button>
 				<button
 					type="button"
@@ -385,11 +604,12 @@
 			<button
 				type="button"
 				class="fixed inset-0 z-40 bg-background/72"
+				tabindex="-1"
 				aria-label={ru.room.close}
 				onclick={() => (activePanel = null)}
 			></button>
 			<div
-				class="cft-panel fixed right-0 bottom-0 left-0 z-50 flex max-h-[520px] flex-col gap-4 rounded-t-[28px] border border-border p-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] lg:absolute lg:top-1/2 lg:right-auto lg:bottom-auto lg:left-1/2 lg:w-[640px] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-[28px]"
+				class="cft-panel fixed right-0 bottom-0 left-0 z-50 flex h-[520px] flex-col gap-4 overflow-y-auto rounded-t-[28px] border border-border p-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] lg:absolute lg:top-1/2 lg:right-auto lg:bottom-auto lg:left-1/2 lg:h-auto lg:max-h-[520px] lg:w-[640px] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-[28px]"
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="room-panel-heading"
@@ -398,6 +618,8 @@
 				<header class="flex items-center justify-between">
 					<h2
 						id="room-panel-heading"
+						bind:this={panelHeading}
+						tabindex="-1"
 						class="text-[30px] font-extrabold tracking-tight lg:text-[34px]"
 					>
 						{activePanel === 'queue' ? ru.room.queueHeading : ru.room.participantsHeading}
@@ -429,13 +651,152 @@
 							<p class="mt-1 text-sm text-brand-tint">{sourceLabel}</p>
 						</div>
 					</div>
-					<Button type="button" variant="outline" class="cft-cta-soft w-full" disabled>
-						{ru.room.queueAdd}
-					</Button>
+					<input
+						bind:this={localFileInput}
+						class="sr-only"
+						tabindex="-1"
+						type="file"
+						accept="video/mp4,.mp4"
+						data-testid="queue-source-file-input"
+						aria-label={ru.player.chooseLocalFile}
+						onchange={handleQueueFile}
+					/>
+					{#if queueError}
+						<p class="text-sm text-destructive" role="alert" data-testid="queue-error">
+							{queueError}
+						</p>
+					{/if}
+					{#if queueSource === null}
+						{#if host}
+							<div class="grid gap-3 sm:grid-cols-3">
+								<button
+									type="button"
+									class="cft-source-card min-h-[96px]"
+									data-testid="queue-source-youtube"
+									onclick={() => openQueueSource('youtube')}
+								>
+									<span class="text-xl font-extrabold">{ru.room.sources.youtube.title}</span>
+									<span class="text-sm text-brand-tint">{ru.room.sources.youtube.hint}</span>
+								</button>
+								<button
+									type="button"
+									class="cft-source-card min-h-[96px]"
+									data-testid="queue-source-vk"
+									disabled={!vkEnabled}
+									onclick={() => openQueueSource('vk')}
+								>
+									<span class="text-xl font-extrabold">{ru.room.sources.vk.title}</span>
+									<span class="text-sm text-brand-tint">
+										{vkEnabled ? ru.room.sources.vk.hint : ru.room.queuePanel.soon}
+									</span>
+								</button>
+								<button
+									type="button"
+									class="cft-source-card min-h-[96px]"
+									data-testid="queue-source-file"
+									onclick={() => openQueueSource('file')}
+								>
+									<span class="text-xl font-extrabold">{ru.room.sources.file.title}</span>
+									<span class="text-sm text-brand-tint">{ru.room.sources.file.hint}</span>
+								</button>
+							</div>
+						{:else if session?.roomState?.source?.type === 'local_mp4'}
+							<button
+								type="button"
+								class="cft-source-card min-h-[96px]"
+								data-testid="queue-source-file"
+								onclick={() => openQueueSource('file')}
+							>
+								<span class="text-xl font-extrabold">{ru.room.queuePanel.chooseMp4}</span>
+								<span class="text-sm text-brand-tint">{ru.room.queuePanel.fileStaysLocal}</span>
+							</button>
+						{/if}
+					{:else if queueSource !== 'file'}
+						<form
+							class="space-y-3"
+							novalidate
+							onsubmit={(event) => {
+								event.preventDefault();
+								if (queueSource === 'youtube' || queueSource === 'vk') {
+									void addQueueLink(queueSource);
+								}
+							}}
+						>
+							<label class="text-sm font-medium" for="queue-source-url">
+								{ru.room.linkLabel}
+							</label>
+							<input
+								id="queue-source-url"
+								data-testid="queue-source-url"
+								class="h-14 w-full rounded-2xl border border-border bg-secondary px-4 text-base"
+								bind:value={queueUrl}
+								placeholder={ru.player.urlPlaceholder}
+								aria-invalid={queueError !== null}
+							/>
+							<div class="flex gap-3">
+								<Button
+									type="button"
+									variant="outline"
+									class="cft-cta-soft flex-1"
+									onclick={() => (queueSource = null)}
+								>
+									{ru.room.back}
+								</Button>
+								<Button type="submit" class="cft-cta flex-1" data-testid="queue-source-submit">
+									{ru.room.queueAdd}
+								</Button>
+							</div>
+						</form>
+					{/if}
 					<p class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
 						{ru.room.queueNext}
 					</p>
-					<p class="text-base text-muted-foreground">{ru.room.queueEmpty}</p>
+					{#if queueItems.length === 0}
+						<p class="text-base text-muted-foreground">{ru.room.queueEmpty}</p>
+					{:else}
+						<ul class="space-y-2">
+							{#each queueItems as item (item.id)}
+								<li
+									class="flex min-h-[80px] items-center gap-3 rounded-[20px] border border-border bg-secondary p-3"
+								>
+									<button
+										type="button"
+										class="flex min-w-0 flex-1 items-center gap-3 text-left"
+										aria-label={`${ru.room.queuePanel.play}: ${item.title}`}
+										onclick={() => playQueueItem(item)}
+									>
+										{#if item.thumbnail}
+											<img
+												src={item.thumbnail}
+												alt=""
+												class="size-[96px] shrink-0 rounded-xl object-cover"
+											/>
+										{:else}
+											<div
+												class="flex size-[96px] shrink-0 items-center justify-center rounded-xl bg-brand-deep"
+											>
+												<BrandMark class="size-10" />
+											</div>
+										{/if}
+										<p class="line-clamp-2 min-w-0 flex-1 text-sm font-bold">{item.title}</p>
+									</button>
+									{#if host}
+										<Button
+											type="button"
+											size="icon-lg"
+											variant="ghost"
+											class="rounded-full"
+											aria-label={ru.room.queueRemove}
+											onclick={() =>
+												(queueItems = queueItems.filter((entry) => entry.id !== item.id))}
+										>
+											<X />
+										</Button>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				{:else}
 					<ul class="space-y-2" data-testid="room-members">
 						{#each participants as member (member.userId)}
@@ -460,9 +821,16 @@
 							</li>
 						{/each}
 					</ul>
-					<Button type="button" variant="outline" class="cft-cta-soft w-full" onclick={copyLink}>
+					<Button
+						type="button"
+						variant="outline"
+						class={copied
+							? 'cft-cta-soft w-full bg-primary text-primary-foreground'
+							: 'cft-cta-soft w-full'}
+						onclick={copyLink}
+					>
 						<Link2 class="size-5" />
-						{copied ? ru.room.linkCopied : ru.room.copyLink}
+						{ru.room.copyLink}
 					</Button>
 				{/if}
 			</div>

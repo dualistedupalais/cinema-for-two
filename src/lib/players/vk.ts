@@ -219,6 +219,15 @@ export class VkPlayer implements Player {
 			if (this.#destroyed || !this.#loading || generation !== this.#loadGeneration) return;
 			this.#vk = api.VideoPlayer(this.#iframe);
 			this.#bind();
+			// `inited` can fire before the listener exists; recover if the widget
+			// is already ready. Deferred so a synchronous superseding load still
+			// wins, and guarded so a stale attach cannot finish a newer load.
+			if (this.#vk.getDuration() > 0) {
+				queueMicrotask(() => {
+					if (this.#destroyed || generation !== this.#loadGeneration || !this.#loading) return;
+					this.#onInited();
+				});
+			}
 		} catch {
 			if (this.#destroyed || generation !== this.#loadGeneration) return;
 			this.#fail('vk_script_failed', ru.player.vkScriptFailed, true);
@@ -227,7 +236,9 @@ export class VkPlayer implements Player {
 
 	play(): Promise<void> {
 		if (this.#destroyed) return Promise.reject(new Error('VkPlayer is destroyed'));
-		this.#vk?.play();
+		const vk = this.#vk;
+		if (!vk) return Promise.reject(new PlayerLoadError('not_ready', 'VK player is not ready'));
+		vk.play();
 		return Promise.resolve();
 	}
 

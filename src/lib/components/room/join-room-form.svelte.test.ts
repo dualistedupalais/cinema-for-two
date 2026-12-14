@@ -16,6 +16,18 @@ describe('JoinRoomForm', () => {
 		expect(onJoin).not.toHaveBeenCalled();
 	});
 
+	it('focuses the nickname field and clears its error while typing', async () => {
+		const screen = await render(JoinRoomForm, { onJoin: vi.fn() });
+		const input = screen.getByTestId('join-nickname-input');
+		expect(document.activeElement).toBe(input.element());
+
+		await screen.getByTestId('join-submit').click();
+		await expect.element(screen.getByTestId('join-nickname-error')).toBeVisible();
+
+		await input.fill('Гость');
+		expect(screen.getByTestId('join-nickname-error').query()).toBeNull();
+	});
+
 	it('joins with the trimmed nickname', async () => {
 		const onJoin = vi.fn();
 		const screen = await render(JoinRoomForm, { onJoin });

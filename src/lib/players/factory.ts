@@ -8,7 +8,6 @@ import { VkPlayer } from './vk';
 import { YouTubePlayer } from './youtube';
 
 /** Re-exported so adapter callers keep one import site. */
-export { isVkEnabled };
 
 export interface CreatePlayerOptions {
 	/** Mount point for DOM-based adapters (local MP4, YouTube, VK). */
@@ -31,6 +30,10 @@ export class PlayerFeatureDisabledError extends Error {
  * Picks the adapter for a validated source. YouTube and VK resolve to
  * FakePlayer behind the E2E test seam so the production bundle never contains
  * the test double.
+ *
+ * The seam is an explicit build-time opt-in: `PUBLIC_E2E=1` is set only by
+ * playwright.config.ts, and e2e runs against a production *preview* build, so no
+ * `MODE`/`DEV` check can separate it from production. Deployments must not set it.
  */
 export async function createPlayer(
 	source: VideoSource,

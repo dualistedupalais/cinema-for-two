@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CommandResult, RoomCommand, RoomState, VideoSource } from '../protocol/schemas';
-import { HOST_ABSENT_CLAIM_MS, SEEK_DEBOUNCE_MS, SEEK_COOLDOWN_MS } from '../protocol/constants';
+import {
+	HOST_ABSENT_CLAIM_MS,
+	HOST_ABSENT_SERVER_MS,
+	PLAYER_LOAD_TIMEOUT_MS,
+	SEEK_DEBOUNCE_MS,
+	SEEK_COOLDOWN_MS
+} from '../protocol/constants';
 import { FakeClock } from '../testing/fake-clock';
 import { FakePlayer } from '../testing/fake-player';
 import { FakeTransport } from '../testing/fake-transport';
@@ -123,7 +129,7 @@ async function correctionEngine(
 }
 
 describe('SyncEngine correction', () => {
-	it('paused: seeks when drift exceeds 0.5 and pauses a playing player', async () => {
+	it('paused: seeks when drift exceeds ignoreBelow and pauses a playing player', async () => {
 		const seeking = await correctionEngine('paused', 10, 1);
 		await seeking.engine.tick();
 		expect(seeking.seek).toHaveBeenCalledWith(10);
@@ -133,6 +139,28 @@ describe('SyncEngine correction', () => {
 		playing.getStatus.mockReturnValue('playing');
 		await playing.engine.tick();
 		expect(playing.pause).toHaveBeenCalledOnce();
+	});
+
+	it('ended follower follows a room rewind: seeks to expected and resumes playback', async () => {
+		const clock = new FakeClock();
+		const player = new FakePlayer(clock, { durationSec: 60 });
+		const { engine } = makeEngine({ clock, player, isHost: false });
+		await engine.applyState(
+			makeState({ version: 1, status: 'playing', anchorPosition: 60, anchorAtMs: clock.mono() })
+		);
+
+		player.simulateEnded();
+		await flush();
+		expect(player.getStatus()).toBe('ended');
+
+		await engine.applyState(
+			makeState({ version: 2, status: 'playing', anchorPosition: 0, anchorAtMs: clock.mono() })
+		);
+		await flush();
+
+		expect(player.calls.seek).toBe(1);
+		expect(player.calls.play).toBeGreaterThan(1);
+		expect(player.getStatus()).toBe('playing');
 	});
 
 	it('playing: resets rate below ignoreBelow when soft correction is active', async () => {
@@ -188,6 +216,28 @@ describe('SyncEngine correction', () => {
 		made.clock.advance(SEEK_COOLDOWN_MS - 500);
 		await made.engine.tick();
 		expect(made.seek).toHaveBeenCalled();
+	});
+
+	it('a confirmed newer state clears the local cooldown so the follow-up seek is immediate', async () => {
+		const made = await correctionEngine('playing', 0, 3);
+		await made.engine.tick();
+		expect(made.seek).toHaveBeenCalledOnce();
+		made.seek.mockClear();
+		await made.engine.tick();
+		expect(made.seek).not.toHaveBeenCalled(); // own correction cooldown is still active
+
+		// The host jumped far ahead: only a new confirmed version may lift the cooldown.
+		made.getPosition.mockReturnValue(0);
+		await made.engine.applyState(
+			makeState({
+				version: 2,
+				status: 'playing',
+				anchorPosition: 60,
+				anchorAtMs: made.clock.mono()
+			})
+		);
+
+		expect(made.seek).toHaveBeenCalledWith(60);
 	});
 
 	it('hardAbove boundary uses soft correction, and paused uses paused threshold', async () => {
@@ -372,6 +422,11 @@ describe('SyncEngine command queue', () => {
 		await engine.applyState(makeState({ version: 1, status: 'paused' }));
 		engine.setHostPresent(false);
 		clock.advance(HOST_ABSENT_CLAIM_MS);
+		await engine.tick();
+		await flush();
+		expect(claimHost).not.toHaveBeenCalled();
+
+		clock.advance(HOST_ABSENT_SERVER_MS - HOST_ABSENT_CLAIM_MS);
 		await engine.tick();
 		await flush();
 
@@ -725,6 +780,23 @@ describe('SyncEngine load context', () => {
 		player.userPause();
 		await flush();
 		expect(commands.some((command) => command.type === 'pause')).toBe(true);
+	});
+
+	it('stops waiting for a player load that never settles and still applies newer states', async () => {
+		const { engine, player, clock, notices } = makeEngine();
+		vi.spyOn(player, 'load').mockImplementation(() => new Promise<void>(() => {}));
+
+		const first = engine.applyState(makeState({ version: 1, source }));
+		await flush();
+		expect(notices).not.toContain('player_error');
+
+		clock.advance(PLAYER_LOAD_TIMEOUT_MS);
+		await first;
+		expect(notices).toContain('player_error');
+
+		// The queue is not blocked behind the dead load: the next state is applied and ticked.
+		await engine.applyState(makeState({ version: 2, source, status: 'paused', anchorPosition: 5 }));
+		expect(engine.version).toBe(2);
 	});
 
 	it('stays silent when a destroyed adapter drops its load', async () => {

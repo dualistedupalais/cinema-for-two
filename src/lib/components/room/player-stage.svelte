@@ -4,7 +4,7 @@
 	import { ru } from '#lib/i18n/ru';
 	import { SEEK_KEYBOARD_STEP_SEC } from '#lib/rooms/media-config';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
-	import { untrack } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Minimize from '@lucide/svelte/icons/minimize';
 	import type { ChatStore } from '#lib/chat/chat-store.svelte';
@@ -24,6 +24,24 @@
 	let container = $state<HTMLElement | null>(null);
 	let mount = $state<HTMLElement | null>(null);
 	let chatOpen = $state(false);
+	let controlsVisible = $state(true);
+	let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function showControls(): void {
+		controlsVisible = true;
+		if (inactivityTimer) clearTimeout(inactivityTimer);
+		inactivityTimer = setTimeout(() => {
+			controlsVisible = false;
+		}, 5000);
+	}
+
+	onMount(() => {
+		showControls();
+	});
+
+	onDestroy(() => {
+		if (inactivityTimer) clearTimeout(inactivityTimer);
+	});
 
 	// Untracked on purpose: `attach` reads session/controller `$state`, and that must not
 	// turn into an effect dependency (it would detach the player on every room update).
@@ -50,6 +68,7 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent): void {
+		showControls();
 		if (event.defaultPrevented || isTypingTarget(event.target)) return;
 		switch (event.key) {
 			case ' ':
@@ -105,12 +124,20 @@
 	data-testid="player-stage"
 	data-fullscreen={fullscreen.active}
 	data-chat-open={chatOpen}
-	class="relative aspect-video w-full overflow-hidden rounded-2xl border border-border bg-black"
+	class="relative aspect-video w-full overflow-hidden rounded-[20px] border border-border bg-black lg:rounded-[28px]"
 	class:cft-pseudo-fullscreen={fullscreen.pseudo}
 	role="group"
 	aria-label={ru.player.stageLabel}
 	tabindex="0"
 	onkeydown={handleKeydown}
+	onpointermove={showControls}
+	onpointerdown={showControls}
+	onmouseleave={() => {
+		if (inactivityTimer) clearTimeout(inactivityTimer);
+		inactivityTimer = setTimeout(() => {
+			controlsVisible = false;
+		}, 5000);
+	}}
 >
 	<!-- The adapter mounts itself here; no URL is ever written into this element. -->
 	<div bind:this={mount} data-testid="player-mount" class="cft-player-mount absolute inset-0"></div>
@@ -145,7 +172,7 @@
 
 	{#if fullscreen.active && chatOpen}
 		<aside class="cft-fullscreen-chat absolute z-20">
-			<ChatPanel {chat} count={participantCount} onClose={() => (chatOpen = false)} />
+			<ChatPanel {chat} count={participantCount} />
 		</aside>
 	{/if}
 
@@ -189,7 +216,11 @@
 		</div>
 	{/if}
 
-	<div class="cft-player-controls-shell absolute inset-x-0 bottom-0 z-10">
+	<div
+		class="cft-player-controls-shell absolute inset-x-0 bottom-0 z-10 transition-opacity duration-200"
+		class:opacity-0={!controlsVisible}
+		class:pointer-events-none={!controlsVisible}
+	>
 		<PlayerControls
 			{controller}
 			{fullscreen}

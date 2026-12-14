@@ -5,20 +5,21 @@
 	import { onMount, untrack } from 'svelte';
 	import Mp4SourcePanel from './mp4-source-panel.svelte';
 	import PlayerStage from './player-stage.svelte';
-	import SourcePicker from './source-picker.svelte';
 
 	interface Props {
 		session: RoomSession;
+		/** Lets the room page drive the same controller (the queue publishes through it). */
+		onController?: (controller: RoomMediaController) => void;
 	}
 
-	let { session }: Props = $props();
+	let { session, onController }: Props = $props();
 
 	const controller = untrack(() => new RoomMediaController(session));
-	const sourceType = $derived(session.roomState?.source?.type ?? null);
 
 	// The creator picked a video on the "New room" screen: start it right away instead of
 	// asking again. Runs after the stage mounted (`PlayerStage` is a child component).
 	onMount(() => {
+		onController?.(controller);
 		const staged = claimNewRoomSource();
 		if (staged === null) return;
 		if (staged.kind === 'link') void controller.setSource(staged.source);
@@ -36,8 +37,8 @@
 
 <div class="space-y-3">
 	<PlayerStage {controller} chat={session.chat} participantCount={session.members.length} />
-	{#if controller.isHost}
-		<SourcePicker {controller} />
+	<!-- A local-MP4 room is the only one where a viewer needs a file of their own. -->
+	{#if controller.isHost || session.roomState?.source?.type === 'local_mp4'}
+		<Mp4SourcePanel {controller} sourceType={session.roomState?.source?.type ?? null} />
 	{/if}
-	<Mp4SourcePanel {controller} {sourceType} />
 </div>

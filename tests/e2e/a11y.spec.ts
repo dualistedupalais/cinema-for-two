@@ -17,9 +17,14 @@ async function createRoom(page: Page, nickname: string): Promise<void> {
 
 /** Publishes a YouTube source so the room renders a player, controls and the source form. */
 async function publishSource(page: Page): Promise<void> {
-	await page.getByTestId('source-url-input').fill('https://youtu.be/dQw4w9WgXcQ');
-	await page.getByTestId('source-url-submit').click();
+	await page.getByTestId('room-menu').click();
+	await page.getByTestId('room-queue').click();
+	await page.getByTestId('queue-source-youtube').click();
+	await page.getByTestId('queue-source-url').fill('https://youtu.be/dQw4w9WgXcQ');
+	await page.getByTestId('queue-source-submit').click();
 	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
+	// The panel closes itself after publishing; the room behind it is `inert` until then.
+	await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: ONLINE_TIMEOUT });
 }
 
 async function horizontalOverflow(page: Page): Promise<number> {

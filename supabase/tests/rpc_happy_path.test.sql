@@ -10,6 +10,10 @@ create temp table ctx (
 );
 
 insert into ctx (host_id, guest_id) values (gen_random_uuid(), gen_random_uuid());
+grant all on table ctx to authenticated;
+
+-- Run as a real client role: a superuser would hide missing grants on RPCs and tables.
+set local role authenticated;
 
 select set_config(
   'request.jwt.claims',
@@ -34,9 +38,9 @@ select ok((select value->'state'->>'hostId' from created_room) = (select host_id
 select ok((select value->'serverNowMs' from created_room)::bigint > 0, 'serverNowMs returned');
 
 select is(
-  public.room_state_json((select room_id from ctx))->>'version',
+  public.get_room_snapshot((select room_id from ctx))->'state'->>'version',
   '0',
-  'room_state_json exposes current version'
+  'snapshot exposes current version'
 );
 
 select set_config(
@@ -168,6 +172,9 @@ select ok(
   ),
   'leave_room removes own membership'
 );
+
+-- Back to the test owner before pgTAP's own bookkeeping.
+reset role;
 
 select * from finish();
 rollback;

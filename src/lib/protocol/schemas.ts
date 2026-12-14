@@ -133,7 +133,7 @@ export const chatEventSchema = z.strictObject({
 });
 
 // Rooms are for exactly two people and have no title (owner decision, design/roadmap.md §2);
-// the DB keeps the columns for compatibility, the client no longer sends them.
+// only max_participants remains in the DB, the client no longer sends it.
 export const createRoomInputSchema = z.strictObject({
 	nickname: nicknameSchema
 });

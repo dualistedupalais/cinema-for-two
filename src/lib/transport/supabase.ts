@@ -45,6 +45,14 @@ function logProtocolDrop(kind: string, code: string): void {
 }
 
 /**
+ * Presence throttling must survive a system clock change: `Date.now()` jumping back
+ * would stretch the pause to minutes. `performance.now()` only moves forward.
+ */
+function monoNow(): number {
+	return performance.now();
+}
+
+/**
  * Realtime delivers `{ type, event, payload, meta }`; the service also adds its own
  * `id` to the payload. Only protocol fields are handed to the strict Zod schemas.
  */
@@ -419,7 +427,7 @@ export class SupabaseTransport implements Transport {
 			// Coalesce updates that arrive while a track request is in flight.
 			while (this.#pendingPresence && this.#liveChannel === channel) {
 				const meta = this.#pendingPresence;
-				const now = Date.now();
+				const now = monoNow();
 				const waitMs =
 					this.#lastPresenceSentAt === 0
 						? 0
@@ -443,7 +451,7 @@ export class SupabaseTransport implements Transport {
 				}
 				if (this.#liveChannel === channel) {
 					this.#lastPresence = { ...meta };
-					this.#lastPresenceSentAt = Date.now();
+					this.#lastPresenceSentAt = monoNow();
 				}
 			}
 		} finally {

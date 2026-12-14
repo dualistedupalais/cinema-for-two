@@ -413,6 +413,26 @@ describe('SupabaseTransport', () => {
 		await first;
 	});
 
+	it('throttles presence on a monotonic clock so a wall-clock jump back cannot stall it', async () => {
+		const { transport, liveChannel } = await connected();
+		const mono = vi.spyOn(performance, 'now').mockReturnValue(100_000);
+		const wall = vi.spyOn(Date, 'now').mockReturnValue(5_000_000);
+		const first = presenceMeta();
+		const second = presenceMeta({ nickname: 'Guest 2' });
+
+		await transport.trackPresence(first);
+		expect(liveChannel.tracked).toEqual([first]);
+
+		// The system clock moves back minutes; the interval must still be measured forward.
+		wall.mockReturnValue(1_000);
+		mono.mockReturnValue(100_000 + PRESENCE_MIN_INTERVAL_MS + 1);
+		await transport.trackPresence(second);
+		expect(liveChannel.tracked).toEqual([first, second]);
+
+		mono.mockRestore();
+		wall.mockRestore();
+	});
+
 	it('skips an identical presence update once it was sent', async () => {
 		const { transport, liveChannel } = await connected();
 		const meta = presenceMeta();

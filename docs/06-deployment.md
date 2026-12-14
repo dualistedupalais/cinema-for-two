@@ -16,47 +16,42 @@ Dev и prod — разные проекты Supabase. **Доступ к конс
 
 - Каркас: SvelteKit + `adapter-static`, SPA-режим: `export const ssr = false` в `src/routes/+layout.ts`; Kit-конфигурация (включая адаптер) живёт в `vite.config.ts` (`sveltekit({ adapter: adapter({ fallback: 'index.html' }) })`) — в проекте нет `svelte.config.js`. Опция `fallback: 'index.html'` уже зафиксирована в `vite.config.ts`.
 - Vercel: Build Command `npm run build`, Output Directory — как у адаптера (`build`).
-- `vercel.json` (эскиз):
-
-```json
-{
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
-  "headers": [
-    {
-      "source": "/(.*)",
-      "headers": [
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" },
-        { "key": "Content-Security-Policy-Report-Only", "value": "<см. §3>" }
-      ]
-    }
-  ]
-}
-```
-
+- `vercel.json` лежит в репозитории (не эскиз в документации): SPA-rewrite `/(.*)` → `/index.html` и заголовки на `/(.*)`:
+  - `Referrer-Policy: strict-origin-when-cross-origin` — обязателен, см. §3;
+  - `X-Content-Type-Options: nosniff`;
+  - `X-Frame-Options: DENY` — приложение нельзя встроить в чужой iframe; `frame-ancestors` работает только заголовком, а CSP у нас в `<meta>` (§3);
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
   Существующие статические файлы Vercel отдаёт раньше rewrite; прямой заход на `/r/<token>` отдаёт `index.html`, дальше маршрутизирует клиент.
-- Переменные окружения (Production и Preview задаются отдельно): `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY`, `PUBLIC_FEATURE_VK`. **`PUBLIC_E2E` в Production и Preview всегда `0`/не задан.** Никаких Sentry keys.
+  Заголовка `Content-Security-Policy` в `vercel.json` **нет намеренно**: политика едет `<meta>`-тегом из SvelteKit вместе с хешами текущей сборки; второй заголовок браузер применил бы как пересечение политик (строже — то есть сломал бы инлайновый бутстрап), и он неизбежно разошёлся бы с хешами новой сборки (§3).
+- Проверка деплоя после `npm run build`: `node scripts/check-production-bundle.mjs` — CSP-мета с `frame-src`/`connect-src`, отсутствие тестовых двойников и включённого E2E-хука, валидный `vercel.json` с rewrite.
+- Переменные окружения (Production и Preview задаются отдельно): `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY`, `PUBLIC_FEATURE_VK`. **`PUBLIC_E2E` в Production и Preview не задаётся вовсе** (`PUBLIC_E2E=1` выставляет только `playwright.config.ts` для e2e-сборки; с ним в бандл попадают `FakePlayer`/`__cft` — см. `scripts/check-production-bundle.mjs`). Никаких Sentry keys.
 - Vercel Hobby разрешён только для некоммерческого использования. При появлении рекламы/донатов — Pro.
 
 ## 3. Заголовки и CSP
 
 **`Referrer-Policy: strict-origin-when-cross-origin` обязателен**: без Referer YouTube-плеер падает с ошибкой 153; одновременно токен из `/r/<token>` не уходит на сторонние домены.
 
-Черновик CSP (стартовать в режиме **Report-Only**, затем включить; итоговую версию собрать в T6.1 по реальным нарушениям в консоли):
+CSP задана в `vite.config.ts` через Kit-конфиг `sveltekit({ csp: { mode: 'auto', directives: {…} } })`. Приложение пререндерено (SPA-fallback), поэтому Kit кладёт политику в `<meta http-equiv="content-security-policy">`, а в режиме `auto` для пререндеренной страницы сам добавляет `sha256-`хеши инлайновых скриптов сборки — поддерживать хеши руками не нужно, они меняются на каждой сборке.
+
+Что реально входит в директивы:
 
 ```
 default-src 'self';
-script-src 'self' https://www.youtube.com https://s.ytimg.com https://vk.ru;
+script-src 'self' https://vk.ru 'sha256-…';        # хеши дописывает Kit
 frame-src https://www.youtube.com https://www.youtube-nocookie.com https://vk.ru;
-connect-src 'self' https://*.supabase.co wss://*.supabase.co;
+connect-src 'self' https://www.youtube.com https://<project-ref>.supabase.co wss://<project-ref>.supabase.co;
 img-src 'self' data: blob: https://i.ytimg.com;
 media-src 'self' blob:;
 style-src 'self' 'unsafe-inline';
-object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
+object-src 'none'; base-uri 'self'; form-action 'self';
 ```
 
-Нюансы: инлайновый загрузочный скрипт SvelteKit требует хэша/nonce. В текущем SvelteKit v3 scaffold конфигурация Kit передаётся в `sveltekit(config)` в `vite.config.ts`; использовать `sveltekit({ csp: … })`, а не `svelte.config.js`. `frame-ancestors` не работает в `<meta>` — только заголовком; для локального Supabase в dev CSP не применяется. VK: скрипт и iframe грузятся только с `https://vk.ru` — `vk.com`/`vkvideo.ru` встречаются лишь в пользовательских ссылках и не подключаются; итоговую CSP сверить в T6.1 по реальным нарушениям.
+- `connect-src` собирается из `PUBLIC_SUPABASE_URL`: origin как есть (http(s)) плюс тот же хост по `ws(s)`, потому что Realtime идёт по WebSocket. Локальный стек — `http://127.0.0.1:54321` и `ws://127.0.0.1:54321`. Если переменной нет, остаётся `'self'`. Значение читается на сборке (`loadEnv`), то есть политика фиксируется в артефакте деплоя — prod-проект Supabase попадает в CSP только из prod-сборки.
+- `https://www.youtube.com` в `connect-src` нужен oEmbed-запросу, которым панель очереди подставляет название ролика (это `fetch`, а не iframe; сам iframe закрыт `frame-src`).
+- `https://vk.ru` — единственный внешний origin VK-виджета: с него грузятся и скрипт, и iframe. `vk.com` и `vkvideo.ru` встречаются только в пользовательских ссылках и как источник ресурсов не подключаются, поэтому в политике не нужны.
+- `frame-ancestors` в `<meta>` игнорируется браузером, поэтому запрет встраивания отдаётся заголовком `X-Frame-Options: DENY` из `vercel.json` (§2). Отдельного CSP-заголовка нет: он дублировал бы `<meta>` и разошёлся бы с хешами сборки.
+- `style-src 'unsafe-inline'` нужен инлайновым стилям компонентов; `script-src` без `unsafe-inline` (его заменяют хеши Kit).
+- В dev/preview CSP применяется тоже (Kit отдаёт её заголовком). `tests/e2e/csp.spec.ts` проходит вход, публикацию источника и play и падает, если консоль сообщила о нарушении политики (критерий R-7). Новый внешний origin добавляется в `csp.directives` в `vite.config.ts`, а не в `vercel.json`; после правки — `npm run build` и `node scripts/check-production-bundle.mjs`.
 
 ## 4. Supabase
 
@@ -88,8 +83,11 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
 
 ## 6. Наблюдаемость
 
-- **Внешняя телеметрия не используется.** Нет Sentry, CSP-соединений Sentry, sourcemap upload и Replay. Программные ошибки локально логируются только без `/r/<token>`, room token, nicknames/chat/source payloads; ничего не отправляется третьим лицам.
-- Отладочная панель в UI (по `?debug=1` или в dev): смещение часов, RTT, дрейф, `version`, статусы плеера/канала. В production не содержит токенов и не отправляется никуда.
+- **Никакой внешней телеметрии.** Нет Sentry, CSP-соединений Sentry, sourcemap upload и Replay. Клиент не отправляет по сети ни ошибки, ни события: только локальный `console` и память страницы.
+- Ошибки перехватывает `installErrorReporting()` (`src/lib/observability/report.ts`), подписанный один раз из `src/routes/+layout.svelte` на `window` `error` и `unhandledrejection`; cleanup снимает оба слушателя, повторная установка не дублирует их.
+- Перед логированием строка санитизируется (`sanitizeForLog`): путь `/r/<token>` вместе с query/hash заменяется на `/r/[token]`, у обычных URL отбрасываются query и hash, произвольные объекты не сериализуются — берутся только `name`/`message` ошибки либо строковый `code`. Ники, чат и source payload в лог не попадают.
+- `reportClientError()` пишет одну строку в `console.error` с префиксом `[cft]` и складывает её в буфер последних 20 записей (`getRecentReports()`). Буфер живёт в памяти страницы и исчезает при перезагрузке.
+- Отладочная панель `src/lib/components/debug/debug-panel.svelte` включается только `?debug=1`: смещение часов, RTT, `version` состояния, статусы комнаты и плеера, позиция, число участников, последние локальные ошибки. Содержит только числа и коды — без токенов, ников и чата; сетевых запросов не делает.
 
 ## 7. Релизный процесс
 
@@ -101,6 +99,8 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
 ## 8. Ручная матрица (R-5; перед анонсом, не блокирует merge)
 
 Для каждой строки проверить: создание/вход, MP4, YouTube, чат, переподключение (выключить Wi-Fi на 20 с), полноэкранный режим, возврат из фона. Проверка на реальных устройствах — по желанию владельца перед анонсом; merge, деплой и автоматические проверки она не блокирует. Агент фиксирует в PR, что проверено, а что осталось за автоматикой.
+
+Автоматическая часть R-5 — проекты Playwright `chromium`, `firefox`, `webkit` (`playwright.config.ts`, десктопные профили) на одном `npm run build && npm run preview`; CI гоняет все три. Ограничить прогон одним браузером: `npx playwright test --project=firefox`. Матрица ниже — то, что headless-браузер в CI не проверяет: реальные устройства, iOS, VK-виджет, возврат из фона на телефоне.
 
 | Платформа | Особенности для проверки |
 |---|---|
@@ -114,8 +114,8 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
 ## 9. Чек-лист перед публичным запуском
 - [ ] Prod-проект Supabase отдельный; Anonymous + private-only включены; CAPTCHA выключена; anti-spam rate limits проверены.
 - [ ] Миграции применены; `get_advisors` без критичных замечаний; `pg_cron` работает (`prune_stale`).
-- [ ] Заголовки (Referrer-Policy и др.) видны в ответе; CSP включён без нарушений.
-- [ ] `PUBLIC_E2E=0`, `PUBLIC_FEATURE_VK` выставлен осознанно.
+- [x] CSP включён без нарушений (`tests/e2e/csp.spec.ts`); [ ] после деплоя убедиться, что заголовки `vercel.json` видны в ответе.
+- [x] `PUBLIC_E2E` не задаётся в Vercel (проверяется `npm run check:bundle`); [ ] `PUBLIC_FEATURE_VK` выставить осознанно в проекте.
 - [ ] Console/error scan: `/r/<token>`, room token и secrets не видны; no external telemetry.
-- [ ] Критерии R-1…R-4, R-6…R-8 (`05-testing.md` §6) выполнены; R-5 — проверено на физических устройствах или residual risk принят владельцем (не блокирует деплой).
+- [x] Критерии R-1…R-4, R-6…R-8 (`05-testing.md` §6) выполнены (R-1 soak p95 ≤ 0.002 с, R-2/R-3 e2e в трёх браузерах, R-7 `csp.spec.ts`, R-8 axe-core без нарушений); [ ] R-5 — проверить на физических устройствах или принять residual risk (не блокирует деплой).
 - [ ] Принято решение по тарифам (Hobby vs Pro, Supabase Free vs Pro).

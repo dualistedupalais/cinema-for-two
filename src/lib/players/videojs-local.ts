@@ -27,8 +27,6 @@ export interface VideoJsLocalPlayerOptions {
 	host?: HTMLElement;
 }
 
-export { PlayerLoadError } from './errors';
-
 interface PendingLoad {
 	resolve: () => void;
 	reject: (error: Error) => void;
@@ -269,6 +267,13 @@ export class VideoJsLocalPlayer implements Player {
 		this.#loadTimer = null;
 	}
 
+	#applyPendingSeek(): void {
+		if (this.#pendingSeek === null) return;
+		const target = this.#pendingSeek;
+		this.#pendingSeek = null;
+		this.#video.currentTime = target;
+	}
+
 	#assertAlive(): void {
 		if (this.#destroyed) throw new Error('VideoJsLocalPlayer is destroyed');
 	}
@@ -340,9 +345,9 @@ export class VideoJsLocalPlayer implements Player {
 	readonly #onSeeked: EventListener = () => {
 		if (this.#destroyed || this.#loading) return;
 		this.#emit('seeked', { position: this.getPosition() });
-		if (this.#status !== 'ended' && this.#status !== 'error') {
-			this.#setStatus(this.#video.paused ? 'paused' : 'playing');
-		}
+		// A seek clears the media element's `ended` flag; only then may the status leave `ended`.
+		if (this.#status === 'error' || (this.#status === 'ended' && this.#video.ended)) return;
+		this.#setStatus(this.#video.paused ? 'paused' : 'playing');
 	};
 
 	readonly #onLoadedMetadata: EventListener = () => {
@@ -361,15 +366,14 @@ export class VideoJsLocalPlayer implements Player {
 		this.#emit('duration', { duration });
 		this.#setStatus('ready');
 		this.#resolvePending();
-		if (this.#pendingSeek !== null) {
-			const target = this.#pendingSeek;
-			this.#pendingSeek = null;
-			this.#video.currentTime = target;
-		}
+		this.#applyPendingSeek();
 	};
 
 	readonly #onDurationChange: EventListener = () => {
 		if (this.#destroyed || this.#loading) return;
+		// A seek requested while `readyState` was 0 outside a load has no metadata event to
+		// wait for; a later duration change is the first safe moment to apply it.
+		this.#applyPendingSeek();
 		this.#emit('duration', { duration: this.getDuration() });
 	};
 

@@ -11,7 +11,10 @@
 	},
 	"include": [
 		"src",
+		"tests",
 		"vite.config.ts",
+		"vitest.integration.config.ts",
+		"vitest.soak.config.ts",
 		"prettier.config.js",
 		"eslint.config.js",
 		"playwright.config.ts"

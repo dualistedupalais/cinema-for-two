@@ -7,13 +7,13 @@
 | Имя | Значение | Где |
 |---|---|---|
 | `PROTOCOL_VERSION` | `1` | `protocol/constants.ts`; в каждом событии поле `v` |
-| `MAX_PARTICIPANTS_DEFAULT` / `_MAX` | `8` / `20` | `protocol/constants.ts` (допущение A1) |
+| `MAX_PARTICIPANTS_DEFAULT` / `_MAX` | `2` / `2` | `protocol/constants.ts` (комната ровно на двоих) |
 | `TICK_INTERVAL_MS` | `500` | период цикла коррекции |
 | `SNAPSHOT_POLL_MS` | `30000` | опрос снимка (страховка + `last_seen`/`last_active`) |
 | `SEEK_DEBOUNCE_MS` | `250` | задержка отправки seek хоста |
 | `SEEK_COOLDOWN_MS` | `3000` | пауза коррекции после нашего seek |
 | `ECHO_WINDOW_MS` | `1000` | окно подавления эха событий плеера |
-| `HOST_ABSENT_CLAIM_MS` | `150000` | через сколько клиенты пытаются `claim_host` |
+| `HOST_ABSENT_CLAIM_MS` | `150000` | шаг повтора `claim_host` (первая попытка — после `HOST_ABSENT_SERVER_MS`, повтор — через `HOST_ABSENT_SERVER_MS - HOST_ABSENT_CLAIM_MS`) |
 | `HOST_ABSENT_SERVER_MS` | `180000` | серверное условие `claim_host` (хост не виден) |
 | `CHAT_MAX_LEN` | `500` | символов |
 | `CHAT_RATE` | `5 / 10 с` | клиентский лимит отправки |
@@ -101,7 +101,7 @@ type PresenceMeta = {
 | RPC | Вход | Ответ | Ошибки |
 |---|---|---|---|
 | `server_time_ms()` | — | `number` | — |
-| `create_room(title, nickname, max_participants)` | `title ≤ 80`, `nickname ≤ 32`, `2..20` | `{ roomId, joinToken, state, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `invalid_input`, `not_member` |
+| `create_room(nickname)` | `nickname ≤ 32` | `{ roomId, joinToken, state, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `invalid_input`, `not_member` |
 | `join_room(token, nickname)` | токен, ник | `{ roomId, state, serverNowMs }` либо `{ ok: false, code, serverNowMs, state? }` | `room_not_found`, `room_full`, `invalid_input`, `not_member` |
 | `get_room_snapshot(roomId)` | — | `{ state, members, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `room_not_found`, `not_member` |
 | `apply_room_command(roomId, expectedVersion, command)` | см. §3 | `{ ok: true, state, serverNowMs }` либо `{ ok: false, code, state?, serverNowMs }` | `not_host`, `version_conflict`, `invalid_command`, `room_not_found`, `not_member` |
@@ -135,7 +135,7 @@ type PresenceMeta = {
 
 ### 6.4 Алгоритм тика (каждые `TICK_INTERVAL_MS`, если плеер `ready`)
 1. `expected = positionAt(state, serverNow())`; `drift = player.getPosition() − expected` (плюс — плеер впереди).
-2. Если `state.status === 'paused'`: плеер должен быть на паузе; если `|drift| > 0.5` → `seek(expected)`; если плеер играет → `pause()`.
+2. Если `state.status === 'paused'`: плеер должен быть на паузе; если `|drift| > ignoreBelow` и не идёт `SEEK_COOLDOWN` → `seek(expected)`; если плеер играет → `pause()`.
 3. Если `playing`:
    - плеер на паузе (не по причине буферизации/рекламы) → `play()` (при `NotAllowedError` — показать кнопку «Нажмите, чтобы продолжить»);
    - если идёт `SEEK_COOLDOWN` — пропустить коррекцию;
@@ -151,13 +151,13 @@ type PresenceMeta = {
 - **не хост:** действие откатывается (повторное применение состояния), показывается подсказка «Управляет хост». Для плееров без возможности скрыть нативные контролы (VK) это основной механизм.
 
 ### 6.5.1 Конец видео
-Если у хоста плеер перешёл в `ended` — хост отправляет `pause(duration)`. Не-хосты клампят позицию по длительности и ждут команды.
+Если у хоста плеер перешёл в `ended` — хост отправляет `pause(duration)` (при сбое транспорта команда повторяется из тика). Не-хосты при `ended` сверяют позицию с ожидаемой (с учётом `ignoreBelow` и cooldown) и, если комната `playing` и ожидаемая позиция ещё не на конце, вызывают `play()`; на самом конце они ждут команды.
 
 ### 6.6 Вход и повторный вход
 Порядок строго как в `01-architecture.md` §5.2: подписка → буфер → снимок → применение → буфер с `version` > снимка.
 
 ### 6.7 Автопередача хоста
-Если в presence/снимке хост отсутствует дольше `HOST_ABSENT_CLAIM_MS`, **каждый** клиент вызывает `claim_host`. Сервер выдаёт управление, только если: хост не виден ≥ `HOST_ABSENT_SERVER_MS` (по `last_seen_at`) и вызывающий — участник с самым ранним `joined_at` среди недавно активных. Остальные получают `not_eligible` (не ошибка).
+Если в presence/снимке хост отсутствует дольше `HOST_ABSENT_SERVER_MS`, **каждый** клиент вызывает `claim_host`; после отказа (`not_eligible`) повтор — через `HOST_ABSENT_SERVER_MS − HOST_ABSENT_CLAIM_MS` (30 с). Сервер выдаёт управление, только если: хост не виден ≥ `HOST_ABSENT_SERVER_MS` (по `last_seen_at`) и вызывающий — участник с самым ранним `joined_at` среди недавно активных. Остальные получают `not_eligible` (не ошибка).
 
 ## 7. Что не делает протокол
 Heartbeat-рассылки; передача таймкода через Presence; синхронизация скорости, громкости, полноэкранного режима, субтитров (всё локально у каждого).

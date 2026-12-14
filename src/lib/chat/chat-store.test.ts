@@ -6,6 +6,7 @@ import {
 	CHAT_MAX_LEN,
 	CHAT_RATE_MAX,
 	CHAT_RATE_WINDOW_MS,
+	MAX_PARTICIPANTS_DEFAULT,
 	PROTOCOL_VERSION
 } from '../protocol/constants';
 import type { ChatEvent } from '../protocol/schemas';
@@ -86,20 +87,29 @@ describe('ChatStore', () => {
 		await expect(store.send('Снова можно')).resolves.toMatchObject({ ok: true });
 	});
 
-	it('ignores a flooding sender but keeps other senders', () => {
+	it('caps all incoming messages per window so nobody can target a nickname', () => {
 		const { store, advance } = makeStore();
+		const limit = CHAT_FLOOD_MAX * MAX_PARTICIPANTS_DEFAULT;
 
-		for (let index = 0; index < CHAT_FLOOD_MAX; index += 1) {
-			expect(store.receive(event({ text: `Флуд ${index}` }))).toBe(true);
+		for (let index = 0; index < limit; index += 1) {
+			expect(store.receive(event({ nickname: 'Гость', text: `Флуд ${index}` }))).toBe(true);
 		}
 		expect(store.receive(event({ text: 'Ещё' }))).toBe(false);
-		expect(store.messages).toHaveLength(CHAT_FLOOD_MAX);
-
-		expect(store.receive(event({ nickname: 'Другой', text: 'Нормально' }))).toBe(true);
-		expect(store.messages).toHaveLength(CHAT_FLOOD_MAX + 1);
+		expect(store.messages).toHaveLength(limit);
 
 		advance(CHAT_FLOOD_WINDOW_MS);
 		expect(store.receive(event({ text: 'После окна' }))).toBe(true);
+	});
+
+	it('a forged nickname cannot mute the real participant', () => {
+		const { store } = makeStore();
+		// An attacker floods with the victim's nickname; the real victim stays heard.
+		for (let index = 0; index < CHAT_FLOOD_MAX; index += 1) {
+			expect(store.receive(event({ nickname: 'Хозяин', text: `Фейк ${index}` }))).toBe(true);
+		}
+
+		expect(store.receive(event({ nickname: 'Хозяин', text: 'Настоящее' }))).toBe(true);
+		expect(store.messages.at(-1)?.text).toBe('Настоящее');
 	});
 
 	it('treats prototype-like nicknames as plain text', () => {
@@ -129,10 +139,11 @@ describe('ChatStore', () => {
 	});
 
 	it('keeps arrival order and caps the in-memory buffer', () => {
-		const { store } = makeStore();
+		const { store, advance } = makeStore();
 
 		for (let index = 0; index < CHAT_BUFFER_MAX + 5; index += 1) {
 			store.receive(event({ nickname: `Гость ${index}`, text: String(index) }));
+			advance(CHAT_FLOOD_WINDOW_MS); // spread the burst across windows
 		}
 
 		expect(store.messages).toHaveLength(CHAT_BUFFER_MAX);
@@ -144,6 +155,23 @@ describe('ChatStore', () => {
 
 		await expect(store.send('Привет')).resolves.toEqual({ ok: false, code: 'send_failed' });
 		expect(store.messages).toHaveLength(0);
+	});
+
+	it('a failed send does not consume a rate slot', async () => {
+		let fail = true;
+		const { store } = makeStore({
+			send: () => (fail ? Promise.reject(new Error('offline')) : Promise.resolve())
+		});
+
+		for (let index = 0; index < CHAT_RATE_MAX + 1; index += 1) {
+			await expect(store.send(`Попытка ${index}`)).resolves.toEqual({
+				ok: false,
+				code: 'send_failed'
+			});
+		}
+
+		fail = false;
+		await expect(store.send('Дошло')).resolves.toMatchObject({ ok: true });
 	});
 
 	it('starts empty and forgets everything on reset', async () => {

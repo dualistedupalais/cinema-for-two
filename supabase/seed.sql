@@ -1,0 +1,3 @@
+-- Local seed data: intentionally empty.
+-- `supabase db reset` applies migrations and then this file; nothing is inserted,
+-- so tests keep full control of the rows they create.

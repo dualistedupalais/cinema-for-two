@@ -17,9 +17,8 @@
 create table public.rooms (
   id               uuid primary key default gen_random_uuid(),
   join_token       text not null unique,                       -- 32 hex (replace(gen_random_uuid()::text,'-','')), секрет доступа
-  title            text not null default '' check (char_length(title) <= 80),
   host_id          uuid not null,                              -- auth.uid(); без FK, чтобы очистка анонимов не ломала комнаты
-  max_participants int  not null default 8 check (max_participants between 2 and 20),
+  max_participants int  not null default 2 check (max_participants = 2),
   created_at       timestamptz not null default now(),
   last_active_at   timestamptz not null default now()
 );
@@ -108,6 +107,8 @@ create policy "room members write live" on realtime.messages
 
 Клиентская сторона: `supabase.realtime.setAuth()` до подписки; `channel(topic, { config: { private: true } })`. В настройках проекта: Realtime → «Allow public access to channels» выключено (server-side `private_only=true`).
 
+Политики исполняются от `authenticated`, поэтому `execute` на `is_room_member` и `realtime_topic_room_id` выдан только этой роли (у `public` и `anon` отозван).
+
 **Supabase CLI / local:** в проверенном Supabase CLI 2.122.1 `[realtime]` **не содержит ключа private-only**. `[realtime] enabled = true` в `supabase/config.toml` не доказывает private-only. Для hosted/linked project применить Realtime Settings или CLI `config push`, где поддерживается (`config push` отправляет весь объявленный `config.toml` — не запускать его, пока в файле есть локальные отличия вроде `[auth.rate_limit]`, см. `docs/06-deployment.md` §4); иначе отдельным шагом через MCP/API (агент; `PATCH /v1/projects/{ref}/config/realtime` с `{"private_only": true}`, доступ разрешён `AGENTS.md` §10). Не добавлять несуществующий `[realtime].private_only`. Local private-only проверяется интеграционным тестом публичного отказа + успеха private-члена.
 
 ## 4. RPC (клиентские контракты — в `02-protocol.md` §5; server-only — ниже)
@@ -115,7 +116,7 @@ create policy "room members write live" on realtime.messages
 | Функция | Ключевая логика |
 |---|---|
 | `server_time_ms() → bigint` | `floor(extract(epoch from clock_timestamp()) * 1000)` |
-| `create_room(title, nickname, max)` | Валидация; `join_token` = 32 hex; вставка `rooms`, `room_members` (хост), `room_state`; возврат `roomId`, `joinToken`, состояние |
+| `create_room(nickname)` | Валидация ника; `join_token` = 32 hex; вставка `rooms` (ровно 2 места, без title), `room_members` (хост), `room_state`; возврат `roomId`, `joinToken`, состояние |
 | `join_room(token, nickname)` | Найти комнату по токену; `select … for update` по строке комнаты (защита от гонки за последнее место); посчитать **активных** участников (`last_seen_at > now() − 5 мин`, исключая себя); `room_full` при достижении лимита; upsert участника; обновить `last_active_at`, `last_seen_at` |
 | `get_room_snapshot(roomId)` | Проверка членства; обновить `last_seen_at` / `last_active_at`; вернуть состояние + список участников |
 | `apply_room_command(roomId, expectedVersion, cmd)` | См. §4.1 |
@@ -142,8 +143,7 @@ create policy "room members write live" on realtime.messages
 | Поле | Правило |
 |---|---|
 | `nickname` | 1–32 символов после `btrim`; без управляющих символов |
-| `title` | 0–80 символов |
-| `max_participants` | целое 2–20 |
+| `max_participants` | не принимается от клиента: сервер всегда ставит `2` |
 | `position` | конечное число, `0 ≤ p ≤ 43200` (12 ч) |
 | `youtube.videoId` | `^[A-Za-z0-9_-]{11}$` |
 | `vk.ownerId` / `vk.videoId` | `^-?[0-9]{1,20}$` / `^[0-9]{1,20}$` |
@@ -194,12 +194,13 @@ $$;
 | Подделка presence | Клиент выбирает ключ presence и поля `nickname`/`playerStatus` | Приёмник принимает только ключи-`uuid` и валидные `PresenceMeta`; членство, хост и лимит участников проверяет сервер (`room_members`, `apply_room_command`) | **Принято для MVP**: подменённый/лишний «онлайн»-статус портит только отображение, прав не даёт |
 | Флуд чата | Много сообщений | Клиентский лимит; приёмник игнорирует флудера | Прямой флуд из консоли возможен (принято) |
 | Флуд командами хоста | Много RPC | Сериализация по комнате, дебаунс на клиенте | Серверного rate limit в MVP нет (риск R1) |
-| XSS | Ник, название, чат, названия файлов | Только текстовый вывод (`{text}`), без `{@html}`; CSP | — |
+| XSS | Ник, название, чат, названия файлов | Только текстовый вывод (`{text}`), без `{@html}`; embed-URL собирается из валидированных ID | CSP появляется в T6.1; до деплоя защита опирается на отсутствие `{@html}` и белый список доменов |
 | Инъекция источника | Вредоносный `source` | Серверная и клиентская валидация; embed-URL собирается из ID по белому списку доменов | — |
 | Спам анонимными аккаунтами | Массовый `signInAnonymously` | **No CAPTCHA**; Supabase rate limits (30/hour per IP in hosted); server rate limits before prod; очистка старых анонимов; app backoff | Честные пользователи за общим NAT могут получить 429 → UI повторяет попытку и объясняет. Локальный `supabase/config.toml` поднимает лимит до 500 только для e2e/integration; это значение не является частью hosted-конфигурации и не должно попадать в `supabase config push` |
+| Массовое создание комнат | Цикл `create_room` на одном аккаунте | Серверная квота: не более 2 открытых комнат на `auth.uid()` (`create_room` → `too_many_rooms`, миграция `20261213210000_create_room_quota.sql`); плюс внешние лимиты Supabase (анонимный вход 30/час/IP в hosted) и `prune_stale` | **Закрыто**: pgTAP `security.test.sql` проверяет отказ третьей комнаты; клиент показывает «У вас уже две открытые комнаты» |
 | Утечка токена в телеметрию | Console / logs | **No external telemetry**; sanitized logs; `/r/<token>`, room token, secrets, chat, nicknames not logged | — |
 | Утечка секретов агентом | `service_role`, пароль БД | Правила `AGENTS.md`; секреты не в репозитории; MCP-подключения к Supabase/Vercel разрешены владельцем (dev и prod), но без чтения/вывода секретов | — |
-| Clickjacking | Встраивание сайта | CSP `frame-ancestors 'none'` | — |
+| Clickjacking | Встраивание сайта | `X-Frame-Options: DENY` из `vercel.json` (`frame-ancestors` в meta-теге не работает) | — |
 | Потеря роли хоста | Очистка браузера | Автопередача хоста (A2) | Вернуть роль нельзя (ограничение MVP) |
 
 ## 8. Секреты и ключи
@@ -212,3 +213,22 @@ $$;
 
 ## 9. Тесты безопасности (pgTAP, см. T1.2)
 Минимальный набор: не-участник не читает `rooms/room_members/room_state`; клиент не может `insert/update/delete` напрямую; не-хост получает `not_host`; устаревшая версия → `version_conflict`; невалидные `source`/`position` → `invalid_command`; `room_full` при превышении; не-участник не может подписаться на топик (политика `realtime.messages`); клиент не может писать в `:state`; `prune_stale` удаляет простаивающие комнаты и не трогает активные; `claim_host` выдаёт управление только допустимому участнику.
+
+## 10. Матрица «угроза → тест» (аудит T5.4)
+
+| Угроза | Проверка | Где |
+|---|---|---|
+| Чтение чужих комнат | RLS на всех трёх таблицах, политика только для членов; `security.test.sql` пробует чтение от не-участника | pgTAP |
+| Прямая запись в таблицы | `revoke` + `grant select` на всех таблицах; проверка `insert/update/delete` от `authenticated` | pgTAP |
+| Вызов служебных функций клиентом | `has_function_privilege`: `prune_stale`, `room_state_json`, `room_failure`, `is_room_member`, `realtime_topic_room_id` недоступны `anon` | pgTAP |
+| Захват управления | `not_host` в `apply_room_command`; `claim_host` — только после 3 минут молчания и только самому раннему участнику | pgTAP + unit движка |
+| Подделка состояния | политика `realtime.messages` запрещает `INSERT` в `:state`; клиент применяет только версии выше текущей | pgTAP + integration |
+| Посторонний в private-канале | подписка не-члена не получает ни одного сообщения; чужой топик отклоняется | integration |
+| Инъекция в `source` | серверная и клиентская Zod-валидация, sanitize и белый список ID/доменов | pgTAP + unit |
+| XSS в чате/никах | нет `{@html}`; чат и ники рендерятся текстовыми узлами; e2e с `<script>` | e2e |
+| Утечка room token | нет логирования токена, нет внешней телеметрии, `console.warn` пишет только код ошибки | ручной аудит + `check:bundle` |
+| Утечка секретов | в репозитории нет `service_role`/пароля БД; `.env.*` в `.gitignore`; `git ls-files` проверен | ручной аудит |
+| Спам комнатами/аккаунтами | внешние лимиты Supabase; принятый риск зафиксирован выше | — (принятый риск) |
+| CSP / clickjacking | заголовки появятся в T6.1; до этого принятый риск | — (принятый риск) |
+
+Результат аудита T5.4: `npx supabase db lint` — без замечаний; pgTAP 80/80, integration 3/3; ни одной таблицы без RLS; `security definer`-функции, исполняемые `anon`, — только `server_time_ms`; грантов на запись у `anon`/`authenticated` нет; `{@html}` и внешняя телеметрия в `src/` отсутствуют; секретов в индексе нет.

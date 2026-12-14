@@ -675,12 +675,12 @@ Review protocol/schema changes against docs/02-protocol.md + docs/03-data-and-se
 | T4.1 Сессия комнаты, вход и создание | ✅ | #11 | auth + backoff, формы, статусы, presence-список, title через RLS select, `room_failure` state fix |
 | T4.2 Плеер, управление, MP4 | ✅ | #12 | `RoomMediaController` + `LocalFileFlow`, MP4 match/mismatch, native+CSS fullscreen, e2e `room-player.spec.ts` |
 | T4.3 Чат, presence, участники | ✅ | #13 | `ChatStore` (лимиты длины/частоты/флуда, без истории), `mergeParticipants`, `ChatPanel`, e2e `room-chat.spec.ts` |
-| T4.4 Дизайн, responsive, accessibility | ☐ | — | — |
-| T5.1 E2E всех сценариев | ☐ | — | — |
-| T5.2 Soak, точность, производительность | ☐ | — | — |
-| T5.3 Устойчивость, переподключение | ☐ | — | — |
-| T5.4 Аудит безопасности и протокола | ☐ | — | — |
-| T6.1 Production, CSP, наблюдаемость | ☐ | — | — |
-| T6.2 Матрица браузеров, чек-лист запуска | ☐ | — | — |
+| T4.4 Дизайн, responsive, accessibility | ✅ | — | панель очереди источника, автокрытие контролов, плотная раскладка; axe/lighthouse-проверки в `tests/e2e/a11y.spec.ts` |
+| T5.1 E2E всех сценариев | ✅ | — | `sync-accuracy.spec.ts`: точность ≤0.7 с, обрыв 20 с, visibility; сценарии 8/10/11 покрыты pgTAP и unit (обоснование — `docs/05-testing.md` §5) |
+| T5.2 Soak, точность, производительность | ✅ | — | `tests/soak/sync-soak.test.ts` + `vitest.soak.config.ts`; p50≈0, p95≈0.002 с, p99 ≤1 с |
+| T5.3 Устойчивость, переподключение | ✅ | — | soak с потерями/перестановкой/дублями, e2e офлайна и visibility, интеграционный обрыв канала, сброс cooldown на новом состоянии |
+| T5.4 Аудит безопасности и протокола | ✅ | — | матрица «угроза → тест» в `docs/03-data-and-security.md` §10; `supabase db lint` чистый; pgTAP 80/80 |
+| T6.1 Production, CSP, наблюдаемость | ✅ | — | CSP через `sveltekit({ csp })` (enforced, e2e `csp.spec.ts`), `vercel.json` с SPA-rewrite и заголовками, `check:bundle` проверяет CSP/фейки/`vercel.json`, локальная наблюдаемость `?debug=1` без сети; осталось развернуть prod-проект (нужен Supabase access token — эскалация §10) |
+| T6.2 Матрица браузеров, чек-лист запуска | ✅ | — | Playwright `chromium`/`firefox`/`webkit` (108 e2e-тестов, все зелёные), CI ставит три браузера; чек-лист `docs/06` §9; R-5 на физических устройствах остаётся за владельцем |
 
 **Синхронизация статуса:** каждый merge обновляет эту таблицу, статус модуля в `README.md` и затронутые документы. У Medium/Low замечаний ревью, перенесённых на потом, получатель — «Примечание» зависимой следующей задачи.

@@ -17,6 +17,12 @@ export const ru = {
 			vk: { title: 'VK Видео', hint: 'Открыть по ссылке' },
 			file: { title: 'Загрузить файл', hint: 'MP4 с вашего устройства' }
 		},
+		sourceNames: {
+			youtube: 'YouTube',
+			vk: 'VK Видео',
+			localMp4: 'Локальный MP4'
+		},
+		roomFullDetail: 'Мест больше нет: приложение для двоих.',
 		fileChosen: 'Файл выбран',
 		sourceIntro: 'Вставьте ссылку на ролик — он откроется в комнате.',
 		linkLabel: 'Ссылка на видео',
@@ -52,16 +58,27 @@ export const ru = {
 			}
 		},
 		copyLink: 'Копировать ссылку',
+		copiedLink: 'Ссылка скопирована',
 		linkCopied: 'Ссылка скопирована',
 		copyFailed: 'Не удалось скопировать ссылку. Выделите её вручную.',
 		leave: 'Выйти из комнаты',
 		roomMenu: 'Меню комнаты',
 		queue: 'Очередь',
+		queuePanel: {
+			/** Placeholder for a source whose adapter is not released yet. */
+			soon: 'Скоро',
+			chooseMp4: 'Выбрать MP4',
+			fileStaysLocal: 'Файл остаётся на вашем устройстве',
+			play: 'Включить в комнате',
+			publishFailed: 'Не удалось включить видео в комнате. Попробуйте ещё раз.'
+		},
 		queueHeading: 'Видео и очередь',
 		queueAdd: 'В очередь',
 		queueNow: 'СЕЙЧАС',
 		queueNext: 'СЛЕДУЮЩЕЕ',
 		queueEmpty: 'Очередь пустая. Добавьте видео, чтобы смотреть дальше без паузы.',
+		queueVideo: 'Видео',
+		queueRemove: 'Удалить из очереди',
 		queueUnavailable: 'Очередь станет доступна после подключения серверной очереди.',
 		participantsHeading: 'Участники',
 		inRoom: 'в комнате',
@@ -89,6 +106,7 @@ export const ru = {
 			roomNotFound: 'Комната не найдена',
 			roomNotFoundDetail: 'Комната живёт 1 час после последней активности.',
 			roomFull: 'В комнате уже двое.',
+			tooManyRooms: 'У вас уже две открытые комнаты.',
 			invalidInput: 'Проверьте поля формы.',
 			connection: 'Не удалось подключиться. Проверьте сеть и попробуйте снова.',
 			authRateLimited: 'Сервис перегружен. Подождите немного и попробуйте снова.',
@@ -191,6 +209,19 @@ export const ru = {
 		fileEmpty: 'Файл пустой.',
 		fileDurationInvalid: 'Не удалось определить длительность видео.',
 		fileMetadataTimeout: 'Чтение метаданных файла заняло слишком много времени.'
+	},
+	debug: {
+		title: 'Отладка',
+		clockOffset: 'Смещение часов',
+		rtt: 'RTT',
+		version: 'Версия',
+		status: 'Статус',
+		player: 'Плеер',
+		position: 'Позиция',
+		members: 'Участники',
+		seconds: 'с',
+		recentErrors: 'Последние ошибки',
+		noErrors: 'Нет ошибок'
 	},
 	dev: {
 		playerTitle: 'Проверка адаптера MP4',

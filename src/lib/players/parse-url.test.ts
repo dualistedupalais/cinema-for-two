@@ -14,6 +14,7 @@ describe('parseYouTubeUrl', () => {
 		['https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share', 'dQw4w9WgXcQ'],
 		['https://www.youtube.com/live/dQw4w9WgXcQ', 'dQw4w9WgXcQ'],
 		['https://www.youtube.com/watch?v=dQw4w9WgXcQ&v=aaaaaaaaaaa', 'dQw4w9WgXcQ'],
+		['https://www.youtube.com/watch/?v=dQw4w9WgXcQ', 'dQw4w9WgXcQ'],
 		['dQw4w9WgXcQ', 'dQw4w9WgXcQ'],
 		['  https://youtu.be/dQw4w9WgXcQ  ', 'dQw4w9WgXcQ']
 	])('accepts %s', (input, videoId) => {
@@ -65,6 +66,7 @@ describe('parseVkUrl', () => {
 			{ ownerId: '-22822305', videoId: '456241864', hash: 'abc123' }
 		],
 		['https://vk.com/video_ext.php?oid=-1&id=2', { ownerId: '-1', videoId: '2' }],
+		['https://vk.com/video-1_2?hash=abc123', { ownerId: '-1', videoId: '2', hash: 'abc123' }],
 		['https://vk.com/video-1_2?js_api=1&t=10s', { ownerId: '-1', videoId: '2' }]
 	])('accepts %s', (input, expected) => {
 		expect(parseVkUrl(input)).toEqual({ ok: true, value: expected });
@@ -83,6 +85,7 @@ describe('parseVkUrl', () => {
 		['https://vk.com/video-abc_2', 'invalid_id'],
 		['https://vk.com/video-1_', 'invalid_id'],
 		['https://vk.com/video-1_2_short', 'invalid_id'],
+		['https://vk.com/video-1_2?hash=bad!', 'invalid_id'],
 		['https://vk.com/video_ext.php?oid=-1&id=', 'invalid_id'],
 		['https://vk.com/wall-1_2', 'invalid_id'],
 		[`https://vk.com/video-1_2?z=${'a'.repeat(2100)}`, 'too_long']

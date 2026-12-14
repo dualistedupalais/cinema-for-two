@@ -8,6 +8,8 @@ export function entryErrorMessage(code: string): string {
 			return ru.room.errors.roomNotFound;
 		case 'room_full':
 			return ru.room.errors.roomFull;
+		case 'too_many_rooms':
+			return ru.room.errors.tooManyRooms;
 		case 'invalid_input':
 			return ru.room.errors.invalidInput;
 		case 'connection_failed':
