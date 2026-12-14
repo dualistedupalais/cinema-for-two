@@ -11,6 +11,16 @@ export const SNAPSHOT_POLL_MS = 30_000;
 export const CLOCK_SAMPLES_ON_ENTRY = 3;
 /** Delay before repeating the subscribe → buffer → snapshot entry after a channel loss. */
 export const RECONNECT_RETRY_MS = 1000;
+/**
+ * A socket that died mid-subscribe can swallow the channel callback entirely, which used to
+ * leave the entry waiting in `syncing` forever; after this the attempt fails and retries.
+ */
+export const TRANSPORT_CONNECT_TIMEOUT_MS = 5000;
+/**
+ * A request issued just as the network drops can stay pending forever. Without a bound an
+ * entry or a snapshot poll hangs with no retry, so every RPC is raced against this.
+ */
+export const TRANSPORT_REQUEST_TIMEOUT_MS = 8000;
 /** Consecutive snapshot failures that trigger a full re-entry instead of waiting for a broadcast. */
 export const SNAPSHOT_FAILURES_BEFORE_RECOVER = 2;
 export const SEEK_DEBOUNCE_MS = 250;

@@ -23,6 +23,8 @@
 | `PRESENCE_MIN_INTERVAL_MS` | `6000` | минимум между `track()` (лимит Free: 5 вызовов за 30 с) |
 | `CLOCK_SAMPLES_ON_ENTRY` | `3` | замеры `server_time_ms` подряд при входе (§6.2) |
 | `RECONNECT_RETRY_MS` | `1000` | повтор входа «подписка → снимок» после CLOSED/ERROR/TIMED_OUT (`01-architecture.md` §5.5) |
+| `TRANSPORT_CONNECT_TIMEOUT_MS` | `5000` | предел ожидания подписки на оба канала: сокет, умерший между `subscribe()` и колбэком, иначе держал бы сессию в `syncing` без повтора |
+| `TRANSPORT_REQUEST_TIMEOUT_MS` | `8000` | предел любого RPC транспорта: запрос, выданный в момент пропажи сети, иначе не завершается и оставляет вход/опрос снимка без повтора |
 | `SNAPSHOT_FAILURES_BEFORE_RECOVER` | `2` | подряд неудачных опросов снимка до полного повторного входа |
 
 ## 2. Топики Realtime (все private)

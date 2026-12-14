@@ -4,7 +4,11 @@ import {
 	type SupabaseClient
 } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { PRESENCE_MIN_INTERVAL_MS } from '../protocol/constants';
+import {
+	PRESENCE_MIN_INTERVAL_MS,
+	TRANSPORT_CONNECT_TIMEOUT_MS,
+	TRANSPORT_REQUEST_TIMEOUT_MS
+} from '../protocol/constants';
 import { parseChatEvent, parsePresenceMeta, parseStateEvent } from '../protocol/parse';
 import {
 	commandResultSchema,
@@ -167,10 +171,7 @@ export class SupabaseTransport implements Transport {
 			this.#stateChannel = stateChannel;
 			this.#liveChannel = liveChannel;
 
-			await Promise.all([
-				this.#subscribeChannel(stateChannel, 'state', token),
-				this.#subscribeChannel(liveChannel, 'live', token)
-			]);
+			await this.#subscribeBoth(stateChannel, liveChannel, token);
 		} catch (error) {
 			// A failed connect must not leave half-subscribed channels behind, nor a
 			// `connecting` status that blocks the next attempt.
@@ -251,7 +252,7 @@ export class SupabaseTransport implements Transport {
 	}
 
 	async serverTimeMs(): Promise<number> {
-		const { data, error } = await this.#client.rpc('server_time_ms');
+		const { data, error } = await this.#bounded(this.#client.rpc('server_time_ms'));
 		if (error) throw error;
 		const parsed = serverTimeMsSchema.safeParse(data);
 		if (!parsed.success) throw new Error('invalid_server_time');
@@ -262,9 +263,11 @@ export class SupabaseTransport implements Transport {
 		const safeInput = createRoomInputSchema.safeParse(input);
 		if (!safeInput.success) return { ok: false, code: 'invalid_input', serverNowMs: 0 };
 		// title/max_participants use the RPC defaults: no title, exactly two participants.
-		const { data, error } = await this.#client.rpc('create_room', {
-			nickname: safeInput.data.nickname
-		});
+		const { data, error } = await this.#bounded(
+			this.#client.rpc('create_room', {
+				nickname: safeInput.data.nickname
+			})
+		);
 		if (error) throw error;
 		const parsed = createRoomResultSchema.safeParse(data);
 		if (!parsed.success) throw new Error('invalid_create_room_result');
@@ -274,10 +277,12 @@ export class SupabaseTransport implements Transport {
 	async joinRoom(input: JoinRoomInput): Promise<JoinRoomResult> {
 		const safeInput = joinRoomInputSchema.safeParse(input);
 		if (!safeInput.success) return { ok: false, code: 'invalid_input', serverNowMs: 0 };
-		const { data, error } = await this.#client.rpc('join_room', {
-			token: safeInput.data.token,
-			nickname: safeInput.data.nickname
-		});
+		const { data, error } = await this.#bounded(
+			this.#client.rpc('join_room', {
+				token: safeInput.data.token,
+				nickname: safeInput.data.nickname
+			})
+		);
 		if (error) throw error;
 		const parsed = joinRoomResultSchema.safeParse(data);
 		if (!parsed.success) throw new Error('invalid_join_room_result');
@@ -285,7 +290,7 @@ export class SupabaseTransport implements Transport {
 	}
 
 	async getSnapshot(roomId: string): Promise<SnapshotResult> {
-		const { data, error } = await this.#client.rpc('get_room_snapshot', { roomId });
+		const { data, error } = await this.#bounded(this.#client.rpc('get_room_snapshot', { roomId }));
 		if (error) throw error;
 		const parsed = snapshotResultSchema.safeParse(data);
 		if (!parsed.success) throw new Error('invalid_snapshot_result');
@@ -299,11 +304,13 @@ export class SupabaseTransport implements Transport {
 	): Promise<CommandResult> {
 		const safeCommand = roomCommandSchema.safeParse(command);
 		if (!safeCommand.success) return { ok: false, code: 'invalid_command', serverNowMs: 0 };
-		const { data, error } = await this.#client.rpc('apply_room_command', {
-			roomId,
-			expectedVersion,
-			command: safeCommand.data
-		});
+		const { data, error } = await this.#bounded(
+			this.#client.rpc('apply_room_command', {
+				roomId,
+				expectedVersion,
+				command: safeCommand.data
+			})
+		);
 		if (error) throw error;
 		const parsed = commandResultSchema.safeParse(data);
 		if (!parsed.success) throw new Error('invalid_command_result');
@@ -311,7 +318,7 @@ export class SupabaseTransport implements Transport {
 	}
 
 	async claimHost(roomId: string): Promise<CommandResult> {
-		const { data, error } = await this.#client.rpc('claim_host', { roomId });
+		const { data, error } = await this.#bounded(this.#client.rpc('claim_host', { roomId }));
 		if (error) throw error;
 		const parsed = commandResultSchema.safeParse(data);
 		if (!parsed.success) throw new Error('invalid_claim_host_result');
@@ -319,10 +326,27 @@ export class SupabaseTransport implements Transport {
 	}
 
 	async leaveRoom(roomId: string): Promise<LeaveRoomResult> {
-		const { data, error } = await this.#client.rpc('leave_room', { roomId });
+		const { data, error } = await this.#bounded(this.#client.rpc('leave_room', { roomId }));
 		if (error) return { ok: true };
 		const parsed = leaveRoomResultSchema.safeParse(data);
 		return parsed.success ? parsed.data : { ok: true };
+	}
+
+	/**
+	 * A request issued just as the network drops can stay pending forever; an unbounded
+	 * snapshot or clock sample used to leave the session in `syncing` with no retry
+	 * (docs/02-protocol.md §1). The abandoned promise is ignored — its caller already failed.
+	 */
+	async #bounded<T>(request: PromiseLike<T>): Promise<T> {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const timeout = new Promise<never>((_resolve, reject) => {
+			timer = setTimeout(() => reject(new Error('request_timeout')), TRANSPORT_REQUEST_TIMEOUT_MS);
+		});
+		try {
+			return await Promise.race([request, timeout]);
+		} finally {
+			clearTimeout(timer);
+		}
 	}
 
 	#dropOnce(key: string, code: string): void {
@@ -333,6 +357,32 @@ export class SupabaseTransport implements Transport {
 
 	#bothChannelsUp(): boolean {
 		return this.#channelUp.state && this.#channelUp.live;
+	}
+
+	/**
+	 * Both subscriptions, bounded: a socket that dies between `subscribe()` and its callback
+	 * never settles the promise, and the session would wait in `syncing` without retrying.
+	 */
+	async #subscribeBoth(
+		stateChannel: RealtimeChannel,
+		liveChannel: RealtimeChannel,
+		token: number
+	): Promise<void> {
+		const subscribed = Promise.all([
+			this.#subscribeChannel(stateChannel, 'state', token),
+			this.#subscribeChannel(liveChannel, 'live', token)
+		]);
+		// The attempt is abandoned on timeout; keep its late rejection from surfacing as unhandled.
+		subscribed.catch(() => {});
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const timeout = new Promise<never>((_resolve, reject) => {
+			timer = setTimeout(() => reject(new Error('connect_timeout')), TRANSPORT_CONNECT_TIMEOUT_MS);
+		});
+		try {
+			await Promise.race([subscribed, timeout]);
+		} finally {
+			clearTimeout(timer);
+		}
 	}
 
 	#setStatus(status: TransportStatus): void {
