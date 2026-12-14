@@ -83,12 +83,17 @@ interface FakeClientResult {
 	channels: FakeChannel[];
 	setAuthCalls: () => number;
 	failNextAuth: () => void;
+	setRpc: (
+		impl: (name: string, args: unknown) => Promise<{ data: unknown; error: unknown }>
+	) => void;
 }
 
 function makeClient(): FakeClientResult {
 	const channels: FakeChannel[] = [];
 	let authCalls = 0;
 	let authFailures = 0;
+	let rpcImpl: (name: string, args: unknown) => Promise<{ data: unknown; error: unknown }> = () =>
+		Promise.resolve({ data: null, error: null });
 	const client = {
 		realtime: {
 			setAuth: () => {
@@ -109,7 +114,7 @@ function makeClient(): FakeClientResult {
 			channel.emit('CLOSED');
 			return Promise.resolve('ok');
 		},
-		rpc: () => Promise.resolve({ data: null, error: null })
+		rpc: (name: string, args: unknown) => rpcImpl(name, args)
 	} as unknown as SupabaseClient<Database>;
 	return {
 		client,
@@ -117,6 +122,9 @@ function makeClient(): FakeClientResult {
 		setAuthCalls: () => authCalls,
 		failNextAuth: () => {
 			authFailures += 1;
+		},
+		setRpc: (impl) => {
+			rpcImpl = impl;
 		}
 	};
 }
@@ -498,5 +506,147 @@ describe('SupabaseTransport', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+});
+
+describe('SupabaseTransport RPC wrappers', () => {
+	type Rpc = (name: string, args: unknown) => Promise<{ data: unknown; error: unknown }>;
+
+	function transportWith(rpc: Rpc): SupabaseTransport {
+		const fake = makeClient();
+		fake.setRpc(rpc);
+		return new SupabaseTransport({ client: fake.client, userId: USER_ID });
+	}
+
+	it('returns a validated server time and rejects an invalid one', async () => {
+		await expect(
+			transportWith(() => Promise.resolve({ data: 1234, error: null })).serverTimeMs()
+		).resolves.toBe(1234);
+		await expect(
+			transportWith(() => Promise.resolve({ data: 'soon', error: null })).serverTimeMs()
+		).rejects.toThrow('invalid_server_time');
+		await expect(
+			transportWith(() =>
+				Promise.resolve({ data: null, error: new Error('rpc_down') })
+			).serverTimeMs()
+		).rejects.toThrow('rpc_down');
+	});
+
+	it('passes the validated input to create_room and parses the result', async () => {
+		const calls: Array<{ name: string; args: unknown }> = [];
+		const result = {
+			roomId: ROOM_ID,
+			joinToken: 'a'.repeat(32),
+			state: state(1),
+			serverNowMs: 5
+		};
+		const transport = transportWith((name, args) => {
+			calls.push({ name, args });
+			return Promise.resolve({ data: result, error: null });
+		});
+		await expect(transport.createRoom({ nickname: 'Host' })).resolves.toEqual(result);
+		expect(calls).toEqual([{ name: 'create_room', args: { nickname: 'Host' } }]);
+
+		const invalidInput = transportWith(() => Promise.reject(new Error('must not be called')));
+		await expect(invalidInput.createRoom({ nickname: 'x'.repeat(40) })).resolves.toMatchObject({
+			ok: false,
+			code: 'invalid_input'
+		});
+	});
+
+	it('parses join_room and rejects a malformed result', async () => {
+		const result = { roomId: ROOM_ID, state: state(2), serverNowMs: 6 };
+		const transport = transportWith((name, args) => {
+			expect(name).toBe('join_room');
+			expect(args).toEqual({ token: 'b'.repeat(32), nickname: 'Guest' });
+			return Promise.resolve({ data: result, error: null });
+		});
+		await expect(transport.joinRoom({ token: 'b'.repeat(32), nickname: 'Guest' })).resolves.toEqual(
+			result
+		);
+
+		const malformed = transportWith(() =>
+			Promise.resolve({ data: { roomId: 'nope' }, error: null })
+		);
+		await expect(malformed.joinRoom({ token: 'b'.repeat(32), nickname: 'Guest' })).rejects.toThrow(
+			'invalid_join_room_result'
+		);
+	});
+
+	it('parses get_room_snapshot and rejects a malformed result', async () => {
+		const result = { state: state(3), members: [], serverNowMs: 7 };
+		const transport = transportWith((name, args) => {
+			expect(name).toBe('get_room_snapshot');
+			expect(args).toEqual({ roomId: ROOM_ID });
+			return Promise.resolve({ data: result, error: null });
+		});
+		await expect(transport.getSnapshot(ROOM_ID)).resolves.toEqual(result);
+
+		const malformed = transportWith(() => Promise.resolve({ data: { state: null }, error: null }));
+		await expect(malformed.getSnapshot(ROOM_ID)).rejects.toThrow('invalid_snapshot_result');
+	});
+
+	it('validates apply_room_command locally and forwards the expected version', async () => {
+		const result = { ok: true as const, state: state(4), serverNowMs: 8 };
+		const calls: unknown[] = [];
+		const transport = transportWith((name, args) => {
+			calls.push({ name, args });
+			return Promise.resolve({ data: result, error: null });
+		});
+		await expect(
+			transport.applyCommand(ROOM_ID, 3, { type: 'pause', position: 1 })
+		).resolves.toEqual(result);
+		expect(calls).toEqual([
+			{
+				name: 'apply_room_command',
+				args: { roomId: ROOM_ID, expectedVersion: 3, command: { type: 'pause', position: 1 } }
+			}
+		]);
+
+		const invalidCommand = transportWith(() => Promise.reject(new Error('must not be called')));
+		await expect(
+			invalidCommand.applyCommand(ROOM_ID, 3, { type: 'pause', position: -5 })
+		).resolves.toMatchObject({ ok: false, code: 'invalid_command' });
+	});
+
+	it('parses claim_host and treats a failed leave_room as best effort', async () => {
+		const result = { ok: false as const, code: 'not_eligible' as const, serverNowMs: 9 };
+		const transport = transportWith((name) =>
+			name === 'claim_host'
+				? Promise.resolve({ data: result, error: null })
+				: Promise.resolve({ data: null, error: new Error('rpc_down') })
+		);
+		await expect(transport.claimHost(ROOM_ID)).resolves.toEqual(result);
+		await expect(transport.leaveRoom(ROOM_ID)).resolves.toEqual({ ok: true });
+	});
+
+	it('stops delivering broadcast events after unsubscribe', async () => {
+		const { transport, stateChannel } = await connected();
+		const events: unknown[] = [];
+		const stop = transport.onState((event) => events.push(event));
+
+		stateChannel.broadcast('state', envelope('state', { v: PROTOCOL_VERSION, state: state(1) }));
+		expect(events).toHaveLength(1);
+
+		stop();
+		stateChannel.broadcast('state', envelope('state', { v: PROTOCOL_VERSION, state: state(2) }));
+		expect(events).toHaveLength(1);
+	});
+
+	it('rejects chat when the channel is missing or the send fails', async () => {
+		const chat: ChatEvent = {
+			v: PROTOCOL_VERSION,
+			id: '00000000-0000-4000-8000-0000000000c1',
+			nickname: 'Guest',
+			text: 'hi',
+			ts: 1
+		};
+		const fake = makeClient();
+		const offline = new SupabaseTransport({ client: fake.client, userId: USER_ID });
+		await expect(offline.sendChat(chat)).rejects.toThrow('chat_channel_unavailable');
+
+		const { transport, liveChannel } = await connected();
+		liveChannel.sendResponse = 'error';
+		await expect(transport.sendChat(chat)).rejects.toThrow('chat_send_failed');
 	});
 });
