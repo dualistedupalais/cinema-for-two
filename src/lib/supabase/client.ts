@@ -36,6 +36,16 @@ export function isRateLimitError(error: unknown): boolean {
 	return typeof message === 'string' && /\b429\b|rate.?limit/i.test(message);
 }
 
+/**
+ * GoTrue refuses anonymous sign-up when the project has the provider disabled
+ * (`anonymous_provider_disabled`). Only the project owner can enable it, so the UI
+ * must say that instead of blaming the network.
+ */
+export function isAnonymousDisabledError(error: unknown): boolean {
+	if (typeof error !== 'object' || error === null) return false;
+	return (error as { code?: unknown }).code === 'anonymous_provider_disabled';
+}
+
 export interface EnsureSessionOptions {
 	client?: SupabaseClient<Database>;
 	/** Test seam: replace the real backoff wait. */

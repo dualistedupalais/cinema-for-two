@@ -20,7 +20,7 @@
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { claimHandedOffSession } from '#lib/rooms/pending-session';
 	import type { RoomSession, RoomSessionStatus } from '#lib/rooms/session.svelte';
-	import { isRateLimitError } from '#lib/supabase/client';
+	import { isAnonymousDisabledError, isRateLimitError } from '#lib/supabase/client';
 	import { isVkEnabled } from '#lib/players/flags';
 	import { parseVkUrl, parseYouTubeUrl } from '#lib/players/parse-url';
 	import type { VideoSource } from '#lib/protocol/schemas';
@@ -146,9 +146,11 @@
 			session = created;
 			ownedSession = true;
 		} catch (error) {
-			joinError = isRateLimitError(error)
-				? ru.room.errors.authRateLimited
-				: ru.room.errors.connection;
+			joinError = isAnonymousDisabledError(error)
+				? ru.room.errors.authDisabled
+				: isRateLimitError(error)
+					? ru.room.errors.authRateLimited
+					: ru.room.errors.connection;
 			await created?.disconnect();
 		} finally {
 			busy = false;

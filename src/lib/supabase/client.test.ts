@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types';
-import { ensureSession, isRateLimitError } from './client';
+import { ensureSession, isAnonymousDisabledError, isRateLimitError } from './client';
 
 interface FakeAuth {
 	getSession: ReturnType<typeof vi.fn>;
@@ -132,5 +132,14 @@ describe('isRateLimitError', () => {
 		expect(isRateLimitError(null)).toBe(false);
 		expect(isRateLimitError({ status: 500, message: 'server error' })).toBe(false);
 		expect(isRateLimitError('429')).toBe(false);
+	});
+});
+
+describe('isAnonymousDisabledError', () => {
+	it('recognises the disabled anonymous provider code', () => {
+		expect(isAnonymousDisabledError({ code: 'anonymous_provider_disabled' })).toBe(true);
+		expect(isAnonymousDisabledError({ code: 'over_request_rate_limit' })).toBe(false);
+		expect(isAnonymousDisabledError(new Error('boom'))).toBe(false);
+		expect(isAnonymousDisabledError(null)).toBe(false);
 	});
 });
