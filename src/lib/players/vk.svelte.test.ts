@@ -111,9 +111,11 @@ class FakeVkApi implements VkApi {
 	iframe: HTMLIFrameElement | null = null;
 	emitInited = true;
 	initedEmitted = false;
+	failInit = false;
 
 	VideoPlayer(iframe: HTMLIFrameElement): VkPlayerApi {
 		this.iframe = iframe;
+		if (this.failInit) throw new Error('widget API is broken');
 		queueMicrotask(() => {
 			this.initedEmitted = true;
 			if (this.emitInited) this.player.emit('inited');
@@ -204,6 +206,18 @@ describe('VkPlayer adaptation details', () => {
 		player.destroy();
 	});
 
+	it('reports a widget initialization failure separately from a script failure', async () => {
+		const { player, api, load } = createHarness();
+		api.failInit = true;
+		const errors: Array<{ code: string; recoverable: boolean }> = [];
+		player.on('error', (event) => errors.push(event));
+
+		await expect(load()).rejects.toMatchObject({ code: 'vk_init_failed' });
+		expect(errors[0]).toMatchObject({ code: 'vk_init_failed', recoverable: true });
+		expect(player.getStatus()).toBe('error');
+		player.destroy();
+	});
+
 	it('declares live streams unsupported after the duration wait', async () => {
 		const { player, api, load } = createHarness({ initTimeoutMs: 20 });
 		api.player.duration = 0;
@@ -285,6 +299,144 @@ describe('VkPlayer adaptation details', () => {
 		await vi.waitFor(() => expect(seeked).toEqual([10]));
 		expect(api.player.seekCalls).toEqual([10.4]);
 		player.destroy();
+	});
+
+	describe('native seek detection', () => {
+		it('reports a jump the elapsed playback time cannot explain', async () => {
+			const { player, api, load } = createHarness();
+			await load();
+			const seeked: number[] = [];
+			player.on('seeked', (event) => seeked.push(event.position));
+
+			// Normal playback: the position follows the wall clock, so nothing is reported.
+			api.player.time = 10;
+			api.player.emit('timeupdate');
+			api.player.time = 11;
+			api.player.emit('timeupdate');
+			expect(seeked).toEqual([]);
+
+			// VK's native bar has no seek event: only the position jump reveals it.
+			api.player.time = 90;
+			api.player.emit('timeupdate');
+			expect(seeked).toEqual([90]);
+			player.destroy();
+		});
+
+		it('ignores small drift, rewind noise and ad playback', async () => {
+			const { player, api, load } = createHarness();
+			await load();
+			const seeked: number[] = [];
+			player.on('seeked', (event) => seeked.push(event.position));
+
+			api.player.time = 30;
+			api.player.emit('timeupdate');
+			api.player.time = 31.5;
+			api.player.emit('timeupdate');
+			expect(seeked).toEqual([]);
+
+			api.player.emit('adStarted');
+			api.player.time = 120;
+			api.player.emit('timeupdate');
+			api.player.emit('adCompleted');
+			expect(seeked).toEqual([]);
+			expect(player.getStatus()).toBe('playing');
+			player.destroy();
+		});
+
+		it('does not mistake our own seek for a native one', async () => {
+			const { player, api, load } = createHarness();
+			await load();
+			const seeked: number[] = [];
+			player.on('seeked', (event) => seeked.push(event.position));
+
+			api.player.time = 10;
+			api.player.emit('timeupdate');
+			api.player.time = 11;
+			api.player.emit('timeupdate');
+
+			player.seek(80);
+			api.player.time = 80;
+			api.player.emit('timeupdate');
+			api.player.time = 81;
+			api.player.emit('timeupdate');
+			api.player.time = 82;
+			api.player.emit('timeupdate');
+
+			expect(seeked).toEqual([80]);
+			player.destroy();
+		});
+
+		it('ignores a stalled widget instead of reporting a seek backwards', async () => {
+			const { player, api, load } = createHarness();
+			await load();
+			const seeked: number[] = [];
+			player.on('seeked', (event) => seeked.push(event.position));
+			const now = vi.spyOn(performance, 'now');
+
+			// Playing, so the wall clock is the reference the stall will contradict.
+			api.player.time = 40;
+			await player.play();
+			api.player.emit('timeupdate');
+			// Buffering or a background tab: `timeupdate` stops while the wall clock runs on.
+			now.mockReturnValue(performance.now() + 12_000);
+			api.player.time = 40;
+			api.player.emit('timeupdate');
+			now.mockReturnValue(performance.now() + 24_000);
+			api.player.time = 41;
+			api.player.emit('timeupdate');
+
+			expect(seeked).toEqual([]);
+			now.mockRestore();
+			player.destroy();
+		});
+
+		it('ignores sparse but honest ticks that move further than the threshold', async () => {
+			const { player, api, load } = createHarness();
+			await load();
+			const seeked: number[] = [];
+			player.on('seeked', (event) => seeked.push(event.position));
+			const now = vi.spyOn(performance, 'now');
+
+			api.player.time = 10;
+			api.player.emit('timeupdate');
+			now.mockReturnValue(performance.now() + 5_000);
+			api.player.time = 15;
+			api.player.emit('timeupdate');
+
+			expect(seeked).toEqual([]);
+			now.mockRestore();
+			player.destroy();
+		});
+
+		it('reopens detection when the widget never applied our seek', async () => {
+			const { player, api, load } = createHarness();
+			await load();
+			const seeked: number[] = [];
+			player.on('seeked', (event) => seeked.push(event.position));
+			const now = vi.spyOn(performance, 'now');
+
+			// The widget swallows the seek: no position change, no event.
+			api.player.seek = (time: number) => {
+				api.player.seekCalls.push(time);
+			};
+			api.player.time = 10;
+			api.player.emit('timeupdate');
+			player.seek(90);
+			expect(seeked).toEqual([]);
+
+			// Past the confirmation deadline the pending seek is dropped, not kept forever.
+			now.mockReturnValue(performance.now() + 6_000);
+			api.player.emit('timeupdate');
+			// A later user scrub is still reported (the amounts here are far from both the
+			// observed position and the abandoned target).
+			api.player.time = 300;
+			now.mockReturnValue(performance.now() + 12_000);
+			api.player.emit('timeupdate');
+
+			expect(seeked).toEqual([300]);
+			now.mockRestore();
+			player.destroy();
+		});
 	});
 
 	it('maps widget errors to a recoverable player error', async () => {

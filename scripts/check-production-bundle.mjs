@@ -64,7 +64,14 @@ for (const file of collectJavaScript(buildDirectory)) {
 	if (e2eEnabled.test(content)) fail(`${file}: E2E build (PUBLIC_E2E=1)`);
 }
 
-// (c) vercel.json must stay valid JSON with the SPA fallback rewrite.
+// (c) vercel.json must stay valid JSON and deployable: the SPA fallback rewrite,
+// the security headers, and the static build output directory.
+const expectedHeaders = {
+	'Referrer-Policy': 'strict-origin-when-cross-origin',
+	'X-Content-Type-Options': 'nosniff',
+	'X-Frame-Options': 'DENY',
+	'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+};
 if (!existsSync(vercelPath)) {
 	fail('vercel.json is missing');
 } else {
@@ -74,11 +81,23 @@ if (!existsSync(vercelPath)) {
 	} catch (error) {
 		fail(`vercel.json is not valid JSON: ${error.message}`);
 	}
-	if (
-		config &&
-		!(config.rewrites ?? []).some((rewrite) => rewrite?.destination === '/index.html')
-	) {
-		fail('vercel.json has no rewrite to /index.html (SPA fallback)');
+	if (config) {
+		if (!(config.rewrites ?? []).some((rewrite) => rewrite?.destination === '/index.html')) {
+			fail('vercel.json has no rewrite to /index.html (SPA fallback)');
+		}
+		const headers = (config.headers ?? []).flatMap((entry) => entry?.headers ?? []);
+		for (const [key, value] of Object.entries(expectedHeaders)) {
+			const header = headers.find((candidate) => candidate?.key === key);
+			if (!header) fail(`vercel.json has no ${key} header`);
+			else if (header.value !== value)
+				fail(`vercel.json ${key} is "${header.value}", expected "${value}"`);
+		}
+		if (config.buildCommand !== 'npm run build') {
+			fail(`vercel.json buildCommand is "${config.buildCommand}", expected "npm run build"`);
+		}
+		if (config.outputDirectory !== 'build') {
+			fail(`vercel.json outputDirectory is "${config.outputDirectory}", expected "build"`);
+		}
 	}
 }
 
@@ -89,5 +108,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-	'Production bundle check passed: no test doubles, CSP meta present, vercel.json valid.'
+	'Production bundle check passed: no test doubles, CSP meta present, vercel.json valid and deployable.'
 );

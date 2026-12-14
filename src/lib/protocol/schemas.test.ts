@@ -358,6 +358,13 @@ describe('RPC result schemas', () => {
 		expect(
 			createRoomResultSchema.safeParse({
 				ok: false,
+				code: 'too_many_rooms',
+				serverNowMs: 1_700_000_000_100
+			}).success
+		).toBe(true);
+		expect(
+			createRoomResultSchema.safeParse({
+				ok: false,
 				code: 'made_up',
 				serverNowMs: 1_700_000_000_100
 			}).success

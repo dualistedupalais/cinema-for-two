@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types';
-import { ensureSession, isRateLimitError } from './client';
+import { ensureSession, isAnonymousDisabledError, isRateLimitError } from './client';
 
 interface FakeAuth {
 	getSession: ReturnType<typeof vi.fn>;
@@ -83,6 +83,22 @@ describe('ensureSession', () => {
 		expect(waits).toEqual([10, 20]);
 	});
 
+	it('shares one anonymous sign-in between concurrent callers', async () => {
+		const { client, auth } = fakeClient();
+		let releaseSignIn!: (value: unknown) => void;
+		const pending = new Promise((resolve) => {
+			releaseSignIn = resolve;
+		});
+		auth.signInAnonymously.mockReturnValue(pending);
+
+		const first = ensureSession({ client });
+		const second = ensureSession({ client });
+		await vi.waitFor(() => expect(auth.signInAnonymously).toHaveBeenCalledTimes(1));
+
+		releaseSignIn(signedIn);
+		await expect(Promise.all([first, second])).resolves.toEqual(['user-1', 'user-1']);
+	});
+
 	it('rethrows a non-429 error immediately', async () => {
 		const { client, auth } = fakeClient();
 		const failure = {
@@ -116,5 +132,14 @@ describe('isRateLimitError', () => {
 		expect(isRateLimitError(null)).toBe(false);
 		expect(isRateLimitError({ status: 500, message: 'server error' })).toBe(false);
 		expect(isRateLimitError('429')).toBe(false);
+	});
+});
+
+describe('isAnonymousDisabledError', () => {
+	it('recognises the disabled anonymous provider code', () => {
+		expect(isAnonymousDisabledError({ code: 'anonymous_provider_disabled' })).toBe(true);
+		expect(isAnonymousDisabledError({ code: 'over_request_rate_limit' })).toBe(false);
+		expect(isAnonymousDisabledError(new Error('boom'))).toBe(false);
+		expect(isAnonymousDisabledError(null)).toBe(false);
 	});
 });

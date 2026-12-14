@@ -103,6 +103,8 @@
 					controller.seekTo(Number(event.currentTarget.value));
 					draft = null;
 				}}
+				onpointercancel={() => (draft = null)}
+				onblur={() => (draft = null)}
 			/>
 		{/if}
 	{/if}

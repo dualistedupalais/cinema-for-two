@@ -4,7 +4,6 @@ export const PROTOCOL_VERSION = 1 as const;
 
 /** The app is for exactly two people (owner decision 13.12.2026, design/roadmap.md §2). */
 export const MAX_PARTICIPANTS_DEFAULT = 2;
-export const MAX_PARTICIPANTS_MAX = 2;
 
 export const TICK_INTERVAL_MS = 500;
 export const SNAPSHOT_POLL_MS = 30_000;
@@ -12,6 +11,16 @@ export const SNAPSHOT_POLL_MS = 30_000;
 export const CLOCK_SAMPLES_ON_ENTRY = 3;
 /** Delay before repeating the subscribe → buffer → snapshot entry after a channel loss. */
 export const RECONNECT_RETRY_MS = 1000;
+/**
+ * A socket that died mid-subscribe can swallow the channel callback entirely, which used to
+ * leave the entry waiting in `syncing` forever; after this the attempt fails and retries.
+ */
+export const TRANSPORT_CONNECT_TIMEOUT_MS = 5000;
+/**
+ * A request issued just as the network drops can stay pending forever. Without a bound an
+ * entry or a snapshot poll hangs with no retry, so every RPC is raced against this.
+ */
+export const TRANSPORT_REQUEST_TIMEOUT_MS = 8000;
 /** Consecutive snapshot failures that trigger a full re-entry instead of waiting for a broadcast. */
 export const SNAPSHOT_FAILURES_BEFORE_RECOVER = 2;
 export const SEEK_DEBOUNCE_MS = 250;
@@ -21,6 +30,10 @@ export const PLAYER_LOAD_TIMEOUT_MS = 15_000;
 /** Position within this distance of the duration counts as "at the end". */
 export const END_TOLERANCE_SEC = 0.5;
 export const ECHO_WINDOW_MS = 1000;
+/** A coarse player can confirm its own seek later than the play/pause echo window. */
+export const SEEK_ECHO_WINDOW_MS = 5000;
+/** Whole-second players report a seek position rounded, so the echo match is approximate. */
+export const SEEK_ECHO_TOLERANCE_SEC = 2;
 export const HOST_ABSENT_CLAIM_MS = 150_000;
 export const HOST_ABSENT_SERVER_MS = 180_000;
 

@@ -20,7 +20,7 @@
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { claimHandedOffSession } from '#lib/rooms/pending-session';
 	import type { RoomSession, RoomSessionStatus } from '#lib/rooms/session.svelte';
-	import { isRateLimitError } from '#lib/supabase/client';
+	import { isAnonymousDisabledError, isRateLimitError } from '#lib/supabase/client';
 	import { isVkEnabled } from '#lib/players/flags';
 	import { parseVkUrl, parseYouTubeUrl } from '#lib/players/parse-url';
 	import type { VideoSource } from '#lib/protocol/schemas';
@@ -137,12 +137,20 @@
 				await created.disconnect();
 				return;
 			}
+			// `room_closed` can arrive during the join window, before `session` is assigned;
+			// the created session must not keep its channel open behind the closed screen.
+			if (closed) {
+				await created.disconnect();
+				return;
+			}
 			session = created;
 			ownedSession = true;
 		} catch (error) {
-			joinError = isRateLimitError(error)
-				? ru.room.errors.authRateLimited
-				: ru.room.errors.connection;
+			joinError = isAnonymousDisabledError(error)
+				? ru.room.errors.authDisabled
+				: isRateLimitError(error)
+					? ru.room.errors.authRateLimited
+					: ru.room.errors.connection;
 			await created?.disconnect();
 		} finally {
 			busy = false;
@@ -320,7 +328,10 @@
 		if (!(input instanceof HTMLInputElement)) return;
 		const file = input.files?.[0];
 		input.value = '';
-		if (!file) return;
+		if (!file) {
+			queueSource = null;
+			return;
+		}
 		queueItems = [
 			...queueItems,
 			{ id: crypto.randomUUID(), title: file.name, thumbnail: null, source: null, file }
@@ -374,7 +385,7 @@
 		const handleOnline = (): void => session?.handleOnline();
 		const handleOffline = (): void => session?.handleOffline();
 		const handleVisibility = (): void => session?.handleVisibilityChange();
-		const handlePageHide = (): void => session?.handlePageHide();
+		const handlePageHide = (event: PageTransitionEvent): void => session?.handlePageHide(event);
 		window.addEventListener('online', handleOnline);
 		window.addEventListener('offline', handleOffline);
 		document.addEventListener('visibilitychange', handleVisibility);
@@ -522,6 +533,7 @@
 
 				<RoomMedia
 					{session}
+					onChooseSource={() => (activePanel = 'queue')}
 					onController={(controller: RoomMediaController) => {
 						mediaController = controller;
 					}}
@@ -556,7 +568,7 @@
 			></button>
 			<div
 				class="fixed right-0 bottom-0 left-0 z-50 rounded-t-[28px] border border-border bg-secondary p-3 pb-[max(1.75rem,env(safe-area-inset-bottom))] lg:absolute lg:top-[76px] lg:right-5 lg:bottom-auto lg:left-auto lg:w-[260px] lg:rounded-[20px] lg:p-2 lg:pb-2"
-				role="menu"
+				role="group"
 			>
 				<div class="mx-auto mb-2 h-[5px] w-11 rounded-full bg-border lg:hidden"></div>
 				<button
@@ -564,7 +576,6 @@
 					class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold transition-colors hover:bg-primary/15"
 					class:bg-primary={copied}
 					class:text-primary-foreground={copied}
-					role="menuitem"
 					onclick={copyLink}
 					data-testid="room-copy-link"
 				>
@@ -573,7 +584,6 @@
 				<button
 					type="button"
 					class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold hover:bg-primary/15"
-					role="menuitem"
 					onclick={() => {
 						menuOpen = false;
 						activePanel = 'queue';
@@ -585,7 +595,6 @@
 				<button
 					type="button"
 					class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold hover:bg-primary/15"
-					role="menuitem"
 					onclick={() => {
 						menuOpen = false;
 						activePanel = 'participants';
@@ -660,9 +669,15 @@
 						data-testid="queue-source-file-input"
 						aria-label={ru.player.chooseLocalFile}
 						onchange={handleQueueFile}
+						oncancel={() => (queueSource = null)}
 					/>
 					{#if queueError}
-						<p class="text-sm text-destructive" role="alert" data-testid="queue-error">
+						<p
+							id="queue-source-error"
+							class="text-sm text-destructive"
+							role="alert"
+							data-testid="queue-error"
+						>
 							{queueError}
 						</p>
 					{/if}
@@ -732,6 +747,7 @@
 								bind:value={queueUrl}
 								placeholder={ru.player.urlPlaceholder}
 								aria-invalid={queueError !== null}
+								aria-describedby={queueError === null ? undefined : 'queue-source-error'}
 							/>
 							<div class="flex gap-3">
 								<Button
@@ -761,8 +777,9 @@
 								>
 									<button
 										type="button"
-										class="flex min-w-0 flex-1 items-center gap-3 text-left"
+										class="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-50"
 										aria-label={`${ru.room.queuePanel.play}: ${item.title}`}
+										disabled={!host}
 										onclick={() => playQueueItem(item)}
 									>
 										{#if item.thumbnail}

@@ -18,10 +18,10 @@
 		type CreateRoomFormValue,
 		type LinkSourceKind
 	} from '#lib/rooms/entry';
-	import { stageNewRoomSource } from '#lib/rooms/new-room-source';
+	import { discardNewRoomSource, stageNewRoomSource } from '#lib/rooms/new-room-source';
 	import { discardHandedOffSession, handOffSession } from '#lib/rooms/pending-session';
 	import type { RoomSession } from '#lib/rooms/session.svelte';
-	import { isRateLimitError } from '#lib/supabase/client';
+	import { isAnonymousDisabledError, isRateLimitError } from '#lib/supabase/client';
 	import { entryErrorMessage } from '../../room-errors';
 	import { openRoomSession } from '../../room-session';
 
@@ -61,6 +61,7 @@
 			ownedSession = session;
 			const result = await session.createRoom({});
 			if (disposed) {
+				discardNewRoomSource();
 				release(session);
 				return;
 			}
@@ -74,9 +75,13 @@
 			handedOff = true;
 			await goto(resolve('/r/[token]', { token: result.joinToken }));
 		} catch (error) {
-			errorMessage = isRateLimitError(error)
-				? ru.room.errors.authRateLimited
-				: ru.room.errors.connection;
+			errorMessage = isAnonymousDisabledError(error)
+				? ru.room.errors.authDisabled
+				: isRateLimitError(error)
+					? ru.room.errors.authRateLimited
+					: ru.room.errors.connection;
+			// The room was never entered: drop the source staged for it, or the next room claims it.
+			discardNewRoomSource();
 			if (handedOff) {
 				// The navigation failed after the handoff: release the live session.
 				discardHandedOffSession();

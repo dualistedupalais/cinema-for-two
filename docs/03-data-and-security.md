@@ -5,7 +5,7 @@
 ## 1. Принципы
 
 1. RLS включён на **каждой** таблице схемы `public`. Прямых `insert/update/delete` для клиента нет — только RPC.
-2. Все RPC: `security definer`, `set search_path = ''`, полностью квалифицированные имена. Все клиентские RPC комнаты, кроме read-only `server_time_ms` и `leave_room` для отсутствующей сессии/участника, начинаются с проверки `auth.uid() is not null`; мутации комнаты дополнительно проверяют membership/host. `leave_room` возвращает `ok:true`; удаляет только собственную строку; `rooms.last_active_at` обновляется, только если эта строка существовала. Вспомогательные `room_state_json`, `publish_room_state`, `prune_stale` и другие серверные helpers клиентам не выдаются. Для клиентских RPC: `revoke all … from public, anon, authenticated; grant execute … to authenticated`. **Единственное исключение по audience — `server_time_ms`:** доступна и роли `anon` для keep-alive, см. `06-deployment.md` §5. **Server-only `prune_stale`** не выдаётся `anon`/`authenticated`.
+2. Клиентские RPC комнаты: `security definer`, `set search_path = ''`, полностью квалифицированные имена. Не все функции схемы такие: `realtime_topic_room_id` (вызывается политиками RLS) и внутренние хелперы без клиентского grant'а (`sanitized_video_source`, `valid_nickname`, `valid_position`, `room_failure`) объявлены invoker. Все клиентские RPC комнаты, кроме read-only `server_time_ms` и `leave_room` для отсутствующей сессии/участника, начинаются с проверки `auth.uid() is not null`; мутации комнаты дополнительно проверяют membership/host. `leave_room` возвращает `ok:true`; удаляет только собственную строку; `rooms.last_active_at` обновляется, только если эта строка существовала. Вспомогательные `room_state_json`, `publish_room_state`, `prune_stale` и другие серверные helpers клиентам не выдаются. Для клиентских RPC: `revoke all … from public, anon, authenticated; grant execute … to authenticated`. **Единственное исключение по audience — `server_time_ms`:** доступна и роли `anon` для keep-alive, см. `06-deployment.md` §5. **Server-only `prune_stale`** не выдаётся `anon`/`authenticated`.
 3. Все входные данные RPC валидируются на сервере независимо от клиентской Zod-схемы (defence in depth).
 4. Realtime — только private-каналы; политики на `realtime.messages`; в настройках проекта включён режим «только private».
 5. Анонимные пользователи в Supabase получают роль `authenticated`. Сейчас других пользователей нет, поэтому политики `to authenticated` достаточны. **Если появятся постоянные аккаунты** — различать по `auth.jwt() ->> 'is_anonymous'` и пересмотреть политики.
@@ -16,7 +16,7 @@
 -- Комнаты
 create table public.rooms (
   id               uuid primary key default gen_random_uuid(),
-  join_token       text not null unique,                       -- 32 hex (replace(gen_random_uuid()::text,'-','')), секрет доступа
+  join_token       text not null unique check (join_token ~ '^[0-9a-f]{32}$'), -- 32 hex (replace(gen_random_uuid()::text,'-','')), секрет доступа
   host_id          uuid not null,                              -- auth.uid(); без FK, чтобы очистка анонимов не ломала комнаты
   max_participants int  not null default 2 check (max_participants = 2),
   created_at       timestamptz not null default now(),
@@ -28,7 +28,7 @@ create index rooms_last_active_idx on public.rooms (last_active_at);
 create table public.room_members (
   room_id      uuid not null references public.rooms(id) on delete cascade,
   user_id      uuid not null,
-  nickname     text not null check (char_length(nickname) between 1 and 32),
+  nickname     text not null check (char_length(btrim(nickname)) between 1 and 32), -- RPC valid_nickname ещё и запрещает cntrl
   joined_at    timestamptz not null default now(),
   last_seen_at timestamptz not null default now(),
   primary key (room_id, user_id)
@@ -197,7 +197,7 @@ $$;
 | XSS | Ник, название, чат, названия файлов | Только текстовый вывод (`{text}`), без `{@html}`; embed-URL собирается из валидированных ID | CSP появляется в T6.1; до деплоя защита опирается на отсутствие `{@html}` и белый список доменов |
 | Инъекция источника | Вредоносный `source` | Серверная и клиентская валидация; embed-URL собирается из ID по белому списку доменов | — |
 | Спам анонимными аккаунтами | Массовый `signInAnonymously` | **No CAPTCHA**; Supabase rate limits (30/hour per IP in hosted); server rate limits before prod; очистка старых анонимов; app backoff | Честные пользователи за общим NAT могут получить 429 → UI повторяет попытку и объясняет. Локальный `supabase/config.toml` поднимает лимит до 500 только для e2e/integration; это значение не является частью hosted-конфигурации и не должно попадать в `supabase config push` |
-| Массовое создание комнат | Цикл `create_room` на одном аккаунте | Серверная квота: не более 2 открытых комнат на `auth.uid()` (`create_room` → `too_many_rooms`, миграция `20261213210000_create_room_quota.sql`); плюс внешние лимиты Supabase (анонимный вход 30/час/IP в hosted) и `prune_stale` | **Закрыто**: pgTAP `security.test.sql` проверяет отказ третьей комнаты; клиент показывает «У вас уже две открытые комнаты» |
+| Массовое создание комнат | Цикл `create_room` на одном аккаунте | Серверная квота: не более 2 открытых комнат на `auth.uid()`, считается по `rooms.host_id` под `pg_advisory_xact_lock` (`create_room` → `too_many_rooms`, миграции `20261213210000_create_room_quota.sql`, `20261214120000_fix_room_quota.sql`); плюс внешние лимиты Supabase (анонимный вход 30/час/IP в hosted) и `prune_stale` | **Закрыто**: pgTAP `security.test.sql` проверяет отказ третьей комнаты и что `leave_room` не освобождает слот; клиент показывает «У вас уже две открытые комнаты» |
 | Утечка токена в телеметрию | Console / logs | **No external telemetry**; sanitized logs; `/r/<token>`, room token, secrets, chat, nicknames not logged | — |
 | Утечка секретов агентом | `service_role`, пароль БД | Правила `AGENTS.md`; секреты не в репозитории; MCP-подключения к Supabase/Vercel разрешены владельцем (dev и prod), но без чтения/вывода секретов | — |
 | Clickjacking | Встраивание сайта | `X-Frame-Options: DENY` из `vercel.json` (`frame-ancestors` в meta-теге не работает) | — |

@@ -21,14 +21,21 @@ const YOUTUBE_HOSTS: ReadonlySet<string> = new Set([
 	'youtu.be'
 ]);
 const PATH_FORMS = /^\/(?:embed|shorts|live)\/([^/]+)\/?$/;
+/** Path segments that match the id alphabet but are playlist/live redirects, not videos. */
+const RESERVED_VIDEO_IDS: ReadonlySet<string> = new Set(['videoseries', 'live_stream']);
 
 export function parseYouTubeUrl(input: string): YouTubeUrlResult {
 	const raw = input.trim();
 	if (raw.length === 0) return { ok: false, code: 'empty' };
 	if (raw.length > MAX_URL_LENGTH) return { ok: false, code: 'too_long' };
 
-	// A bare id is accepted for convenience; it still has to match the id alphabet.
-	if (VIDEO_ID.test(raw)) return { ok: true, value: { videoId: raw } };
+	// A bare id is accepted for convenience; it still has to match the id alphabet
+	// and cannot be one of the playlist/live redirects.
+	if (VIDEO_ID.test(raw)) {
+		return RESERVED_VIDEO_IDS.has(raw)
+			? { ok: false, code: 'unsupported_url' }
+			: { ok: true, value: { videoId: raw } };
+	}
 
 	let url: URL;
 	try {
@@ -59,6 +66,9 @@ export function parseYouTubeUrl(input: string): YouTubeUrlResult {
 		videoId = match?.[1] ?? null;
 	}
 
+	if (videoId !== null && RESERVED_VIDEO_IDS.has(videoId)) {
+		return { ok: false, code: 'unsupported_url' };
+	}
 	if (videoId === null || !VIDEO_ID.test(videoId)) return { ok: false, code: 'invalid_id' };
 	return { ok: true, value: { videoId } };
 }

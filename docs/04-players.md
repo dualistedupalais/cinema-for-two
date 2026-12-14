@@ -43,7 +43,7 @@ interface Player {
 ```
 
 Правила:
-- Плеер **эмитит все** события, включая вызванные нашими командами. Различение «эхо / действие пользователя» — зона `SyncEngine` (`EchoGuard`), не плеера.
+- Плеер **эмитит все** события, включая вызванные нашими командами. Различение «эхо / действие пользователя» — зона `SyncEngine` (`EchoGuard`), не плеера. Исключение по факту: `YouTubePlayer`/`VkPlayer` не эмитят `pause` на естественном конце видео и во время рекламы — там обновляется только статус, чтобы не рождать ложные команды.
 - Адаптер не знает про комнаты, хост и сеть.
 - Асинхронная ошибка media/player → событие `error` + статус `error`. `play()` может отклониться (`NotAllowedError` и др.); `NotAllowedError` autoplay **не** является media `error`. Ошибки `load()` маппятся в `error`, а autoplay blocked обрабатывается отдельно.
 - Контракт расширяется только через PR с обновлением этого файла и `FakePlayer`.
@@ -56,7 +56,7 @@ interface Player {
 | `softRate` | да | **нет** как sync policy, хотя API `setPlaybackRate` есть | **нет** |
 | `timePrecisionSec` | ~0.01 | ~0.01 | **1** (целые секунды) |
 | `hideNativeControls` | да (свои контролы) | да (`controls={false}`; app-rendered `media-*` controls) | **нет** (не гарантируется) |
-| `reliableSeekEvent` | да (`seeked`) | условно `seeked`, но `seeked` в списке API недостаточен; проверить `seeking→seeked→timeupdate`, `seek()` resolution и `currentTime` | **нет** (только `timeupdate`) |
+| `reliableSeekEvent` | да (`seeked`) | условно `seeked`, но `seeked` в списке API недостаточен; проверить `seeking→seeked→timeupdate`, `seek()` resolution и `currentTime` | **нет события**: нативный seek определяется по скачку `timeupdate` от ожидаемой позиции (порог 3 с) |
 | Реклама | нет | возможна (у каждого своя; события в IFrame API не документированы — эвристика) | есть (`adStarted`/`adCompleted`) |
 | Автозапуск | ограничения браузера | ограничения браузера; если после `play()` нет `play`/`playing` за таймаут — recoverable-сигнал `autoplay_blocked` (пакет 10.8.0 не отдаёт `onAutoplayBlocked` наружу) | ограничения браузера |
 | Допуск синхронизации (NFR) | ≤ 0.5 с | ≤ 0.5 с | ≤ 2 с |
@@ -80,7 +80,7 @@ interface Player {
 
 ## 4. YouTube
 
-- Парсер `parseYouTubeUrl(input)` принимает: `youtube.com/watch?v=ID`, `youtu.be/ID`, `youtube.com/embed/ID`, `youtube.com/shorts/ID`, `youtube.com/live/ID`, а также голый ID из 11 символов. Результат — `{ videoId }` либо ошибка. Любые параметры (`t`, `list`, …) отбрасываются. Домены — белый список (`youtube.com`, `www.youtube.com`, `m.youtube.com`, `music.youtube.com`, `youtu.be`).
+- Парсер `parseYouTubeUrl(input)` принимает: `youtube.com/watch?v=ID`, `youtu.be/ID`, `youtube.com/embed/ID`, `youtube.com/shorts/ID`, `youtube.com/live/ID`, а также голый ID из 11 символов. Результат — `{ videoId }` либо ошибка. Любые параметры (`t`, `list`, …) отбрасываются. Зарезервированные `videoseries`/`live_stream` не являются ID и отклоняются как `unsupported_url`. Домены — белый список (`youtube.com`, `www.youtube.com`, `m.youtube.com`, `music.youtube.com`, `youtu.be`).
 - Embed собирается из `videoId` (не из исходной строки). `<youtube-video>`: `controls={false}` или controls отсутствует, `playsinline`; `source.engine.youtube.rel=0`, `source.engine.youtube.origin=<наш origin>`. **Не** использовать Video.js 8 `videojs(...)`, `class="video-js"`, `data-setup`, plugins, raw `controls="0"`, `playsinline="1"`, plain `rel=0` / `origin`.
 - **Ошибка 153** («Video player configuration error») возникает при отсутствии заголовка Referer/идентификации клиента. Обязателен заголовок `Referrer-Policy: strict-origin-when-cross-origin` (см. `06-deployment.md`); проверять на preview-деплоях.
 - Ошибки плеера (`101/150` встраивание запрещено, `100` видео не найдено/приватное, `2` неверный ID) → `error { recoverable:false }` с понятным сообщением. Предпроверка через oEmbed — **опциональная** (если CORS не позволяет, полагаться на `error`).
@@ -95,8 +95,9 @@ interface Player {
 - **Ошибки:** коды YouTube читаются из `MediaError.data.youtubeErrorCode`: `101/150` → `embed_forbidden`, `100` → `not_found`, `2` → `invalid_id`, `153` → `config_error` (проверить `Referrer-Policy`), `5` → `playback_error` (recoverable). Остальные — `media_error_<code>` или `player_error` (recoverable).
 - **Прямые эфиры:** не конечная/нулевая `duration` после `loadedmetadata` → `live_unsupported`.
 - **Перемотка:** надёжного `seeked` нет, поэтому перемотка считается завершённой по `seeked` **или** по `timeupdate` с позицией в пределах 0.5 с от цели.
-- **Реклама:** iframe API её не отдаёт. Эвристика: незапрошенная пауза при ожидаемом воспроизведении → статус `ad`; возврат в `playing` → `SyncEngine` делает немедленный ресинк. Реклама, не меняющая состояние плеера, эвристикой не определяется.
+- **Реклама:** iframe API её не отдаёт. Эвристика: незапрошенная пауза при ожидаемом воспроизведении → статус `ad`; возврат в `playing` → `SyncEngine` делает немедленный ресинк. Подозрение держится, пока позиция растёт: порог прогресса `AD_PROGRESS_EPSILON_SEC = 0.25` с, окно без прогресса `DEFAULT_AD_SUSPECT_MS = 2000` мс (переопределяется через `YouTubePlayerOptions.timeouts`), после чего это считается настоящей паузой. Реклама, не меняющая состояние плеера, эвристикой не определяется.
 - **Блокировка автозапуска:** `play()` у `<youtube-video>` не отклоняется при блокировке, а просто вызывает `playVideo()`. Поэтому после `play()` адаптер ждёт `play`/`playing` (таймаут 2 с); если их нет — статус `paused` и recoverable-событие `error` с кодом `autoplay_blocked` (не media-ошибка). UI показывает «Нажмите, чтобы продолжить». Пакет 10.8.0 не публикует `onAutoplayBlocked` наружу.
+- **Таймаут загрузки:** если iframe не присылает ни одного события (CSP, расширение браузера), `load()` завершается через 10 с (`YOUTUBE_LOAD_TIMEOUT_MS`) recoverable-ошибкой `load_timeout`; таймер снимается при получении метаданных и в `destroy()`.
 - **`fs: 0`**: скрывает кнопку fullscreen самого YouTube; полноэкранный режим приложения включается на контейнере (`docs/04` §8). Проверка отрисованных контролов в реальной сети не выполнялась (нет сессии с сетью), это зафиксированное допущение.
 
 ## 5. VK Видео (за флагом `PUBLIC_FEATURE_VK`)
@@ -107,7 +108,8 @@ interface Player {
 - Embed: `https://vk.ru/video_ext.php?oid=<ownerId>&id=<videoId>[&hash=<hash>]&js_api=1` (домен сверить; исторически `vk.com`). Параметр `js_api=1` обязателен для управления. Для непубличных видео нужен `hash` (ключ доступа выдаётся при экспорте); без него видео может не встроиться — показать подсказку.
 - JS API подключается динамически скриптом `videoplayer.js` с домена VK (внешний неверсионируемый код; загрузка при выборе VK-источника, не на старте). Домен скрипта и iframe — в CSP.
 - Ограничения, влияющие на дизайн: `getCurrentTime()`/`getDuration()` возвращают **целые секунды**; управления скоростью нет; события перемотки нет (только `timeupdate`); есть события рекламы (`adStarted`/`adCompleted`) → статус `ad`.
-- Нативные контролы скрыть нельзя: действия не-хоста внутри iframe откатываются (`SyncEngine`, §6.5 протокола), действия хоста внутри iframe превращаются в команды.
+- Нативные контролы скрыть нельзя: действия не-хоста внутри iframe откатываются (`SyncEngine`, §6.5 протокола), действия хоста внутри iframe превращаются в команды. Поэтому наши контролы VK-сцены выводятся **отдельной строкой под iframe** (`player-stage.svelte`, `docked`), чтобы не перекрывать нативную панель VK; выбор качества, субтитров и аудиодорожек остаётся в нативной шестерёнке VK.
+- Нативный seek (перетаскивание ползунка VK) события не даёт. Адаптер сравнивает позицию `timeupdate` с ожидаемой по прошедшему времени; скачок больше `VK_SEEK_JUMP_SEC = 3` с — это перемотка → событие `seeked` (источник — `VkPlayer`, дальше решает `SyncEngine`).
 - Виджет может не работать в Firefox и Safari (блокировщики/защита от трекинга): при таймауте инициализации (≈ 10 с) показать `error` с пояснением и советом открыть в Chrome/Edge.
 - Допуск синхронизации шире (см. §2 и протокол §6.3).
 
@@ -117,8 +119,10 @@ interface Player {
 - **Embed:** `https://vk.ru/video_ext.php?oid=<ownerId>&id=<videoId>[&hash=<hash>]&js_api=1` (домен подтверждён документацией; исторически `vk.com`). `js_api=1` обязателен для управления. Для непубличных видео нужен `hash`.
 - **Скрипт:** `https://vk.ru/js/api/videoplayer.js` загружается один раз и только при выборе VK-источника; неудачная загрузка не кэшируется. Домен скрипта и iframe — в CSP (`docs/06` §3).
 - **События → контракт:** `inited` → `ready` (+`duration`); `started`/`resumed` → `playing` + `play` (во время рекламы или перемотки обновляется только статус, без `play`/`pause`, чтобы не рождались ложные команды); `paused` → `paused` + `pause` (кроме позиции у конца); `ended` → `ended`; `timeupdate` → подтверждение перемотки/обновление duration; `adStarted` → `ad`; `adCompleted` → `playing`; `error` → recoverable `error`.
-- **Ограничения:** `getCurrentTime()`/`getDuration()` возвращают **целые секунды**; управления скоростью нет (`setRate` — намеренный no-op, `softRate=false`); события перемотки нет (подтверждение по `timeupdate` с допуском 1 с); нативные контролы не скрываются.
-- **Ошибки:** таймаут инициализации ≈ 10 с (покрывает и зависшую загрузку `videoplayer.js`) → `init_timeout` с подсказкой про Firefox/Safari и защиту от трекинга; ошибка загрузки скрипта → `vk_script_failed`; прямая трансляция (нет конечной duration) → `live_unsupported`; ошибка виджета → `vk_playback_error` (recoverable).
+- **Ограничения:** `getCurrentTime()`/`getDuration()` возвращают **целые секунды**; управления скоростью нет (`setRate` — намеренный no-op, `softRate=false`); события перемотки нет (подтверждение по `timeupdate` с допуском 1 с); нативные контролы не скрываются, поэтому панель приложения рисуется под iframe, а не поверх него.
+- **Нативный seek:** на `timeupdate` адаптер хранит последнюю позицию и её моно-время и требует **двух** условий: позиция сдвинулась больше чем на `VK_SEEK_JUMP_SEC` и этот сдвиг не объясняется прошедшим временем. Так залипший виджет (буферизация, фоновая вкладка: `timeupdate` молчит, позиция стоит) не читается как перемотка назад, а редкие честные тики — как рывок. Сэмплы во время собственной перемотки и после `started`/`paused`/`ended`/рекламы переставляют базу; прыжок, попавший в собственную цель перемотки, пользовательским не считается. Неподтверждённая перемотка снимается через `VK_SEEK_CONFIRM_TIMEOUT_MS = 5 с`, иначе она навсегда глушила бы и детект, и смену статуса.
+- **Ошибка загрузки:** оверлей ошибки даёт хосту кнопку «Выбрать другое видео» (`onChooseSource` из страницы комнаты открывает панель источников); смена источника идёт обычной командой `set_source`, комнату пересоздавать не нужно. Гость видит «Повторить» и «Открыть источник».
+- **Ошибки:** таймаут инициализации ≈ 10 с (покрывает и зависшую загрузку `videoplayer.js`) → `init_timeout` с подсказкой про Firefox/Safari и защиту от трекинга; ошибка загрузки скрипта → `vk_script_failed`; ошибка инициализации виджета (`VideoPlayer()`, подписка на события) → `vk_init_failed` (recoverable, не выдаётся за сетевую); прямая трансляция (нет конечной duration) → `live_unsupported`; ошибка виджета → `vk_playback_error` (recoverable).
 - **Флаг:** при `PUBLIC_FEATURE_VK != "1"` фабрика отклоняет VK с `PlayerFeatureDisabledError` (`vk_feature_disabled`); UI не должен предлагать источник. Серверная Zod-валидация VK-источника включена всегда.
 
 ## 6. Фабрика и тестовый режим
@@ -135,7 +139,7 @@ interface Player {
 
 Полноэкранный режим включается на **контейнере** плеера (чтобы чат/уведомления оставались поверх), а не на iframe. Для YouTube container fullscreen делает приложение; `source.engine.youtube.fs=0` может скрыть YouTube-owned button, но **не** считаться доказанным запретом iframe fullscreen — проверять rendered controls. На iPhone Fullscreen API для произвольных элементов обычно недоступен → «псевдо-полноэкранный» режим средствами CSS.
 
-**Реализация (T4.2).** `FullscreenController` (`src/lib/hooks/fullscreen.svelte.ts`) вызывает native Fullscreen API на элементе сцены (`player-stage`), а не на адаптере. Если API недоступен (feature-detect через `requestFullscreen`) или браузер отклонил запрос, включается CSS-режим `.cft-pseudo-fullscreen` (`fixed`, `inset: 0`, `z-index: 50`, чёрный фон) с блокировкой прокрутки `body`; выход — Escape (native обрабатывает браузер сам). Слушаются `fullscreenchange`/`webkitfullscreenchange`, `detach` снимает класс, слушатели и возвращает `body.overflow`. На десктопе/Android — нативный режим, на iPhone — CSS-fallback.
+**Реализация (T4.2).** `FullscreenController` (`src/lib/hooks/fullscreen.svelte.ts`) вызывает native Fullscreen API на элементе сцены (`player-stage`), а не на адаптере. Если API недоступен (feature-detect через `requestFullscreen`) или браузер отклонил запрос, включается CSS-режим `.cft-pseudo-fullscreen` (`fixed`, `inset: 0`, `z-index: 50`, чёрный фон) с блокировкой прокрутки `body`; выход — Escape (native обрабатывает браузер сам). Слушаются `fullscreenchange`/`webkitfullscreenchange`, `detach` снимает класс, слушатели и возвращает `body.overflow`. На десктопе/Android — нативный режим, на iPhone — CSS-fallback. В pseudo-fullscreen Escape не срабатывает, если фокус находится внутри cross-origin iframe (YouTube/VK забирает клавишу): выйти тогда можно только кнопкой приложения.
 
 ## 9. Реализация (T4.2): модуль → ответственность
 
@@ -147,9 +151,9 @@ interface Player {
 | `files/duration.ts` | `readMediaDuration` на временном `<video>` с таймаутом и освобождением ресурсов |
 | `hooks/fullscreen.svelte.ts` | `FullscreenController`: native + CSS-fallback, Escape, восстановление `body.overflow` |
 | `components/room/room-media.svelte` | Композиция: `RoomMediaController`, сцена, выбор источника (только хост), MP4-панель |
-| `components/room/player-stage.svelte` | Контейнер сцены (цель fullscreen), монтирование адаптера, статус (`role="status"`), ошибка (`role="alert"`), оверлей автозапуска, горячие клавиши |
+| `components/room/player-stage.svelte` | Контейнер сцены (цель fullscreen), монтирование адаптера, статус (`role="status"`), ошибка (`role="alert"`) с переходом хоста к выбору другого источника, оверлей автозапуска, горячие клавиши; для VK панель управления вынесена строкой под iframe |
 | `components/room/player-controls.svelte` | Нативные `<input type="range">`; хост — play/pause и seek, все — громкость/mute/fullscreen; подписи `aria-label`/`aria-pressed` |
-| `components/room/source-picker.svelte` | Ссылка → `parseYouTubeUrl`/`parseVkUrl` → `set_source`; VK за `isVkEnabled()`; сырая строка в состояние не попадает |
+
 | `components/room/mp4-source-panel.svelte` | Выбор файла (хост или гость в MP4-комнате), статусы, `mismatch` → «Всё равно использовать», подсказка конвертации, повторный выбор |
 | `components/room/transfer-host-dialog.svelte` | Передача хоста: команда `transfer_host` из списка участников (только хост) |
 | `components/room/format-time.ts` | `mm:ss`/`h:mm:ss` для позиции и длительности |

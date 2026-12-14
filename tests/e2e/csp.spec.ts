@@ -27,7 +27,7 @@ test('the landing page and the room flow run under CSP without violations', asyn
 	await page.getByTestId('source-youtube').click();
 	await page.getByTestId('video-url-input').fill('https://youtu.be/dQw4w9WgXcQ');
 	await page.getByTestId('create-submit').click();
-	await expect(page.getByTestId('room-status')).toHaveText('Синхронизируется', {
+	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
 		timeout: 20_000
 	});
 

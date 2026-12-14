@@ -159,6 +159,22 @@ describe('LocalFileFlow', () => {
 		expect(flow.contextFor(localSource())?.file).toBe(file);
 	});
 
+	it('keeps a mismatch after useAnyway when the media becomes ready', async () => {
+		const { flow } = harness({
+			source: localSource(),
+			fingerprint: () => Promise.resolve(OTHER_FINGERPRINT)
+		});
+		await flow.select(mp4());
+		flow.useAnyway();
+		expect(flow.match).toBe(false);
+
+		flow.markReady();
+
+		expect(flow.status).toBe('ready');
+		expect(flow.match).toBe(false);
+		expect(flow.contextFor(localSource())).toBeDefined();
+	});
+
 	it('does not reload the media when the same source is re-broadcast', async () => {
 		const source = localSource();
 		const { flow, applied } = harness({ source });

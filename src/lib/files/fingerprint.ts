@@ -59,7 +59,7 @@ export function matchFingerprint(
 	durationSec: number
 ): boolean {
 	if (source.type !== 'local_mp4') return false;
-	if (source.fingerprint !== fingerprint.toLowerCase()) return false;
+	if (source.fingerprint.toLowerCase() !== fingerprint.toLowerCase()) return false;
 	if (!Number.isFinite(durationSec)) return false;
 	return Math.abs(source.durationSec - durationSec) <= DURATION_TOLERANCE_SEC;
 }

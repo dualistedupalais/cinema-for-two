@@ -168,7 +168,8 @@ export class LocalFileFlow {
 	markReady(): void {
 		// A ready adapter outside MP4 rooms says nothing about this participant's file.
 		if (this.selection === null) return;
-		this.match = true;
+		// A copy accepted through `useAnyway` stays a mismatch: ready only means it loaded.
+		if (this.match !== false) this.match = true;
 		this.#setStatus('ready');
 	}
 

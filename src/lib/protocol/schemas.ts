@@ -159,7 +159,8 @@ export const rpcErrorCodeSchema = z.enum([
 	'not_host',
 	'version_conflict',
 	'invalid_command',
-	'not_eligible'
+	'not_eligible',
+	'too_many_rooms'
 ]);
 
 const failureSchema = z.strictObject({

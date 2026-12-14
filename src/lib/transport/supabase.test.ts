@@ -1,6 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
-import { PRESENCE_MIN_INTERVAL_MS, PROTOCOL_VERSION } from '../protocol/constants';
+import {
+	PRESENCE_MIN_INTERVAL_MS,
+	PROTOCOL_VERSION,
+	TRANSPORT_CONNECT_TIMEOUT_MS,
+	TRANSPORT_REQUEST_TIMEOUT_MS
+} from '../protocol/constants';
 import type { ChatEvent, PresenceMeta, RoomState } from '../protocol/schemas';
 import type { Database } from '../supabase/database.types';
 import { SupabaseTransport } from './supabase';
@@ -128,6 +133,7 @@ function presenceMeta(overrides: Partial<PresenceMeta> = {}): PresenceMeta {
 }
 
 const ROOM_ID = '00000000-0000-4000-8000-000000000001';
+const USER_ID = '00000000-0000-4000-8000-0000000000b2';
 
 function state(version: number): RoomState {
 	return {
@@ -188,6 +194,37 @@ describe('SupabaseTransport', () => {
 		const transport = new SupabaseTransport({ client: fake.client, userId: 'user' });
 		await expect(transport.connect('room-1')).rejects.toThrow('invalid_room_id');
 		expect(fake.channels).toHaveLength(0);
+	});
+
+	it('gives up on a request that never settles instead of hanging an entry', async () => {
+		vi.useFakeTimers();
+		try {
+			const fake = makeClient();
+			// The RPC fetch is issued as the network drops and never settles.
+			fake.client.rpc = (() => new Promise(() => {})) as unknown as typeof fake.client.rpc;
+			const transport = new SupabaseTransport({ client: fake.client, userId: USER_ID });
+			const pending = expect(transport.getSnapshot(ROOM_ID)).rejects.toThrow('request_timeout');
+			await vi.advanceTimersByTimeAsync(TRANSPORT_REQUEST_TIMEOUT_MS);
+			await pending;
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('gives up on a subscribe that never settles instead of hanging in syncing', async () => {
+		vi.useFakeTimers();
+		try {
+			const fake = makeClient();
+			const transport = new SupabaseTransport({ client: fake.client, userId: USER_ID });
+			const connecting = transport.connect(ROOM_ID);
+			// Nobody ever emits SUBSCRIBED: a socket that died mid-subscribe.
+			const settled = expect(connecting).rejects.toThrow('connect_timeout');
+			await vi.advanceTimersByTimeAsync(TRANSPORT_CONNECT_TIMEOUT_MS);
+			await settled;
+			expect(transport.status).toBe('closed');
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('accepts the Realtime envelope with a service-added id and drops bad versions once', async () => {
@@ -431,6 +468,20 @@ describe('SupabaseTransport', () => {
 
 		mono.mockRestore();
 		wall.mockRestore();
+	});
+
+	it('re-tracks the same presence after the live channel re-subscribes', async () => {
+		const { transport, liveChannel } = await connected();
+		const meta = presenceMeta();
+		await transport.trackPresence(meta);
+		expect(liveChannel.tracked).toEqual([meta]);
+
+		// A socket rejoin loses the server-side presence; the identical meta must go out again.
+		liveChannel.emit('CHANNEL_ERROR', new Error('network'));
+		liveChannel.emit('SUBSCRIBED');
+		await transport.trackPresence(meta);
+
+		expect(liveChannel.tracked).toEqual([meta, meta]);
 	});
 
 	it('skips an identical presence update once it was sent', async () => {

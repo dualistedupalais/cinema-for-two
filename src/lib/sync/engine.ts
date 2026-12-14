@@ -243,18 +243,20 @@ export class SyncEngine {
 			this.cancelPendingSeek = null;
 			this.pendingSeekPosition = 0;
 			this.echoGuard.clear();
-			// Source-relative commands are stale after a confirmed source change.
-			this.pending = this.pending.filter((item) => item.type === 'transfer_host');
+			// Commands tied to the old source are stale after a confirmed source change; a queued
+			// set_source (the newer intent) and a host transfer still apply.
+			this.pending = this.pending.filter(
+				(item) => item.type === 'transfer_host' || item.type === 'set_source'
+			);
 		}
 
 		this.state = cloneState(incoming);
 		// The authoritative position just moved: a cooldown from this client's own previous
 		// correction must not postpone catching up to the confirmed state (docs/02-protocol.md §6.4).
 		// Corrections between states are still rate-limited by the seek paths below.
-		this.cooldownUntilMs = 0;
-		this.cancelPendingSeek?.();
-		this.cancelPendingSeek = null;
-		this.pendingSeekPosition = 0;
+		// A failed ended-pause keeps its retry cooldown: clearing it would let the retry re-enter
+		// the running pump from inside `tick()` and await itself forever.
+		if (!this.endedPauseFailed) this.cooldownUntilMs = 0;
 		if (sourceChanged) {
 			this.cooldownUntilMs = 0;
 			this.softCorrectionActive = false; // `resetRate()` above restored player rate to 1.
@@ -353,7 +355,10 @@ export class SyncEngine {
 
 			if (state.status === 'paused') {
 				if (playerStatus === 'playing') this.pausePlayer();
-				if (!inCooldown && absDrift > config.ignoreBelow) this.seekPlayer(expected);
+				if (!inCooldown && absDrift > config.ignoreBelow) {
+					this.seekPlayer(expected);
+					this.cooldownUntilMs = this.clock.mono() + SEEK_COOLDOWN_MS;
+				}
 				if (this.softCorrectionActive) this.resetRate();
 				return;
 			}
@@ -500,7 +505,7 @@ export class SyncEngine {
 	}
 
 	private async handleSeeked(position: number): Promise<void> {
-		if (this.destroyed || this.loadingSource || this.echoGuard.consume('seeked')) return;
+		if (this.destroyed || this.loadingSource || this.echoGuard.consumeSeek(position)) return;
 		if (!Number.isFinite(position)) return;
 		if (this.isHost()) {
 			this.scheduleSeek(position);
@@ -712,7 +717,7 @@ export class SyncEngine {
 
 	private seekPlayer(position: number): void {
 		const clamped = this.clampPosition(position);
-		this.echoGuard.register('seeked');
+		this.echoGuard.registerSeek(clamped);
 		this.player.seek(clamped);
 	}
 

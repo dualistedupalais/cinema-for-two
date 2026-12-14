@@ -19,6 +19,8 @@
 	let seekValue = $state(0);
 	let busy = $state(false);
 	let unsubscribers: Array<() => void> = [];
+	// Picking a new file must discard the fingerprint/duration still being computed for the old one.
+	let fileGeneration = 0;
 
 	function releasePlayer(): void {
 		for (const unsubscribe of unsubscribers.splice(0)) unsubscribe();
@@ -63,20 +65,32 @@
 	async function handleFile(event: Event): Promise<void> {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0] ?? null;
+		const generation = ++fileGeneration;
 		errorMessage = null;
 		fingerprint = null;
 		durationSec = null;
+		position = 0;
+		seekValue = 0;
 		selectedFile = file;
-		if (!file) return;
+		if (!file) {
+			// No new computation starts, so the cancelled one must not leave `busy` stuck.
+			busy = false;
+			return;
+		}
 
 		busy = true;
 		try {
-			fingerprint = await computeFingerprint(file);
-			durationSec = await readDuration(file);
+			const nextFingerprint = await computeFingerprint(file);
+			if (generation !== fileGeneration) return;
+			fingerprint = nextFingerprint;
+			const nextDuration = await readDuration(file);
+			if (generation !== fileGeneration) return;
+			durationSec = nextDuration;
 		} catch {
+			if (generation !== fileGeneration) return;
 			errorMessage = ru.player.invalidMedia;
 		} finally {
-			busy = false;
+			if (generation === fileGeneration) busy = false;
 		}
 	}
 

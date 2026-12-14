@@ -32,7 +32,7 @@
 	function formatMs(value: number | null): string {
 		if (value === null) return '—';
 		const rounded = Math.round(value);
-		return `${rounded > 0 ? '+' : ''}${String(rounded)} ms`;
+		return `${rounded > 0 ? '+' : ''}${String(rounded)} ${ru.debug.milliseconds}`;
 	}
 
 	function formatCount(value: number | null): string {

@@ -12,7 +12,7 @@ async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.waitForURL((url) => /^\/r\/[0-9a-f]{32}$/.test(url.pathname), {
 		timeout: ONLINE_TIMEOUT
 	});
-	await expect(page.getByTestId('room-status')).toHaveText('Синхронизируется', {
+	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
 		timeout: ONLINE_TIMEOUT
 	});
 	return new URL(page.url()).pathname;
@@ -22,7 +22,7 @@ async function joinRoom(page: Page, path: string, nickname: string): Promise<voi
 	await page.goto(path);
 	await page.getByTestId('join-nickname-input').fill(nickname);
 	await page.getByTestId('join-submit').click();
-	await expect(page.getByTestId('room-status')).toHaveText('Синхронизируется', {
+	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
 		timeout: ONLINE_TIMEOUT
 	});
 }
@@ -129,7 +129,7 @@ test.describe('room chat and presence', () => {
 				timeout: ONLINE_TIMEOUT
 			});
 			await guest.context.setOffline(false);
-			await expect(guest.page.getByTestId('room-status')).toHaveText('Синхронизируется', {
+			await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {
 				timeout: ONLINE_TIMEOUT
 			});
 

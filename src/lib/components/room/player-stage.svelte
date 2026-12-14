@@ -15,9 +15,15 @@
 		controller: RoomMediaController;
 		chat: ChatStore;
 		participantCount?: number;
+		/** Host-only way out of a failed load: open the room's source picker. */
+		onChooseSource?: () => void;
 	}
 
-	let { controller, chat, participantCount = 1 }: Props = $props();
+	let { controller, chat, participantCount = 1, onChooseSource }: Props = $props();
+
+	// VK cannot hide its native controls, so our bar sits below the iframe instead of covering it.
+	const docked = $derived(controller.roomStateSource?.type === 'vk');
+	const canChooseSource = $derived(controller.isHost && onChooseSource !== undefined);
 
 	// Constructing the controller does not touch `document`, so SSR/import stays safe.
 	const fullscreen = new FullscreenController();
@@ -115,6 +121,15 @@
 	}
 </script>
 
+{#snippet controls()}
+	<PlayerControls
+		{controller}
+		{fullscreen}
+		{chatOpen}
+		onChatToggle={() => (chatOpen = !chatOpen)}
+	/>
+{/snippet}
+
 <!-- The stage itself is the single keyboard focus stop for the player shortcuts. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -124,7 +139,8 @@
 	data-testid="player-stage"
 	data-fullscreen={fullscreen.active}
 	data-chat-open={chatOpen}
-	class="relative aspect-video w-full overflow-hidden rounded-[20px] border border-border bg-black lg:rounded-[28px]"
+	class="relative flex w-full flex-col overflow-hidden rounded-[20px] border border-border bg-black lg:rounded-[28px]"
+	class:aspect-video={!docked}
 	class:cft-pseudo-fullscreen={fullscreen.pseudo}
 	role="group"
 	aria-label={ru.player.stageLabel}
@@ -139,36 +155,121 @@
 		}, 5000);
 	}}
 >
-	<!-- The adapter mounts itself here; no URL is ever written into this element. -->
-	<div bind:this={mount} data-testid="player-mount" class="cft-player-mount absolute inset-0"></div>
+	<div
+		class="cft-video-area relative w-full overflow-hidden"
+		class:aspect-video={docked}
+		class:min-h-0={!docked}
+		class:flex-1={!docked}
+	>
+		<!-- The adapter mounts itself here; no URL is ever written into this element. -->
+		<div
+			bind:this={mount}
+			data-testid="player-mount"
+			class="cft-player-mount absolute inset-0"
+		></div>
 
-	{#if fullscreen.active}
-		<div class="absolute top-3 right-3 z-30 flex items-center gap-2">
-			<Button
-				type="button"
-				variant={chatOpen ? 'default' : 'secondary'}
-				size={chatOpen ? 'sm' : 'icon-lg'}
-				class={chatOpen ? 'h-9 rounded-full' : 'size-9 rounded-full sm:size-11'}
-				data-testid="fullscreen-chat"
-				aria-pressed={chatOpen}
-				aria-label={ru.room.chatOpen}
-				onclick={() => (chatOpen = !chatOpen)}
+		{#if fullscreen.active}
+			<div class="absolute top-3 right-3 z-30 flex items-center gap-2">
+				<Button
+					type="button"
+					variant={chatOpen ? 'default' : 'secondary'}
+					size={chatOpen ? 'sm' : 'icon-lg'}
+					class={chatOpen ? 'h-9 rounded-full' : 'size-9 rounded-full sm:size-11'}
+					data-testid="fullscreen-chat"
+					aria-pressed={chatOpen}
+					aria-label={ru.room.chatOpen}
+					onclick={() => (chatOpen = !chatOpen)}
+				>
+					<MessageCircle class="size-5" />
+					{#if chatOpen}<span>{ru.room.chatOpen}</span>{/if}
+				</Button>
+				<Button
+					type="button"
+					size="icon-lg"
+					variant="secondary"
+					class="size-9 rounded-full sm:size-11"
+					aria-label={ru.player.exitFullscreen}
+					onclick={() => void fullscreen.toggle()}
+				>
+					<Minimize class="size-5" />
+				</Button>
+			</div>
+		{/if}
+
+		<span
+			data-testid="player-status"
+			role="status"
+			aria-live="polite"
+			class="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-md bg-background/85 px-2 py-1 text-xs text-foreground backdrop-blur"
+		>
+			{controller.hasSource ? ru.player.status[controller.playerStatus] : ru.player.noSource}
+		</span>
+
+		{#if controller.adapterError}
+			<div
+				data-testid="player-error"
+				role="alert"
+				class="cft-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col justify-start overflow-y-auto rounded-[28px] border border-border p-4 text-center sm:p-6"
 			>
-				<MessageCircle class="size-5" />
-				{#if chatOpen}<span>{ru.room.chatOpen}</span>{/if}
-			</Button>
-			<Button
-				type="button"
-				size="icon-lg"
-				variant="secondary"
-				class="size-9 rounded-full sm:size-11"
-				aria-label={ru.player.exitFullscreen}
-				onclick={() => void fullscreen.toggle()}
+				<div class="m-auto flex w-full flex-col items-center">
+					<h2 class="text-xl font-extrabold">{ru.player.mediaError}</h2>
+					<p class="mt-2 text-sm text-muted-foreground">
+						{controller.adapterErrorMessage ?? ru.player.mediaError}
+					</p>
+					<div class="mt-5 flex w-full flex-col gap-2">
+						{#if canChooseSource}
+							<Button
+								type="button"
+								class="cft-cta w-full"
+								data-testid="player-choose-source"
+								onclick={() => onChooseSource?.()}
+							>
+								{ru.player.chooseAnotherSource}
+							</Button>
+						{/if}
+						<div class="flex w-full gap-3">
+							<Button
+								type="button"
+								variant={canChooseSource ? 'outline' : 'default'}
+								class={canChooseSource ? 'cft-cta-soft flex-1' : 'cft-cta flex-1'}
+								onclick={() => void controller.retryAdapter()}
+							>
+								{ru.player.retry}
+							</Button>
+							{#if controller.roomStateSource?.type === 'youtube' || controller.roomStateSource?.type === 'vk'}
+								<Button
+									type="button"
+									variant="outline"
+									class="cft-cta-soft flex-1"
+									onclick={openSource}
+								>
+									{ru.player.openSource}
+								</Button>
+							{/if}
+						</div>
+					</div>
+				</div>
+			</div>
+		{/if}
+
+		{#if controller.playBlocked}
+			<div class="absolute inset-0 flex items-center justify-center">
+				<Button data-testid="player-play-blocked" onclick={() => void controller.retryPlayback()}>
+					{ru.player.autoplayBlocked}
+				</Button>
+			</div>
+		{/if}
+
+		{#if !docked}
+			<div
+				class="cft-player-controls-shell absolute inset-x-0 bottom-0 z-10 transition-opacity duration-200"
+				class:opacity-0={!controlsVisible}
+				class:pointer-events-none={!controlsVisible}
 			>
-				<Minimize class="size-5" />
-			</Button>
-		</div>
-	{/if}
+				{@render controls()}
+			</div>
+		{/if}
+	</div>
 
 	{#if fullscreen.active && chatOpen}
 		<aside class="cft-fullscreen-chat absolute z-20">
@@ -176,56 +277,14 @@
 		</aside>
 	{/if}
 
-	<span
-		data-testid="player-status"
-		role="status"
-		aria-live="polite"
-		class="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-md bg-background/85 px-2 py-1 text-xs text-foreground backdrop-blur"
-	>
-		{controller.hasSource ? ru.player.status[controller.playerStatus] : ru.player.noSource}
-	</span>
-
-	{#if controller.adapterError}
+	{#if docked}
+		<!-- Always visible: VK's native controls stay behind it, not under our auto-hiding bar. -->
 		<div
-			data-testid="player-error"
-			role="alert"
-			class="cft-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col items-center justify-center rounded-[28px] border border-border p-6 text-center"
+			class="cft-player-controls-shell z-10 shrink-0 pt-3 {fullscreen.active && chatOpen
+				? 'mr-[360px]'
+				: ''}"
 		>
-			<h2 class="text-xl font-extrabold">{ru.player.mediaError}</h2>
-			<p class="mt-2 text-sm text-muted-foreground">
-				{controller.adapterErrorMessage ?? ru.player.mediaError}
-			</p>
-			<div class="mt-5 flex w-full gap-3">
-				<Button type="button" class="cft-cta flex-1" onclick={() => void controller.retryAdapter()}>
-					{ru.player.retry}
-				</Button>
-				{#if controller.roomStateSource?.type === 'youtube' || controller.roomStateSource?.type === 'vk'}
-					<Button type="button" variant="outline" class="cft-cta-soft flex-1" onclick={openSource}>
-						{ru.player.openSource}
-					</Button>
-				{/if}
-			</div>
+			{@render controls()}
 		</div>
 	{/if}
-
-	{#if controller.playBlocked}
-		<div class="absolute inset-0 flex items-center justify-center">
-			<Button data-testid="player-play-blocked" onclick={() => void controller.retryPlayback()}>
-				{ru.player.autoplayBlocked}
-			</Button>
-		</div>
-	{/if}
-
-	<div
-		class="cft-player-controls-shell absolute inset-x-0 bottom-0 z-10 transition-opacity duration-200"
-		class:opacity-0={!controlsVisible}
-		class:pointer-events-none={!controlsVisible}
-	>
-		<PlayerControls
-			{controller}
-			{fullscreen}
-			{chatOpen}
-			onChatToggle={() => (chatOpen = !chatOpen)}
-		/>
-	</div>
 </div>

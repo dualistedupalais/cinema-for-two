@@ -230,12 +230,14 @@ export class RoomSession {
 		try {
 			result = await this.#transport.createRoom({ ...input, nickname: this.nickname });
 		} catch (error) {
+			this.#abandonLive();
 			this.errorCode = 'connection_failed';
 			this.status = 'idle';
 			throw error;
 		}
 		const t1 = this.#clock.mono();
 		if (isFailure(result)) {
+			this.#abandonLive();
 			this.errorCode = result.code;
 			this.status = 'idle';
 			return result;
@@ -255,12 +257,14 @@ export class RoomSession {
 		try {
 			result = await this.#transport.joinRoom({ token: input.token, nickname: this.nickname });
 		} catch (error) {
+			this.#abandonLive();
 			this.errorCode = 'connection_failed';
 			this.status = 'idle';
 			throw error;
 		}
 		const t1 = this.#clock.mono();
 		if (isFailure(result)) {
+			this.#abandonLive();
 			this.errorCode = result.code;
 			if (result.code === 'room_not_found') this.status = 'closed';
 			else this.status = 'idle';
@@ -272,11 +276,6 @@ export class RoomSession {
 		this.#clockSync.addSample(t0, t1, ok.serverNowMs);
 		await this.#enterLive(ok.roomId);
 		return ok;
-	}
-
-	async connectRoom(roomId: string): Promise<void> {
-		this.roomId = roomId;
-		await this.#enterLive(roomId);
 	}
 
 	/** Lets the room page attach a notice handler to a session it adopted (creator handoff). */
@@ -404,7 +403,10 @@ export class RoomSession {
 		this.#wake();
 	}
 
-	handlePageHide(): void {
+	handlePageHide(event: PageTransitionEvent): void {
+		// bfcache keeps the page restorable: leaving would delete the membership and make
+		// the "back" navigation land on a closed room.
+		if (event.persisted) return;
 		this.leaveBestEffort();
 	}
 
@@ -777,6 +779,22 @@ export class RoomSession {
 		this.status = 'closed';
 		this.#onNotice?.('room_closed');
 		// The room is gone: stop timers, the engine, subscriptions, and the channel.
+		this.#cleanupLive();
+		void this.#transport.disconnect().catch(() => {});
+	}
+
+	/**
+	 * A failed join/create after a live entry must not leave the previous room's
+	 * subscriptions and channel running behind the new status.
+	 */
+	#abandonLive(): void {
+		// Drop the previous room even when nothing was subscribed: a stale `roomId` would
+		// keep the old room pollable after a failed join/create.
+		this.roomId = null;
+		this.roomState = null;
+		if (this.#unsubscribers.length === 0) return;
+		// Invalidate any in-flight entry before tearing down, so it cannot revive the session.
+		this.#connectGeneration += 1;
 		this.#cleanupLive();
 		void this.#transport.disconnect().catch(() => {});
 	}

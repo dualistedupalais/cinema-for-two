@@ -7,12 +7,16 @@
 | Имя | Значение | Где |
 |---|---|---|
 | `PROTOCOL_VERSION` | `1` | `protocol/constants.ts`; в каждом событии поле `v` |
-| `MAX_PARTICIPANTS_DEFAULT` / `_MAX` | `2` / `2` | `protocol/constants.ts` (комната ровно на двоих) |
+| `MAX_PARTICIPANTS_DEFAULT` | `2` | `protocol/constants.ts` (комната ровно на двоих) |
 | `TICK_INTERVAL_MS` | `500` | период цикла коррекции |
 | `SNAPSHOT_POLL_MS` | `30000` | опрос снимка (страховка + `last_seen`/`last_active`) |
 | `SEEK_DEBOUNCE_MS` | `250` | задержка отправки seek хоста |
 | `SEEK_COOLDOWN_MS` | `3000` | пауза коррекции после нашего seek |
-| `ECHO_WINDOW_MS` | `1000` | окно подавления эха событий плеера |
+| `PLAYER_LOAD_TIMEOUT_MS` | `15000` | предел ожидания `load()` плеера; дальше движок не ждёт (заблокированный iframe) |
+| `END_TOLERANCE_SEC` | `0.5` | позиция в пределах этого расстояния от длительности считается концом |
+| `ECHO_WINDOW_MS` | `1000` | окно подавления эха событий плеера (`play`/`pause`) |
+| `SEEK_ECHO_WINDOW_MS` | `5000` | окно подавления эха подтверждения собственной перемотки: грубый плеер (VK отдаёт целые секунды) подтверждает её позже, чем `ECHO_WINDOW_MS` |
+| `SEEK_ECHO_TOLERANCE_SEC` | `2` | допуск сопоставления подтверждения перемотки с целью: целые секунды VK округляют позицию |
 | `HOST_ABSENT_CLAIM_MS` | `150000` | шаг повтора `claim_host` (первая попытка — после `HOST_ABSENT_SERVER_MS`, повтор — через `HOST_ABSENT_SERVER_MS - HOST_ABSENT_CLAIM_MS`) |
 | `HOST_ABSENT_SERVER_MS` | `180000` | серверное условие `claim_host` (хост не виден) |
 | `CHAT_MAX_LEN` | `500` | символов |
@@ -21,6 +25,8 @@
 | `PRESENCE_MIN_INTERVAL_MS` | `6000` | минимум между `track()` (лимит Free: 5 вызовов за 30 с) |
 | `CLOCK_SAMPLES_ON_ENTRY` | `3` | замеры `server_time_ms` подряд при входе (§6.2) |
 | `RECONNECT_RETRY_MS` | `1000` | повтор входа «подписка → снимок» после CLOSED/ERROR/TIMED_OUT (`01-architecture.md` §5.5) |
+| `TRANSPORT_CONNECT_TIMEOUT_MS` | `5000` | предел ожидания подписки на оба канала: сокет, умерший между `subscribe()` и колбэком, иначе держал бы сессию в `syncing` без повтора |
+| `TRANSPORT_REQUEST_TIMEOUT_MS` | `8000` | предел любого RPC транспорта: запрос, выданный в момент пропажи сети, иначе не завершается и оставляет вход/опрос снимка без повтора |
 | `SNAPSHOT_FAILURES_BEFORE_RECOVER` | `2` | подряд неудачных опросов снимка до полного повторного входа |
 
 ## 2. Топики Realtime (все private)
@@ -101,7 +107,7 @@ type PresenceMeta = {
 | RPC | Вход | Ответ | Ошибки |
 |---|---|---|---|
 | `server_time_ms()` | — | `number` | — |
-| `create_room(nickname)` | `nickname ≤ 32` | `{ roomId, joinToken, state, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `invalid_input`, `not_member` |
+| `create_room(nickname)` | `nickname ≤ 32` | `{ roomId, joinToken, state, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `invalid_input`, `not_member`, `too_many_rooms` |
 | `join_room(token, nickname)` | токен, ник | `{ roomId, state, serverNowMs }` либо `{ ok: false, code, serverNowMs, state? }` | `room_not_found`, `room_full`, `invalid_input`, `not_member` |
 | `get_room_snapshot(roomId)` | — | `{ state, members, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `room_not_found`, `not_member` |
 | `apply_room_command(roomId, expectedVersion, command)` | см. §3 | `{ ok: true, state, serverNowMs }` либо `{ ok: false, code, state?, serverNowMs }` | `not_host`, `version_conflict`, `invalid_command`, `room_not_found`, `not_member` |
@@ -146,9 +152,9 @@ type PresenceMeta = {
 5. При возврате плеера в `playing` (после буферизации/рекламы/загрузки) — немедленный внеочередной тик без cooldown.
 
 ### 6.5 Защита от эха и действия не-хоста
-`EchoGuard`: перед каждым вызовом `play/pause/seek` движок регистрирует «ожидаемое событие» на `ECHO_WINDOW_MS`. Событие плеера, совпавшее с ожиданием, — эхо (игнорируется). Остальные — действия пользователя:
+`EchoGuard`: перед каждым вызовом `play/pause/seek` движок регистрирует «ожидаемое событие»: для `play`/`pause` — на `ECHO_WINDOW_MS`, для `seek` — на `SEEK_ECHO_WINDOW_MS` с запоминанием целевой позиции (совпадение с допуском `SEEK_ECHO_TOLERANCE_SEC`). Отдельное окно нужно грубым плеерам: VK отдаёт целые секунды и подтверждает собственную перемотку позже секунды, и такое подтверждение не должно читаться как перемотка пользователя. Событие плеера, совпавшее с ожиданием, — эхо (игнорируется). Остальные — действия пользователя:
 - **хост:** `pause` → команда `pause(position)`; `play` → `play(position)`; `seeked` → `seek(position)` с дебаунсом `SEEK_DEBOUNCE_MS`. Одна команда в полёте; следующие объединяются (берётся последняя актуальная).
-- **не хост:** действие откатывается (повторное применение состояния), показывается подсказка «Управляет хост». Для плееров без возможности скрыть нативные контролы (VK) это основной механизм.
+- **не хост:** действие откатывается (повторное применение состояния), показывается подсказка «Управляет хост». Для плееров без возможности скрыть нативные контролы (VK) это основной механизм. VK не даёт события перемотки: `VkPlayer` сам определяет нативный seek по скачку `timeupdate` от ожидаемой позиции и эмитит `seeked`; дальше действует та же схема — у хоста команда `seek`, у гостя откат.
 
 ### 6.5.1 Конец видео
 Если у хоста плеер перешёл в `ended` — хост отправляет `pause(duration)` (при сбое транспорта команда повторяется из тика). Не-хосты при `ended` сверяют позицию с ожидаемой (с учётом `ignoreBelow` и cooldown) и, если комната `playing` и ожидаемая позиция ещё не на конце, вызывают `play()`; на самом конце они ждут команды.

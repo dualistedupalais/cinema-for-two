@@ -34,12 +34,15 @@ describe('positionAt', () => {
 	it('clamps to the known duration at both ends', () => {
 		expect(positionAt(playing, 200_000, 120)).toBe(120);
 		expect(positionAt(paused, 1_000, 5)).toBe(5);
-		expect(positionAt(playing, 6_000, 0)).toBe(0);
 	});
 
 	it('only clamps at zero when duration is unknown', () => {
 		expect(positionAt(playing, 200_000, null)).toBe(209);
 		expect(positionAt(playing, 200_000)).toBe(209);
 		expect(positionAt({ ...playing, anchorPosition: 0 }, 0)).toBe(0);
+		// Zero, negative or NaN duration is "not reported yet", not a real bound.
+		expect(positionAt(playing, 6_000, 0)).toBe(15);
+		expect(positionAt(playing, 6_000, -5)).toBe(15);
+		expect(positionAt(playing, 6_000, Number.NaN)).toBe(15);
 	});
 });
