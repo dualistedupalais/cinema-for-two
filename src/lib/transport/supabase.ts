@@ -121,7 +121,8 @@ export class SupabaseTransport implements Transport {
 		const channels: RealtimeChannel[] = [];
 
 		try {
-			await this.#client.realtime.setAuth();
+			// Token refresh can also hang when the network dies mid-connect.
+			await this.#bounded(this.#client.realtime.setAuth());
 			if (token !== this.#connectToken) return;
 
 			const stateChannel = this.#client.channel(`room:${roomId}:state`, {

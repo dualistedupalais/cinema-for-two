@@ -537,6 +537,8 @@ export class VkPlayer implements Player {
 		if (this.#ownSeekTarget !== null) {
 			const ours = Math.abs(position - this.#ownSeekTarget) <= SEEK_CONFIRM_TOLERANCE_SEC;
 			this.#ownSeekTarget = null;
+			// The engine issued this seek, so it needs no echo: reporting it would arrive
+			// after the engine's echo window (whole seconds) and read as a user scrub.
 			if (ours) return;
 		}
 		this.#emit('seeked', { position });

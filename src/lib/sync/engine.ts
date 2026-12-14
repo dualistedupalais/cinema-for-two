@@ -505,7 +505,7 @@ export class SyncEngine {
 	}
 
 	private async handleSeeked(position: number): Promise<void> {
-		if (this.destroyed || this.loadingSource || this.echoGuard.consume('seeked')) return;
+		if (this.destroyed || this.loadingSource || this.echoGuard.consumeSeek(position)) return;
 		if (!Number.isFinite(position)) return;
 		if (this.isHost()) {
 			this.scheduleSeek(position);
@@ -717,7 +717,7 @@ export class SyncEngine {
 
 	private seekPlayer(position: number): void {
 		const clamped = this.clampPosition(position);
-		this.echoGuard.register('seeked');
+		this.echoGuard.registerSeek(clamped);
 		this.player.seek(clamped);
 	}
 

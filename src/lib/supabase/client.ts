@@ -88,7 +88,7 @@ async function runEnsureSession(options: EnsureSessionOptions): Promise<string> 
 		if (!signed.error && signed.data.user) return signed.data.user.id;
 		const error = signed.error ?? new Error('anonymous_sign_in_failed');
 		if (isAnonymousDisabledError(error)) {
-			// Operator hint only: the user-facing text stays neutral (docs/06-deployment.md §3).
+			// Operator hint only: the user-facing text stays neutral (docs/06-deployment.md §4).
 			console.error(
 				'[auth] Anonymous sign-ins are disabled in this Supabase project: ' +
 					'Authentication → Sign In / Providers → Anonymous sign-ins.'

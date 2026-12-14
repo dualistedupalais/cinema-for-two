@@ -30,6 +30,10 @@ export const PLAYER_LOAD_TIMEOUT_MS = 15_000;
 /** Position within this distance of the duration counts as "at the end". */
 export const END_TOLERANCE_SEC = 0.5;
 export const ECHO_WINDOW_MS = 1000;
+/** A coarse player can confirm its own seek later than the play/pause echo window. */
+export const SEEK_ECHO_WINDOW_MS = 5000;
+/** Whole-second players report a seek position rounded, so the echo match is approximate. */
+export const SEEK_ECHO_TOLERANCE_SEC = 2;
 export const HOST_ABSENT_CLAIM_MS = 150_000;
 export const HOST_ABSENT_SERVER_MS = 180_000;
 
