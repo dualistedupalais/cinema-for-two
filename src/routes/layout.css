@@ -258,7 +258,7 @@
 		top: 0;
 		right: 0;
 		bottom: 0;
-		width: 360px;
+		width: min(360px, 100dvw);
 		border-left: 1px solid var(--border);
 		padding: 16px;
 		background: linear-gradient(180deg, rgb(74 15 30 / 0.96), rgb(24 20 22 / 0.98));
@@ -270,21 +270,25 @@
 		background: transparent;
 	}
 
+	.cft-docked-chat-offset {
+		margin-right: min(360px, 100dvw);
+	}
+
 	.cft-pseudo-fullscreen .cft-player-mount,
 	.cft-pseudo-fullscreen[data-chat-open='true'] .cft-player-mount {
 		right: 0;
 	}
 
 	.cft-pseudo-fullscreen[data-chat-open='true'] .cft-player-controls-shell {
-		right: 360px;
+		right: min(360px, 100dvw);
 	}
 
 	[data-fullscreen='true'][data-chat-open='true'] .cft-player-mount {
-		right: 360px;
+		right: min(360px, 100dvw);
 	}
 
 	[data-fullscreen='true'][data-chat-open='true'] .cft-player-controls-shell {
-		right: 360px;
+		right: min(360px, 100dvw);
 	}
 
 	.cft-skip-link:focus-visible {

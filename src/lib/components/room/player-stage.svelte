@@ -31,14 +31,21 @@
 	let mount = $state<HTMLElement | null>(null);
 	let chatOpen = $state(false);
 	let controlsVisible = $state(true);
+	let controlsShell = $state<HTMLElement | null>(null);
 	let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function scheduleHide(): void {
+		if (inactivityTimer) clearTimeout(inactivityTimer);
+		inactivityTimer = setTimeout(() => {
+			// Keyboard focus inside the bar must keep it visible (WCAG 2.4.7).
+			if (controlsShell?.contains(document.activeElement)) return;
+			controlsVisible = false;
+		}, 5000);
+	}
 
 	function showControls(): void {
 		controlsVisible = true;
-		if (inactivityTimer) clearTimeout(inactivityTimer);
-		inactivityTimer = setTimeout(() => {
-			controlsVisible = false;
-		}, 5000);
+		scheduleHide();
 	}
 
 	onMount(() => {
@@ -148,12 +155,7 @@
 	onkeydown={handleKeydown}
 	onpointermove={showControls}
 	onpointerdown={showControls}
-	onmouseleave={() => {
-		if (inactivityTimer) clearTimeout(inactivityTimer);
-		inactivityTimer = setTimeout(() => {
-			controlsVisible = false;
-		}, 5000);
-	}}
+	onmouseleave={scheduleHide}
 >
 	<div
 		class="cft-video-area relative w-full overflow-hidden"
@@ -262,9 +264,13 @@
 
 		{#if !docked}
 			<div
+				bind:this={controlsShell}
+				data-testid="player-controls-shell"
 				class="cft-player-controls-shell absolute inset-x-0 bottom-0 z-10 transition-opacity duration-200"
 				class:opacity-0={!controlsVisible}
 				class:pointer-events-none={!controlsVisible}
+				onfocusin={showControls}
+				onfocusout={showControls}
 			>
 				{@render controls()}
 			</div>
@@ -281,7 +287,7 @@
 		<!-- Always visible: VK's native controls stay behind it, not under our auto-hiding bar. -->
 		<div
 			class="cft-player-controls-shell z-10 shrink-0 pt-3 {fullscreen.active && chatOpen
-				? 'mr-[360px]'
+				? 'cft-docked-chat-offset'
 				: ''}"
 		>
 			{@render controls()}

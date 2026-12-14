@@ -102,6 +102,37 @@ test.describe('accessibility', () => {
 		expect(parseFloat(outline.width)).toBeGreaterThanOrEqual(2);
 	});
 
+	test('the room menu is a keyboard-modal surface', async ({ page }) => {
+		await createRoom(page, 'Хозяин');
+
+		await page.getByTestId('room-menu').click();
+		// Focus moves into the menu, and the background is inert while it is open.
+		await expect(page.getByTestId('room-copy-link')).toBeFocused();
+		expect(
+			await page.getByTestId('room-view').evaluate((element) => (element as HTMLElement).inert)
+		).toBe(true);
+
+		// The backdrop is not a tab stop; Escape closes and returns focus to the trigger.
+		await expect(page.getByRole('button', { name: 'Закрыть' })).toHaveAttribute('tabindex', '-1');
+		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('room-copy-link')).toHaveCount(0);
+		await expect(page.getByTestId('room-menu')).toBeFocused();
+	});
+
+	test('the controls stay visible while keyboard focus is inside them', async ({ page }) => {
+		await createRoom(page, 'Хозяин');
+		await publishSource(page);
+
+		// Freeze the clock only now: the hide timer is re-armed by the focus below.
+		await page.clock.install();
+		await page.getByTestId('player-play').focus();
+		await expect(page.getByTestId('player-play')).toBeFocused();
+
+		// Past the 5 s inactivity window the bar must not hide under the focused button.
+		await page.clock.runFor(6000);
+		await expect(page.getByTestId('player-controls-shell')).toHaveCSS('opacity', '1');
+	});
+
 	for (const [label, viewport] of [
 		['mobile', { width: 390, height: 844 }],
 		['tablet', { width: 820, height: 1180 }],

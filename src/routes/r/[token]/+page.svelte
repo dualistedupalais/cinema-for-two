@@ -66,6 +66,7 @@
 	let roomHeading = $state<HTMLElement | null>(null);
 	let panelHeading = $state<HTMLElement | null>(null);
 	let menuButton = $state<HTMLElement | null>(null);
+	let menuFirstItem = $state<HTMLElement | null>(null);
 	/** Set by `RoomMedia`; the queue publishes sources through the same controller. */
 	let mediaController = $state.raw<RoomMediaController | null>(null);
 	const vkEnabled = isVkEnabled();
@@ -361,7 +362,7 @@
 	$effect(() => {
 		if (activePanel !== null || menuOpen) {
 			overlayWasOpen = true;
-			panelHeading?.focus();
+			(activePanel !== null ? panelHeading : menuFirstItem)?.focus();
 			return;
 		}
 		if (!overlayWasOpen) return;
@@ -416,7 +417,7 @@
 >
 	<header
 		class="relative grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-3 px-1 py-1 sm:px-2"
-		inert={activePanel !== null}
+		inert={activePanel !== null || menuOpen}
 	>
 		{#if session}
 			<Button
@@ -453,6 +454,7 @@
 				class="rounded-full"
 				aria-label={ru.room.roomMenu}
 				aria-expanded={menuOpen}
+				aria-controls="room-menu"
 				bind:ref={menuButton}
 				onclick={() => (menuOpen = !menuOpen)}
 				data-testid="room-menu"
@@ -508,7 +510,7 @@
 			aria-labelledby="join-heading"
 		>
 			<div class="space-y-1">
-				<h2 id="join-heading" class="text-xl font-semibold">{ru.room.joinHeading}</h2>
+				<h1 id="join-heading" class="text-xl font-semibold">{ru.room.joinHeading}</h1>
 				<p class="text-sm text-muted-foreground">{ru.room.joinIntro}</p>
 			</div>
 			<JoinRoomForm {busy} errorMessage={joinError} onJoin={handleJoin} />
@@ -518,13 +520,12 @@
 		<div
 			data-testid="room-view"
 			class="grid flex-1 items-stretch gap-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_392px] lg:gap-6"
-			inert={activePanel !== null}
+			inert={activePanel !== null || menuOpen}
 		>
 			<div class="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
 				{#if status === 'reconnecting'}
 					<p
 						class="shrink-0 rounded-xl border border-border bg-card p-2.5 text-sm"
-						role="status"
 						data-testid="room-reconnecting"
 					>
 						{ru.room.status.reconnecting}
@@ -562,16 +563,20 @@
 		{#if menuOpen}
 			<button
 				type="button"
+				tabindex="-1"
 				class="fixed inset-0 z-40 bg-background/72 lg:bg-transparent"
 				aria-label={ru.room.close}
 				onclick={() => (menuOpen = false)}
 			></button>
 			<div
+				id="room-menu"
 				class="fixed right-0 bottom-0 left-0 z-50 rounded-t-[28px] border border-border bg-secondary p-3 pb-[max(1.75rem,env(safe-area-inset-bottom))] lg:absolute lg:top-[76px] lg:right-5 lg:bottom-auto lg:left-auto lg:w-[260px] lg:rounded-[20px] lg:p-2 lg:pb-2"
 				role="group"
+				aria-label={ru.room.roomMenu}
 			>
 				<div class="mx-auto mb-2 h-[5px] w-11 rounded-full bg-border lg:hidden"></div>
 				<button
+					bind:this={menuFirstItem}
 					type="button"
 					class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold transition-colors hover:bg-primary/15"
 					class:bg-primary={copied}
@@ -847,8 +852,11 @@
 						onclick={copyLink}
 					>
 						<Link2 class="size-5" />
-						{ru.room.copyLink}
+						{copied ? ru.room.copiedLink : ru.room.copyLink}
 					</Button>
+					{#if copyFailed}
+						<p class="text-sm text-destructive" role="alert">{ru.room.copyFailed}</p>
+					{/if}
 				{/if}
 			</div>
 		{/if}
