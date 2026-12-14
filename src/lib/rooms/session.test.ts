@@ -496,6 +496,48 @@ describe('RoomSession (FakeTransport)', () => {
 		expect(session.status).toBe('online');
 	});
 
+	it('re-reads the snapshot when a hidden tab becomes visible again', async () => {
+		const { session, guestTransport } = await joinedGuestSession();
+		const snapshot = vi.spyOn(guestTransport, 'getSnapshot');
+		vi.stubGlobal('document', { visibilityState: 'visible' });
+		try {
+			session.handleVisibilityChange();
+			await flushMicrotasks();
+			expect(snapshot).toHaveBeenCalledTimes(1);
+			expect(session.status).toBe('online');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('does a full re-entry when a tab becomes visible while the transport is down', async () => {
+		const { clock, session } = await joinedGuestSession();
+		session.handleOffline();
+		expect(session.status).toBe('reconnecting');
+
+		vi.stubGlobal('document', { visibilityState: 'visible' });
+		try {
+			session.handleVisibilityChange();
+			clock.advance(RECONNECT_RETRY_MS);
+			await flushMicrotasks();
+			expect(session.status).toBe('online');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('turns an engine queue rejection into a typed command failure', async () => {
+		const { session } = await joinedGuestSession();
+		const engine = session.engine;
+		if (!engine) throw new Error('engine missing');
+		vi.spyOn(engine, 'enqueue').mockRejectedValue(new Error('boom'));
+
+		await expect(session.sendCommand({ type: 'pause', position: 1 })).resolves.toEqual({
+			ok: false,
+			code: 'command_failed'
+		});
+	});
+
 	it('leaves only when pagehide is not restorable from bfcache', async () => {
 		const { session, guestTransport } = await joinedGuestSession();
 		const leave = vi.spyOn(guestTransport, 'leaveRoom');

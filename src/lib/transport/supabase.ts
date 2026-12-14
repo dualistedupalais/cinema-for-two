@@ -89,7 +89,7 @@ export class SupabaseTransport implements Transport {
 	#presenceListeners = new Set<(members: Readonly<Record<string, PresenceMeta>>) => void>();
 	#chatListeners = new Set<(event: ChatEvent) => void>();
 	#lastPresence: PresenceMeta | null = null;
-	#lastPresenceSentAt = 0;
+	#lastPresenceSentAt: number | null = null;
 	#pendingPresence: PresenceMeta | null = null;
 	#presenceInFlight: RealtimeChannel | null = null;
 	#presenceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -165,6 +165,8 @@ export class SupabaseTransport implements Transport {
 			});
 
 			liveChannel.on('presence', { event: 'sync' }, () => {
+				// A late sync from a replaced channel must not overwrite the live roster.
+				if (liveChannel !== this.#liveChannel) return;
 				this.#emitPresence(liveChannel);
 			});
 
@@ -197,7 +199,7 @@ export class SupabaseTransport implements Transport {
 		this.#pendingPresence = null;
 		this.#presenceInFlight = null;
 		this.#lastPresence = null;
-		this.#lastPresenceSentAt = 0;
+		this.#lastPresenceSentAt = null;
 		const channels = [this.#stateChannel, this.#liveChannel].filter(
 			(channel): channel is RealtimeChannel => channel !== null
 		);
@@ -414,7 +416,7 @@ export class SupabaseTransport implements Transport {
 						// A socket rejoin loses server-side presence, so the same meta must be
 						// tracked again; the dedup only holds within one subscription.
 						this.#lastPresence = null;
-						this.#lastPresenceSentAt = 0;
+						this.#lastPresenceSentAt = null;
 					}
 					if (!settled) {
 						settled = true;
@@ -486,7 +488,7 @@ export class SupabaseTransport implements Transport {
 				const meta = this.#pendingPresence;
 				const now = monoNow();
 				const waitMs =
-					this.#lastPresenceSentAt === 0
+					this.#lastPresenceSentAt === null
 						? 0
 						: this.#lastPresenceSentAt + PRESENCE_MIN_INTERVAL_MS - now;
 				if (waitMs > 0) {
@@ -501,7 +503,7 @@ export class SupabaseTransport implements Transport {
 					if (this.#liveChannel === channel) {
 						// Keep the newest value (a newer pending update wins) and retry.
 						this.#pendingPresence ??= meta;
-						this.#lastPresenceSentAt = 0;
+						this.#lastPresenceSentAt = null;
 						this.#schedulePresenceFlush(PRESENCE_MIN_INTERVAL_MS);
 					}
 					throw error;
