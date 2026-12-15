@@ -32,6 +32,12 @@ export const DURATION_WAIT_TIMEOUT_MS = 5000;
 export const YOUTUBE_LOAD_TIMEOUT_MS = 10_000;
 
 /**
+ * How long a requested YouTube seek may stay unconfirmed. A dropped seek (or an ad
+ * taking over the iframe) must not leave the adapter stuck in a seeking state.
+ */
+export const YOUTUBE_SEEK_CONFIRM_TIMEOUT_MS = 5000;
+
+/**
  * VK reports whole seconds and has no seek event, so a `timeupdate` position
  * further than this from the extrapolated playback position is a native seek
  * (docs/04-players.md §5). Below it lies timer drift, not a user action.

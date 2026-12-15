@@ -46,7 +46,7 @@
 type VideoSource =
   | { type: 'youtube';   videoId: string }                       // 11 символов [A-Za-z0-9_-]
   | { type: 'vk';        ownerId: string; videoId: string; hash?: string }
-  | { type: 'local_mp4'; fingerprint: string; name: string; size: number; durationSec: number };
+  | { type: 'local_mp4'; fingerprint: string; name: string; size: number; durationSec: number }; // name ≤ 255 code points и ≤ 255 байт UTF-8 (сервер: source-JSON ≤ 1 КБ)
 
 type RoomState = {
   version: number;          // монотонно растёт на 1 при каждой подтверждённой команде

@@ -956,4 +956,103 @@ describe('SyncEngine load context', () => {
 
 		expect(notices).toEqual(['play_blocked', 'player_error']);
 	});
+
+	it('destroy cancels the pending player load timeout', async () => {
+		const { engine, player, clock } = makeEngine();
+		vi.spyOn(player, 'load').mockImplementation(() => new Promise<void>(() => {}));
+
+		void engine.applyState(makeState({ version: 1, source }));
+		await flush();
+		expect(clock.pendingTimers()).toBe(1);
+
+		engine.destroy();
+		expect(clock.pendingTimers()).toBe(0);
+	});
+
+	it('an immediate resync requested during a running tick still runs after it', async () => {
+		const { engine, player } = makeEngine();
+		await engine.applyState(makeState({ version: 1, status: 'playing' }));
+		player.setStatus('ready');
+		const getPosition = vi.spyOn(player, 'getPosition');
+		let releasePlay!: () => void;
+		let playCalls = 0;
+		vi.spyOn(player, 'play').mockImplementation(() => {
+			playCalls += 1;
+			if (playCalls === 1) {
+				return new Promise<void>((resolve) => {
+					releasePlay = resolve;
+				});
+			}
+			return Promise.resolve();
+		});
+
+		const running = engine.tick();
+		void engine.tick(true);
+		releasePlay();
+		await running;
+		await flush();
+
+		expect(getPosition.mock.calls.length).toBeGreaterThanOrEqual(2);
+	});
+
+	it('a client that just became host reports an already-ended player once', async () => {
+		const clock = new FakeClock();
+		const player = new FakePlayer(clock, { durationSec: 60 });
+		const transport = new FakeTransport(clock, { userId: hostId });
+		const clockSync = new ClockSync(clock);
+		clockSync.addSample(clock.mono(), clock.mono(), clock.mono());
+		let isHost = false;
+		const engine = new SyncEngine({
+			clock,
+			player,
+			transport,
+			roomId,
+			clockSync,
+			isHost: () => isHost
+		});
+		const commands: RoomCommand[] = [];
+		vi.spyOn(transport, 'applyCommand').mockImplementation((_roomId, _version, command) => {
+			commands.push(command);
+			return Promise.resolve({
+				ok: true,
+				state: makeState({ version: 2, status: 'paused', anchorPosition: 60 }),
+				serverNowMs: clock.mono()
+			});
+		});
+		await engine.applyState(
+			makeState({ version: 1, status: 'playing', anchorPosition: 0, anchorAtMs: clock.mono() })
+		);
+		player.simulateEnded();
+		await flush();
+		expect(commands).toHaveLength(0);
+
+		isHost = true;
+		await engine.tick();
+		await flush();
+		await engine.tick();
+
+		expect(commands.filter((command) => command.type === 'pause')).toHaveLength(1);
+	});
+
+	it('a failed play does not swallow the next user play as an echo', async () => {
+		const { engine, player, transport } = makeEngine();
+		await engine.applyState(makeState({ version: 1, status: 'playing' }));
+		player.setStatus('ready');
+		const applyCommand = vi.spyOn(transport, 'applyCommand').mockResolvedValue({
+			ok: true,
+			state: makeState({ version: 2, status: 'playing' }),
+			serverNowMs: 0
+		});
+		const blocked = new Error('blocked');
+		blocked.name = 'NotAllowedError';
+		vi.spyOn(player, 'play').mockRejectedValueOnce(blocked);
+
+		await engine.tick();
+		expect(applyCommand).not.toHaveBeenCalled();
+
+		player.userPlay();
+		await vi.waitFor(() =>
+			expect(applyCommand.mock.calls.some(([, , command]) => command.type === 'play')).toBe(true)
+		);
+	});
 });

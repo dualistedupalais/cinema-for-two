@@ -63,7 +63,15 @@ export const videoSourceSchema = z.discriminatedUnion('type', [
 	z.strictObject({
 		type: z.literal('local_mp4'),
 		fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
-		name: z.string().max(LOCAL_MP4_NAME_MAX_LEN),
+		// The server caps the whole source JSON at 1 KB, so a name of 255 four-byte
+		// characters would otherwise pass here and be rejected as invalid_command.
+		name: z
+			.string()
+			.max(LOCAL_MP4_NAME_MAX_LEN)
+			.refine(
+				(name) => new TextEncoder().encode(name).length <= LOCAL_MP4_NAME_MAX_LEN,
+				'local_mp4 name is too long'
+			),
 		size: z.number().int().positive().max(LOCAL_MP4_SIZE_MAX_BYTES),
 		durationSec: z.number().positive().max(LOCAL_MP4_DURATION_MAX_SEC)
 	})

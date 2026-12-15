@@ -11,9 +11,11 @@ export function positionAt(
 	serverNowMs: number,
 	durationSec?: number | null
 ): number {
+	// A non-finite timestamp would poison every downstream comparison with NaN.
+	const elapsedMs = Number.isFinite(serverNowMs) ? serverNowMs - state.anchorAtMs : 0;
 	const raw =
 		state.status === 'playing'
-			? state.anchorPosition + ((serverNowMs - state.anchorAtMs) / 1000) * state.rate
+			? state.anchorPosition + (elapsedMs / 1000) * state.rate
 			: state.anchorPosition;
 
 	const lower = Math.max(0, raw);

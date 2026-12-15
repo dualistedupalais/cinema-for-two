@@ -111,6 +111,21 @@ describe('ensureSession', () => {
 		await expect(ensureSession({ client, wait })).rejects.toMatchObject({ status: 500 });
 		expect(wait).not.toHaveBeenCalled();
 	});
+
+	it('times out a sign-in that hangs on a dead network', async () => {
+		vi.useFakeTimers();
+		try {
+			const { client, auth } = fakeClient();
+			auth.signInAnonymously.mockReturnValue(new Promise(() => {}));
+
+			const pending = ensureSession({ client, signInTimeoutMs: 100 });
+			const assertion = expect(pending).rejects.toThrow('anonymous_sign_in_timeout');
+			await vi.advanceTimersByTimeAsync(100);
+			await assertion;
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });
 
 describe('isRateLimitError', () => {
@@ -136,8 +151,9 @@ describe('isRateLimitError', () => {
 });
 
 describe('isAnonymousDisabledError', () => {
-	it('recognises the disabled anonymous provider code', () => {
+	it('recognises the disabled anonymous provider code and message', () => {
 		expect(isAnonymousDisabledError({ code: 'anonymous_provider_disabled' })).toBe(true);
+		expect(isAnonymousDisabledError({ message: 'Anonymous sign-ins are disabled' })).toBe(true);
 		expect(isAnonymousDisabledError({ code: 'over_request_rate_limit' })).toBe(false);
 		expect(isAnonymousDisabledError(new Error('boom'))).toBe(false);
 		expect(isAnonymousDisabledError(null)).toBe(false);

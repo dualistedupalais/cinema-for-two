@@ -26,6 +26,11 @@ describe('positionAt', () => {
 		expect(positionAt({ ...playing, rate: 0.5 }, 6_000)).toBe(12.5);
 	});
 
+	it('falls back to the anchor when the server timestamp is not finite', () => {
+		expect(positionAt(playing, Number.NaN)).toBe(10);
+		expect(positionAt(playing, Number.POSITIVE_INFINITY)).toBe(10);
+	});
+
 	it('clamps to zero when the computed position would be negative', () => {
 		expect(positionAt({ ...playing, anchorPosition: 10 }, 500)).toBe(9.5);
 		expect(positionAt({ ...playing, anchorPosition: 0 }, 0)).toBe(0);
