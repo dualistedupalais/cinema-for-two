@@ -115,6 +115,7 @@ export class SyncEngine {
 	private unsubscribers: ClockCanceller[] = [];
 	private cancelTick: ClockCanceller | null = null;
 	private cancelPendingSeek: ClockCanceller | null = null;
+	private cancelLoadTimeout: ClockCanceller = () => {};
 	private pendingSeekPosition = 0;
 	private pending: SyncCommand[] = [];
 	private pumpPromise: Promise<void> | null = null;
@@ -125,6 +126,7 @@ export class SyncEngine {
 	private loadGeneration = 0;
 	private resolveLoadContext: LoadContextResolver | null;
 	private tickRunning = false;
+	private pendingImmediateResync = false;
 	private cooldownUntilMs = 0;
 	private softCorrectionActive = false;
 	private endedNotified = false;
@@ -183,6 +185,8 @@ export class SyncEngine {
 		this.stopScheduling();
 		this.cancelPendingSeek?.();
 		this.cancelPendingSeek = null;
+		this.cancelLoadTimeout();
+		this.cancelLoadTimeout = () => {};
 		this.pending = [];
 		this.echoGuard.clear();
 		for (const unsubscribe of this.unsubscribers) unsubscribe();
@@ -263,7 +267,10 @@ export class SyncEngine {
 			this.endedNotified = false;
 			this.endedConflictRetried = false;
 		}
-		if (incoming.status === 'playing') {
+		// A confirmed "playing" while the player is still ended means our pause was lost
+		// elsewhere, not that the player can end again: keep the notified flag so the
+		// ended tick does not resend the pause on every state update.
+		if (incoming.status === 'playing' && this.player.getStatus() !== 'ended') {
 			this.endedNotified = false;
 			this.endedConflictRetried = false;
 		}
@@ -299,7 +306,12 @@ export class SyncEngine {
 
 	/** One correction cycle (docs/02-protocol.md §6.4). */
 	async tick(immediateResync = false): Promise<void> {
-		if (this.destroyed || this.tickRunning || this.loadingSource) return;
+		if (this.destroyed) return;
+		if (this.tickRunning || this.loadingSource) {
+			// Dropping a resync here would leave drift uncorrected until the next interval.
+			if (immediateResync) this.pendingImmediateResync = true;
+			return;
+		}
 
 		this.tickRunning = true;
 		try {
@@ -340,12 +352,13 @@ export class SyncEngine {
 					if (this.endedPauseFailed) {
 						if (inCooldown) return;
 						this.endedPauseFailed = false;
-						// Deliberately not awaited: `handleEnded` pumps the command queue, and this
-						// tick can run inside that same queue (sendCommand -> applyState -> tick),
-						// so awaiting the pump here would wait on itself. `endedNotified` keeps
-						// the retry to one command.
-						void this.handleEnded().catch(() => {});
 					}
+					// Deliberately not awaited: `handleEnded` pumps the command queue, and this
+					// tick can run inside that same queue (sendCommand -> applyState -> tick),
+					// so awaiting the pump here would wait on itself. `endedNotified` keeps
+					// the retry to one command, and `handleEnded` also covers a client that
+					// just became host with an already-ended player.
+					void this.handleEnded().catch(() => {});
 					return;
 				}
 				if (!inCooldown && absDrift > config.ignoreBelow) {
@@ -387,6 +400,10 @@ export class SyncEngine {
 			}
 		} finally {
 			this.tickRunning = false;
+			if (this.pendingImmediateResync) {
+				this.pendingImmediateResync = false;
+				if (!this.destroyed && !this.loadingSource) void this.tick(true);
+			}
 		}
 	}
 
@@ -676,6 +693,7 @@ export class SyncEngine {
 		const timedOut = new Promise<boolean>((resolve) => {
 			cancelTimeout = scheduleOnce(this.clock, PLAYER_LOAD_TIMEOUT_MS, () => resolve(true));
 		});
+		this.cancelLoadTimeout = cancelTimeout;
 		try {
 			const loaded = this.player.load(source, context).then(() => false);
 			// A blocked iframe may leave `load()` pending forever. Waiting on it would freeze
@@ -691,6 +709,7 @@ export class SyncEngine {
 			}
 		} finally {
 			cancelTimeout();
+			if (this.cancelLoadTimeout === cancelTimeout) this.cancelLoadTimeout = () => {};
 			if (this.loadGeneration === generation) this.loadingSource = false;
 		}
 	}
@@ -709,6 +728,9 @@ export class SyncEngine {
 	private playPlayer(): Promise<void> {
 		this.echoGuard.register('play');
 		return this.player.play().catch((error: unknown) => {
+			// No echo can follow a failed call; an expectation left behind would swallow the
+			// user's next play for the whole echo window.
+			this.echoGuard.forget('play');
 			if (isNotAllowedError(error)) this.emitNotice('play_blocked');
 			else this.emitNotice('player_error');
 		});

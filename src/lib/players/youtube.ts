@@ -8,7 +8,8 @@ import {
 	PLAYER_END_TOLERANCE_SEC,
 	PLAY_CONFIRM_TIMEOUT_MS,
 	SEEK_CONFIRM_TOLERANCE_SEC,
-	YOUTUBE_LOAD_TIMEOUT_MS
+	YOUTUBE_LOAD_TIMEOUT_MS,
+	YOUTUBE_SEEK_CONFIRM_TIMEOUT_MS
 } from './config';
 import { PlayerLoadError } from './errors';
 
@@ -60,6 +61,8 @@ export interface YouTubeTimeouts {
 	loadTimeoutMs: number;
 	/** How long an unsolicited pause stays "probably an ad" without progress. */
 	adSuspectMs: number;
+	/** How long a seek may wait for its confirmation before the adapter settles it itself. */
+	seekConfirmMs: number;
 }
 
 /** Position advance that proves the ad (or the video) is actually playing. */
@@ -124,11 +127,13 @@ export class YouTubePlayer implements Player {
 	#adTimer: ReturnType<typeof setTimeout> | null = null;
 	#durationTimer: ReturnType<typeof setTimeout> | null = null;
 	#loadTimer: ReturnType<typeof setTimeout> | null = null;
+	#seekTimer: ReturnType<typeof setTimeout> | null = null;
 	readonly #timeouts: YouTubeTimeouts = {
 		playConfirmMs: PLAY_CONFIRM_TIMEOUT_MS,
 		durationWaitMs: DURATION_WAIT_TIMEOUT_MS,
 		loadTimeoutMs: YOUTUBE_LOAD_TIMEOUT_MS,
-		adSuspectMs: DEFAULT_AD_SUSPECT_MS
+		adSuspectMs: DEFAULT_AD_SUSPECT_MS,
+		seekConfirmMs: YOUTUBE_SEEK_CONFIRM_TIMEOUT_MS
 	};
 	readonly #listeners: ListenerMap = {
 		status: new Set(),
@@ -152,6 +157,9 @@ export class YouTubePlayer implements Player {
 		}
 		if (options.timeouts?.adSuspectMs !== undefined) {
 			this.#timeouts.adSuspectMs = options.timeouts.adSuspectMs;
+		}
+		if (options.timeouts?.seekConfirmMs !== undefined) {
+			this.#timeouts.seekConfirmMs = options.timeouts.seekConfirmMs;
 		}
 		if (options.element) {
 			this.#element = options.element;
@@ -276,6 +284,7 @@ export class YouTubePlayer implements Player {
 		this.#seekOrigin = this.getPosition();
 		this.#pendingSeek = target;
 		this.#seeking = true;
+		this.#armSeekTimer();
 		this.#element.currentTime = target;
 	}
 
@@ -395,6 +404,22 @@ export class YouTubePlayer implements Player {
 		this.#loadTimer = null;
 	}
 
+	#clearSeekTimer(): void {
+		if (this.#seekTimer === null) return;
+		clearTimeout(this.#seekTimer);
+		this.#seekTimer = null;
+	}
+
+	/** A dropped seek or an ad taking over the iframe never confirms; settle it anyway. */
+	#armSeekTimer(): void {
+		this.#clearSeekTimer();
+		this.#seekTimer = setTimeout(() => {
+			this.#seekTimer = null;
+			if (this.#destroyed || !this.#seeking) return;
+			this.#settleSeek();
+		}, this.#timeouts.seekConfirmMs);
+	}
+
 	#clearAdSuspicion(): void {
 		this.#clearAdTimer();
 		this.#adSuspected = false;
@@ -434,6 +459,7 @@ export class YouTubePlayer implements Player {
 		this.#clearAdTimer();
 		this.#clearDurationTimer();
 		this.#clearLoadTimer();
+		this.#clearSeekTimer();
 	}
 
 	/**
@@ -485,6 +511,7 @@ export class YouTubePlayer implements Player {
 	}
 
 	#settleSeek(): void {
+		this.#clearSeekTimer();
 		this.#seeking = false;
 		this.#pendingSeek = null;
 		this.#seekOrigin = null;

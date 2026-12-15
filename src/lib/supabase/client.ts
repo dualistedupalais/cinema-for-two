@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types';
-import { AUTH_RETRY_DELAYS_MS } from './config';
+import { AUTH_RETRY_DELAYS_MS, AUTH_SIGN_IN_TIMEOUT_MS } from './config';
 
 let browserClient: SupabaseClient<Database> | null = null;
 
@@ -43,7 +43,13 @@ export function isRateLimitError(error: unknown): boolean {
  */
 export function isAnonymousDisabledError(error: unknown): boolean {
 	if (typeof error !== 'object' || error === null) return false;
-	return (error as { code?: unknown }).code === 'anonymous_provider_disabled';
+	if ((error as { code?: unknown }).code === 'anonymous_provider_disabled') return true;
+	// Older GoTrue builds omit the code and only send the explanatory message.
+	const message = (error as { message?: unknown }).message;
+	return (
+		typeof message === 'string' &&
+		/anonymous_provider_disabled|anonymous sign-?ins? (are|is) disabled/i.test(message)
+	);
 }
 
 export interface EnsureSessionOptions {
@@ -51,6 +57,16 @@ export interface EnsureSessionOptions {
 	/** Test seam: replace the real backoff wait. */
 	wait?: (delayMs: number) => Promise<void>;
 	delaysMs?: readonly number[];
+	/** Test seam: shorten the dead-network guard around one sign-in attempt. */
+	signInTimeoutMs?: number;
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(new Error('anonymous_sign_in_timeout')), timeoutMs);
+	});
+	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 function defaultWait(delayMs: number): Promise<void> {
@@ -78,13 +94,14 @@ async function runEnsureSession(options: EnsureSessionOptions): Promise<string> 
 	const client = options.client ?? getSupabaseClient();
 	const wait = options.wait ?? defaultWait;
 	const delays = options.delaysMs ?? AUTH_RETRY_DELAYS_MS;
+	const signInTimeoutMs = options.signInTimeoutMs ?? AUTH_SIGN_IN_TIMEOUT_MS;
 
 	const existing = await client.auth.getSession();
 	const existingUser = existing.data.session?.user;
 	if (existingUser?.id) return existingUser.id;
 
 	for (let attempt = 0; ; attempt += 1) {
-		const signed = await client.auth.signInAnonymously();
+		const signed = await withTimeout(client.auth.signInAnonymously(), signInTimeoutMs);
 		if (!signed.error && signed.data.user) return signed.data.user.id;
 		const error = signed.error ?? new Error('anonymous_sign_in_failed');
 		if (isAnonymousDisabledError(error)) {

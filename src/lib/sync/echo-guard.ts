@@ -54,6 +54,12 @@ export class EchoGuard {
 		);
 	}
 
+	/** Drops one pending expectation, e.g. when the player call failed and no echo can follow. */
+	forget(event: EchoEvent): void {
+		this.prune();
+		this.take((expectation) => expectation.event === event);
+	}
+
 	clear(): void {
 		this.expectations.length = 0;
 	}

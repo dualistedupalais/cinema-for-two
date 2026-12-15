@@ -189,6 +189,25 @@ describe('videoSourceSchema', () => {
 				durationSec: 120
 			}).success
 		).toBe(false);
+		// 255 four-byte characters fit the code-point cap but overflow the server's 1 KB source limit.
+		expect(
+			videoSourceSchema.safeParse({
+				type: 'local_mp4',
+				fingerprint,
+				name: '😀'.repeat(255),
+				size: 1,
+				durationSec: 120
+			}).success
+		).toBe(false);
+		expect(
+			videoSourceSchema.safeParse({
+				type: 'local_mp4',
+				fingerprint,
+				name: 'я'.repeat(127),
+				size: 1,
+				durationSec: 120
+			}).success
+		).toBe(true);
 	});
 });
 

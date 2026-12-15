@@ -48,6 +48,16 @@ describe('EchoGuard', () => {
 		expect(guard.consumeSeek(80)).toBe(true);
 	});
 
+	it('forgets one expectation without touching the others', () => {
+		const clock = new FakeClock();
+		const guard = new EchoGuard(clock);
+		guard.register('play');
+		guard.register('pause');
+		guard.forget('play');
+		expect(guard.consume('play')).toBe(false);
+		expect(guard.consume('pause')).toBe(true);
+	});
+
 	it('expires a seek expectation after its own window', () => {
 		const clock = new FakeClock();
 		const guard = new EchoGuard(clock);

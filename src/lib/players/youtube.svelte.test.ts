@@ -203,6 +203,22 @@ describe('YouTubePlayer adaptation details', () => {
 		player.destroy();
 	});
 
+	it('settles a seek the iframe silently drops after the confirmation timeout', async () => {
+		const { player, element, load } = createHarness({ seekConfirmMs: 10 });
+		await load();
+		// A dropped seek never fires seeking/seeked/timeupdate; block the fake's own events.
+		const silent = element as unknown as { currentTime: number };
+		Object.defineProperty(silent, 'currentTime', { value: 30, writable: true });
+		const seeked: number[] = [];
+		player.on('seeked', (event) => seeked.push(event.position));
+
+		player.seek(10);
+		expect(seeked).toEqual([]);
+
+		await vi.waitFor(() => expect(seeked).toEqual([10]));
+		player.destroy();
+	});
+
 	it('reports an unsolicited pause as an ad and resyncs on resume', async () => {
 		const { player, element, load } = createHarness();
 		await load();
