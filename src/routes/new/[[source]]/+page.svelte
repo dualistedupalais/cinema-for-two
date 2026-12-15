@@ -203,6 +203,7 @@
 						bind:value={url}
 						autocomplete="off"
 						inputmode="url"
+						placeholder={ru.player.urlPlaceholder}
 						aria-invalid={urlError !== null}
 						aria-describedby={urlError ? 'video-url-error' : undefined}
 					/>

@@ -151,12 +151,6 @@ export const joinRoomInputSchema = z.strictObject({
 	nickname: nicknameSchema
 });
 
-/** Client-side memory of the last room, kept in localStorage to restore it after a reload. */
-export const lastRoomSchema = z.strictObject({
-	token: z.string().regex(JOIN_TOKEN_PATTERN),
-	nickname: nicknameSchema
-});
-
 export const roomMemberSchema = z.strictObject({
 	userId: z.uuid(),
 	nickname: nicknameSchema,
@@ -237,7 +231,6 @@ export type PresenceMeta = z.infer<typeof presenceMetaSchema>;
 export type ChatEvent = z.infer<typeof chatEventSchema>;
 export type CreateRoomInput = z.infer<typeof createRoomInputSchema>;
 export type JoinRoomInput = z.infer<typeof joinRoomInputSchema>;
-export type LastRoom = z.infer<typeof lastRoomSchema>;
 export type RoomMember = z.infer<typeof roomMemberSchema>;
 export type RpcErrorCode = z.infer<typeof rpcErrorCodeSchema>;
 export type CreateRoomResult = z.infer<typeof createRoomResultSchema>;

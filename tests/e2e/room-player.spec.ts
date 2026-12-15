@@ -274,7 +274,10 @@ test.describe('room player', () => {
 			);
 
 			await guest.page.reload();
-			// The remembered room token and nickname rejoin without the join form.
+			// The anonymous auth survives the reload, the room session does not: the join form
+			// is shown again and the same nickname re-enters the room.
+			await guest.page.getByTestId('join-nickname-input').fill('Гость');
+			await guest.page.getByTestId('join-submit').click();
 			await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {
 				timeout: ONLINE_TIMEOUT
 			});

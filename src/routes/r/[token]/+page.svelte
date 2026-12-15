@@ -16,7 +16,6 @@
 	import TransferHostDialog from '#lib/components/room/transfer-host-dialog.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { isJoinToken } from '#lib/rooms/entry';
-	import { clearLastRoom, loadLastRoom, saveLastRoom } from '#lib/rooms/last-room';
 	import type { ParticipantRow } from '#lib/rooms/participants';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { claimHandedOffSession } from '#lib/rooms/pending-session';
@@ -46,7 +45,6 @@
 	let copyFailed = $state(false);
 	let copyFlashTimer: ReturnType<typeof setTimeout> | null = null;
 	let busy = $state(false);
-	let restoring = $state(false);
 	let joinError = $state<string | null>(null);
 	let closed = $state(false);
 	let roomFull = $state(false);
@@ -105,7 +103,6 @@
 		toast(noticeMessage(event));
 		if (event === 'room_closed' || event === 'room_not_found') {
 			closed = true;
-			clearLastRoom();
 			// Stop the channel and the snapshot poll; the closed screen replaces the room.
 			ownedSession = false;
 			void session?.disconnect();
@@ -133,7 +130,6 @@
 			if (!('roomId' in result)) {
 				if (result.code === 'room_not_found' || result.code === 'not_member') {
 					closed = true;
-					clearLastRoom();
 				} else if (result.code === 'room_full') {
 					roomFull = true;
 				} else {
@@ -150,7 +146,6 @@
 			}
 			session = created;
 			ownedSession = true;
-			saveLastRoom({ token, nickname: created.nickname });
 		} catch (error) {
 			joinError = isAnonymousDisabledError(error)
 				? ru.room.errors.authDisabled
@@ -202,7 +197,6 @@
 		ownedSession = false;
 		const current = session;
 		session = null;
-		clearLastRoom();
 		await current?.disconnect();
 		await goto(resolve('/'));
 	}
@@ -350,18 +344,10 @@
 	onMount(() => {
 		if (!tokenValid) return;
 		const handedOff = claimHandedOffSession(token);
-		if (handedOff) {
-			handedOff.setNoticeHandler(handleNotice);
-			session = handedOff;
-			ownedSession = true;
-			saveLastRoom({ token, nickname: handedOff.nickname });
-			return;
-		}
-		// Same tab, same token: rejoin with the remembered nickname instead of asking again.
-		const last = loadLastRoom();
-		if (last?.token !== token) return;
-		restoring = true;
-		void handleJoin(last.nickname).finally(() => (restoring = false));
+		if (!handedOff) return;
+		handedOff.setNoticeHandler(handleNotice);
+		session = handedOff;
+		ownedSession = true;
 	});
 
 	// Move focus to the room heading once the join screen is replaced.
@@ -400,13 +386,16 @@
 		const handleOnline = (): void => session?.handleOnline();
 		const handleOffline = (): void => session?.handleOffline();
 		const handleVisibility = (): void => session?.handleVisibilityChange();
+		const handlePageHide = (event: PageTransitionEvent): void => session?.handlePageHide(event);
 		window.addEventListener('online', handleOnline);
 		window.addEventListener('offline', handleOffline);
 		document.addEventListener('visibilitychange', handleVisibility);
+		window.addEventListener('pagehide', handlePageHide);
 		return () => {
 			window.removeEventListener('online', handleOnline);
 			window.removeEventListener('offline', handleOffline);
 			document.removeEventListener('visibilitychange', handleVisibility);
+			window.removeEventListener('pagehide', handlePageHide);
 		};
 	});
 
@@ -514,13 +503,6 @@
 			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
 				{ru.room.homeFallbackTitle}
 			</Button>
-		</section>
-	{:else if restoring}
-		<section
-			class="m-auto rounded-2xl border border-border bg-card p-5 shadow-lg shadow-black/30 sm:p-6"
-			role="status"
-		>
-			<p class="text-sm text-muted-foreground">{ru.room.status.joining}</p>
 		</section>
 	{:else if !session}
 		<section
@@ -768,6 +750,7 @@
 								data-testid="queue-source-url"
 								class="h-14 w-full rounded-2xl border border-border bg-secondary px-4 text-base"
 								bind:value={queueUrl}
+								placeholder={ru.player.urlPlaceholder}
 								aria-invalid={queueError !== null}
 								aria-describedby={queueError === null ? undefined : 'queue-source-error'}
 							/>

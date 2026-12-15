@@ -122,7 +122,7 @@ create policy "room members write live" on realtime.messages
 | `get_room_snapshot(roomId)` | Проверка членства; обновить `last_seen_at` / `last_active_at`; вернуть состояние + список участников |
 | `apply_room_command(roomId, expectedVersion, cmd)` | См. §4.1 |
 | `claim_host(roomId)` | Проверки: членство; хоста нет среди участников **или** его `last_seen_at < now() − 3 мин`; вызывающий — активный участник (`last_seen_at > now() − 90 с`) с минимальным `joined_at` (tie-break по `user_id`), иначе `not_eligible`. Затем `host_id := auth.uid()`, `version+1`, рассылка состояния |
-| `leave_room(roomId)` | Удалить свою строку из `room_members` (явный выход из комнаты; перезагрузка страницы членство сохраняет) |
+| `leave_room(roomId)` | Удалить свою строку из `room_members` (best effort из `pagehide`) |
 | `prune_stale()` | **Server-only** scheduled cleanup; не клиентский контракт `02-protocol.md`; `revoke execute` у `public`, `anon`, `authenticated`; см. §6 |
 
 `room_failure(code, roomId?)` собирает JSON явно, без `jsonb_strip_nulls`: вложенный `state` обязан сохранять `"source": null`, иначе клиентская strict-схема отвергнет ответ (регрессия исправлена миграцией `20261213120000_room_failure_state.sql`). `state` прикладывается к ошибкам, где клиенту полезно текущее состояние (`room_full`, `not_host`, `version_conflict`, `invalid_command`, `not_eligible`); у `create_room` и `get_room_snapshot` его нет, а `join_room` прикладывает `state` только к `room_full`.
