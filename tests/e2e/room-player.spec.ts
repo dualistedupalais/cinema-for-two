@@ -301,6 +301,42 @@ test.describe('room player', () => {
 		}
 	});
 
+	test('compact controls fit two rows without horizontal overflow on phone viewports', async ({
+		browser
+	}) => {
+		for (const viewport of [
+			{ width: 390, height: 844 },
+			{ width: 320, height: 568 }
+		]) {
+			const context = await browser.newContext({ viewport });
+			const page = await context.newPage();
+			try {
+				await createRoom(page, 'Хозяин');
+				const controls = page.getByTestId('player-controls');
+				await expect(controls).toBeVisible();
+
+				const box = await controls.boundingBox();
+				expect(box).not.toBeNull();
+				expect(box?.height ?? 0).toBeLessThanOrEqual(96);
+				const hasHorizontalOverflow = await page.evaluate(
+					() => document.documentElement.scrollWidth > window.innerWidth
+				);
+				expect(hasHorizontalOverflow).toBe(false);
+
+				// The slider is hidden on narrow screens; mute stays available.
+				await expect(page.getByTestId('player-volume')).toBeHidden();
+				await expect(page.getByTestId('player-mute')).toBeVisible();
+
+				const playBox = await page.getByTestId('player-play').boundingBox();
+				const muteBox = await page.getByTestId('player-mute').boundingBox();
+				expect(playBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+				expect(muteBox?.width ?? 0).toBeGreaterThanOrEqual(40);
+			} finally {
+				await context.close();
+			}
+		}
+	});
+
 	test('host transfer moves the role and the host-only controls', async ({ browser }) => {
 		const host = await openUser(browser);
 		const guest = await openUser(browser);

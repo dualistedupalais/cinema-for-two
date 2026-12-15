@@ -46,7 +46,7 @@
 
 <div
 	data-testid="player-controls"
-	class="mx-3 mb-3 flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-[20px] border border-border bg-background/78 px-3 pt-2 [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))] text-foreground backdrop-blur"
+	class="mx-1 mb-3 flex min-h-14 flex-wrap items-center gap-x-0 gap-y-1.5 rounded-[20px] border border-border bg-background/78 px-0.5 pt-2 [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))] text-foreground backdrop-blur sm:mx-3 sm:gap-x-3 sm:gap-y-2 sm:px-3"
 >
 	{#if controller.isHost}
 		<Button
@@ -63,6 +63,7 @@
 			variant="ghost"
 			size="icon-lg"
 			data-testid="player-play"
+			class="size-11 rounded-full sm:size-10"
 			aria-label={playing ? ru.player.pause : ru.player.play}
 			onclick={() => void controller.togglePlay()}
 		>
@@ -88,35 +89,38 @@
 		>
 			<RotateCw class="size-5" />
 		</Button>
-		{#if controller.durationSec !== null}
-			<input
-				type="range"
-				data-testid="player-seek"
-				class="cft-range order-last mt-1 min-w-24 flex-1 basis-40 sm:order-none sm:mt-0"
-				min="0"
-				{max}
-				step="1"
-				value={draft ?? Math.min(controller.positionSec, max)}
-				aria-label={ru.player.seek}
-				oninput={(event) => (draft = Number(event.currentTarget.value))}
-				onchange={(event) => {
-					controller.seekTo(Number(event.currentTarget.value));
-					draft = null;
-				}}
-				onpointercancel={() => (draft = null)}
-				onblur={() => (draft = null)}
-			/>
-		{/if}
 	{/if}
 
-	<span class="text-xs tabular-nums sm:text-sm">{formatTime(controller.positionSec)}</span>
-	<span class="text-xs text-muted-foreground tabular-nums sm:text-sm">
+	{#if controller.isHost && controller.durationSec !== null}
+		<input
+			type="range"
+			data-testid="player-seek"
+			class="cft-range order-last mt-1 w-full flex-1 basis-full sm:order-none sm:mt-0 sm:min-w-24 sm:basis-40"
+			min="0"
+			{max}
+			step="1"
+			value={draft ?? Math.min(controller.positionSec, max)}
+			aria-label={ru.player.seek}
+			oninput={(event) => (draft = Number(event.currentTarget.value))}
+			onchange={(event) => {
+				controller.seekTo(Number(event.currentTarget.value));
+				draft = null;
+			}}
+			onpointercancel={() => (draft = null)}
+			onblur={() => (draft = null)}
+		/>
+	{/if}
+
+	<span class="shrink-0 text-xs tabular-nums sm:text-sm">
+		{formatTime(controller.positionSec)}
+	</span>
+	<span class="shrink-0 text-xs text-muted-foreground tabular-nums sm:text-sm">
 		{controller.durationSec === null
 			? ru.player.durationUnknown
 			: formatTime(controller.durationSec)}
 	</span>
 
-	<div class="ml-auto flex items-center gap-1 sm:gap-2">
+	<div class="ml-auto flex items-center gap-0.5 sm:gap-2">
 		{#if fullscreen.active && onChatToggle}
 			<Button
 				variant={chatOpen ? 'default' : 'ghost'}
@@ -147,7 +151,7 @@
 		<input
 			type="range"
 			data-testid="player-volume"
-			class="cft-range w-16 sm:w-20"
+			class="cft-range hidden w-16 sm:block sm:w-20"
 			min="0"
 			max="1"
 			step={VOLUME_STEP}

@@ -1,9 +1,18 @@
+import { ORIENTATION_LOCK_MAX_WIDTH } from '#lib/rooms/media-config';
+
 export interface FullscreenOptions {
 	/** Test seam: the project cannot feature-detect iOS Fullscreen API availability reliably. */
 	isNativeSupported?: () => boolean;
 }
 
 const PSEUDO_CLASS = 'cft-pseudo-fullscreen';
+
+/** Narrow/touch devices are the only ones where a landscape lock is meaningful. */
+function isNarrowOrTouch(): boolean {
+	if (typeof window === 'undefined') return false;
+	if (window.innerWidth < ORIENTATION_LOCK_MAX_WIDTH) return true;
+	return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+}
 
 /**
  * Fullscreen on the player container, not on the iframe (docs/04 §8), with a CSS
@@ -17,11 +26,14 @@ export class FullscreenController {
 	#container: HTMLElement | null = null;
 	#isNativeSupported: (() => boolean) | undefined;
 	#previousOverflow: string | null = null;
+	#orientationLocked = false;
 
 	// Bound once: `attach`/`detach` compare listener identity.
 	readonly #onFullscreenChange = (): void => {
 		if (this.pseudo) return;
-		this.active = this.#container !== null && document.fullscreenElement === this.#container;
+		const entered = this.#container !== null && document.fullscreenElement === this.#container;
+		this.active = entered;
+		if (!entered) this.#unlockOrientation();
 	};
 
 	readonly #onKeydown = (event: KeyboardEvent): void => {
@@ -57,6 +69,7 @@ export class FullscreenController {
 				// The document can leave fullscreen on its own; nothing left to undo.
 			});
 		}
+		this.#unlockOrientation();
 		this.active = false;
 		this.pseudo = false;
 	}
@@ -74,6 +87,32 @@ export class FullscreenController {
 		} catch {
 			// Refused (no gesture, iOS, embedded context): the CSS mode is the documented fallback.
 			this.#enterPseudo();
+			return;
+		}
+		// Orientation lock is best effort: unsupported browsers reject and stay as they are.
+		if (this.active) this.#lockOrientation();
+	}
+
+	#lockOrientation(): void {
+		if (typeof screen === 'undefined' || !isNarrowOrTouch()) return;
+		const orientation = screen.orientation;
+		if (!orientation || typeof orientation.lock !== 'function') return;
+		this.#orientationLocked = true;
+		orientation.lock('landscape').catch(() => {
+			// NotSupportedError/InvalidStateError (iOS, desktop): no lock, no user-visible error.
+			this.#orientationLocked = false;
+		});
+	}
+
+	#unlockOrientation(): void {
+		if (!this.#orientationLocked) return;
+		this.#orientationLocked = false;
+		const orientation = typeof screen === 'undefined' ? undefined : screen.orientation;
+		if (!orientation || typeof orientation.unlock !== 'function') return;
+		try {
+			orientation.unlock();
+		} catch {
+			// Leaving fullscreen must not fail because the browser already dropped the lock.
 		}
 	}
 
@@ -116,6 +155,7 @@ export class FullscreenController {
 				// Detach is synchronous; a failed exit leaves the browser state as it was.
 			});
 		}
+		this.#unlockOrientation();
 		this.active = false;
 	}
 }

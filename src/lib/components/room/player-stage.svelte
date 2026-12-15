@@ -2,7 +2,7 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { FullscreenController } from '#lib/hooks/fullscreen.svelte';
 	import { ru } from '#lib/i18n/ru';
-	import { SEEK_KEYBOARD_STEP_SEC } from '#lib/rooms/media-config';
+	import { CONTROLS_HIDE_DELAY_MS, SEEK_KEYBOARD_STEP_SEC } from '#lib/rooms/media-config';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -34,13 +34,21 @@
 	let controlsShell = $state<HTMLElement | null>(null);
 	let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
 
+	function clearHideTimer(): void {
+		if (!inactivityTimer) return;
+		clearTimeout(inactivityTimer);
+		inactivityTimer = null;
+	}
+
 	function scheduleHide(): void {
-		if (inactivityTimer) clearTimeout(inactivityTimer);
+		clearHideTimer();
+		// A paused room keeps the bar visible so play/seek stay reachable without a pointer move.
+		if (!controller.roomPlaying) return;
 		inactivityTimer = setTimeout(() => {
 			// Keyboard focus inside the bar must keep it visible (WCAG 2.4.7).
 			if (controlsShell?.contains(document.activeElement)) return;
 			controlsVisible = false;
-		}, 5000);
+		}, CONTROLS_HIDE_DELAY_MS);
 	}
 
 	function showControls(): void {
@@ -52,8 +60,18 @@
 		showControls();
 	});
 
+	// Pause cancels a pending hide and brings a hidden bar back; playing restarts the delay.
+	$effect(() => {
+		if (controller.roomPlaying) {
+			scheduleHide();
+			return;
+		}
+		clearHideTimer();
+		controlsVisible = true;
+	});
+
 	onDestroy(() => {
-		if (inactivityTimer) clearTimeout(inactivityTimer);
+		clearHideTimer();
 	});
 
 	// Untracked on purpose: `attach` reads session/controller `$state`, and that must not
