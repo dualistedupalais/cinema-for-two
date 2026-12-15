@@ -58,6 +58,7 @@ npm run verify:full   # по запросу: + test:db (pgTAP) + test:integratio
 | [docs/06-deployment.md](docs/06-deployment.md) | Vercel, Supabase, заголовки/CSP, переменные окружения, релиз |
 | [docs/tooling-and-setup.md](docs/tooling-and-setup.md) | Инструменты, MCP, подготовка среды (человек / агент) |
 | [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md) | Автономный проход, фазы, задачи, промпты для агентов и ревью R1–R4 |
+| [docs/ux-roadmap.md](docs/ux-roadmap.md) | Очередь UX-улучшений после MVP: задачи U0.1–U4.1, статусы и критерии приёмки |
 | [docs/agent-launch.md](docs/agent-launch.md) | Команда «Продолжай роадмап», разбор команд, checkout, MCP, commit/push/PR/merge, формат отчёта |
 | [docs/decisions/](docs/decisions/) | ADR — журнал архитектурных решений |
 | [design/](design/design.md) | Визуальный дизайн: палитра, типографика, компоненты, HTML-макеты (макеты используют прежнее рабочее имя «WatchTG»; тема оформляется токенами — AGENTS.md §4) |
