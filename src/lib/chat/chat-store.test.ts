@@ -185,4 +185,21 @@ describe('ChatStore', () => {
 		expect(store.messages).toHaveLength(0);
 		expect(store.canSend).toBe(true);
 	});
+
+	it('counts in-flight sends towards the rate limit', async () => {
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const { store } = makeStore({ send: () => gate });
+
+		const pending = Array.from({ length: CHAT_RATE_MAX + 1 }, (_, index) =>
+			store.send(`сообщение ${index}`)
+		);
+		await expect(pending[CHAT_RATE_MAX]).resolves.toEqual({ ok: false, code: 'rate_limited' });
+
+		release();
+		const settled = await Promise.all(pending);
+		expect(settled.filter((result) => result.ok)).toHaveLength(CHAT_RATE_MAX);
+	});
 });

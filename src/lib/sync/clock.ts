@@ -1,5 +1,5 @@
 import type { Clock } from '../ports/clock';
-import { CLOCK_MAX_RTT_MS, CLOCK_SAMPLE_WINDOW } from './config';
+import { CLOCK_MAX_RTT_MS, CLOCK_SAMPLE_MAX_AGE_MS, CLOCK_SAMPLE_WINDOW } from './config';
 
 export interface ClockSample {
 	t0: number;
@@ -44,6 +44,7 @@ export class ClockSync {
 		if (!Number.isFinite(sample.offsetMs)) {
 			return null;
 		}
+		this.pruneAged(t1);
 		this.samples.push(sample);
 		if (this.samples.length > CLOCK_SAMPLE_WINDOW) {
 			this.samples.shift();
@@ -84,6 +85,13 @@ export class ClockSync {
 		const t1 = this.clock.mono();
 		this.addSample(t0, t1, result.serverNowMs);
 		return result;
+	}
+
+	private pruneAged(nowMono: number): void {
+		const cutoff = nowMono - CLOCK_SAMPLE_MAX_AGE_MS;
+		for (let index = this.samples.length - 1; index >= 0; index -= 1) {
+			if (this.samples[index]!.t1 < cutoff) this.samples.splice(index, 1);
+		}
 	}
 
 	private bestSample(): ClockSample | null {
