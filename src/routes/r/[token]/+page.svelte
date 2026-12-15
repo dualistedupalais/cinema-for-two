@@ -435,7 +435,7 @@
 					<button
 						type="button"
 						class="inline-flex items-center gap-1 rounded-md px-1 py-0.5 font-semibold text-brand-tint transition-colors hover:bg-primary/15"
-						aria-label={`${ru.room.copyLink}: ${roomCode}`}
+						aria-label={`${ru.room.roomCode} ${roomCode} — ${ru.room.copyLink}`}
 						onclick={copyLink}
 						data-testid="room-code"
 					>
