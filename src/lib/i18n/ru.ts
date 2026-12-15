@@ -41,6 +41,13 @@ export const ru = {
 		participants: 'Участники',
 		online: 'в сети',
 		offline: 'не в сети',
+		/** Offline participants: coarse relative time since the last heartbeat (D5). */
+		lastSeen: {
+			justNow: 'был(а) в сети только что',
+			minutes: 'был(а) в сети {n} мин назад',
+			hours: 'был(а) в сети {n} ч назад',
+			days: 'был(а) в сети {n} дн назад'
+		},
 		chat: {
 			heading: 'Чат',
 			empty: 'Сообщений пока нет',
