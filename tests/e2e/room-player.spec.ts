@@ -301,6 +301,56 @@ test.describe('room player', () => {
 		}
 	});
 
+	test('compact controls fit two rows without horizontal overflow on phone viewports', async ({
+		browser
+	}) => {
+		for (const viewport of [
+			{ width: 390, height: 844 },
+			{ width: 320, height: 568 }
+		]) {
+			const context = await browser.newContext({ viewport });
+			const page = await context.newPage();
+			try {
+				await createRoom(page, 'Хозяин');
+				const controls = page.getByTestId('player-controls');
+				await expect(controls).toBeVisible();
+
+				// Stress the longest timecodes in one task so the ticker cannot overwrite them,
+				// then measure layout before it re-renders.
+				const layout = await controls.evaluate((el) => {
+					const spans = el.querySelectorAll('.tabular-nums span');
+					if (spans[0]) spans[0].textContent = '1:23:45';
+					if (spans[1]) spans[1].textContent = '1:30:00';
+					const panel = el.getBoundingClientRect();
+					return {
+						height: panel.height,
+						selfOverflow: el.scrollWidth > el.clientWidth + 1,
+						pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
+						fits: Array.from(el.children).every((child) => {
+							const rect = child.getBoundingClientRect();
+							return rect.left >= panel.left - 1 && rect.right <= panel.right + 1;
+						})
+					};
+				});
+				expect(layout.height).toBeLessThanOrEqual(96);
+				expect(layout.selfOverflow).toBe(false);
+				expect(layout.pageOverflow).toBe(false);
+				expect(layout.fits).toBe(true);
+
+				// The slider is hidden on narrow screens; mute stays available.
+				await expect(page.getByTestId('player-volume')).toBeHidden();
+				await expect(page.getByTestId('player-mute')).toBeVisible();
+
+				const playBox = await page.getByTestId('player-play').boundingBox();
+				const muteBox = await page.getByTestId('player-mute').boundingBox();
+				expect(playBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+				expect(muteBox?.width ?? 0).toBeGreaterThanOrEqual(40);
+			} finally {
+				await context.close();
+			}
+		}
+	});
+
 	test('host transfer moves the role and the host-only controls', async ({ browser }) => {
 		const host = await openUser(browser);
 		const guest = await openUser(browser);

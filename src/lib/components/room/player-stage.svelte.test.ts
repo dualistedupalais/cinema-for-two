@@ -50,6 +50,48 @@ describe('PlayerStage error overlay', () => {
 		expect(screen.getByTestId('player-error').query()).not.toBeNull();
 	});
 
+	it('keeps the controls visible while the room is paused', async () => {
+		vi.useFakeTimers();
+		try {
+			const screen = await render(PlayerStage, {
+				controller: makeController({
+					adapterError: null,
+					adapterErrorMessage: null,
+					playerStatus: 'paused',
+					roomPlaying: false
+				}),
+				chat: makeChat()
+			});
+			const shell = screen.getByTestId('player-controls-shell').element();
+			await vi.advanceTimersByTimeAsync(6000);
+			expect(shell.classList.contains('opacity-0')).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('hides the controls after five seconds of playing without focus', async () => {
+		vi.useFakeTimers();
+		try {
+			const screen = await render(PlayerStage, {
+				controller: makeController({
+					adapterError: null,
+					adapterErrorMessage: null,
+					playerStatus: 'playing',
+					roomPlaying: true
+				}),
+				chat: makeChat()
+			});
+			const shell = screen.getByTestId('player-controls-shell').element();
+			await vi.advanceTimersByTimeAsync(4999);
+			expect(shell.classList.contains('opacity-0')).toBe(false);
+			await vi.advanceTimersByTimeAsync(2);
+			expect(shell.classList.contains('opacity-0')).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('keeps retry and open-source for a guest, with no source picker', async () => {
 		const onChooseSource = vi.fn();
 		const screen = await render(PlayerStage, {
