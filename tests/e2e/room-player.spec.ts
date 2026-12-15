@@ -49,13 +49,13 @@ async function clickControl(page: Page, testId: string): Promise<void> {
 	await page.getByTestId(testId).click();
 }
 
-/** The host publishes the first local MP4 source of the room. */
+/** The host publishes a local MP4 source through the queue's file card. */
 async function publishMp4(page: Page, file: string): Promise<void> {
-	await page.getByTestId('mp4-file-input').setInputFiles(file);
-	await expect(page.getByTestId('mp4-status')).toHaveText('Файл загружен.', {
-		timeout: ONLINE_TIMEOUT
-	});
+	await page.getByTestId('room-menu').click();
+	await page.getByTestId('room-queue').click();
+	await page.getByTestId('queue-source-file-input').setInputFiles(file);
 	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
+	await page.keyboard.press('Escape');
 }
 
 /** The guest picks their own copy of an already published local MP4 source. */
@@ -274,10 +274,7 @@ test.describe('room player', () => {
 			);
 
 			await guest.page.reload();
-			// The anonymous auth survives the reload, the room session does not: the join form
-			// is shown again and the same nickname re-enters the room.
-			await guest.page.getByTestId('join-nickname-input').fill('Гость');
-			await guest.page.getByTestId('join-submit').click();
+			// The remembered room token and nickname rejoin without the join form.
 			await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {
 				timeout: ONLINE_TIMEOUT
 			});

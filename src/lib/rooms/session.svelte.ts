@@ -307,13 +307,6 @@ export class RoomSession {
 		void this.disconnect();
 	}
 
-	/** Best-effort leave used from pagehide; does not block unload. */
-	leaveBestEffort(): void {
-		const roomId = this.roomId;
-		if (!roomId) return;
-		void this.#transport.leaveRoom(roomId).catch(() => {});
-	}
-
 	async sendCommand(command: RoomCommand): Promise<CommandDispatch> {
 		try {
 			const existing = this.#engine;
@@ -407,13 +400,6 @@ export class RoomSession {
 
 	handleOnline(): void {
 		this.#wake();
-	}
-
-	handlePageHide(event: PageTransitionEvent): void {
-		// bfcache keeps the page restorable: leaving would delete the membership and make
-		// the "back" navigation land on a closed room.
-		if (event.persisted) return;
-		this.leaveBestEffort();
 	}
 
 	/**

@@ -538,19 +538,6 @@ describe('RoomSession (FakeTransport)', () => {
 		});
 	});
 
-	it('leaves only when pagehide is not restorable from bfcache', async () => {
-		const { session, guestTransport } = await joinedGuestSession();
-		const leave = vi.spyOn(guestTransport, 'leaveRoom');
-
-		session.handlePageHide({ persisted: true } as PageTransitionEvent);
-		await flushMicrotasks();
-		expect(leave).not.toHaveBeenCalled();
-
-		session.handlePageHide({ persisted: false } as PageTransitionEvent);
-		await flushMicrotasks();
-		expect(leave).toHaveBeenCalledTimes(1);
-	});
-
 	it('applies a load-context resolver set before the player is attached', async () => {
 		const clock = new FakeClock();
 		const server = new FakeTransportServer(clock);

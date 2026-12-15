@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -7,9 +8,15 @@
 	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { parseJoinLink } from '#lib/rooms/entry';
+	import { loadLastRoom } from '#lib/rooms/last-room';
 
 	let joinValue = $state('');
 	let joinError = $state<string | null>(null);
+
+	onMount(() => {
+		const last = loadLastRoom();
+		if (last) void goto(resolve('/r/[token]', { token: last.token }), { replaceState: true });
+	});
 
 	function handleJoin(event: SubmitEvent): void {
 		event.preventDefault();
