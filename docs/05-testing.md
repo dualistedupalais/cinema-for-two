@@ -59,6 +59,8 @@
 - `readMediaDuration`: реальная MP4-фикстура, битый файл и аудио-only → `invalid_media`, blob URL освобождается;
 - `FullscreenController`: CSS-fallback включает/снимает класс и блокировку прокрутки, Escape выходит, `detach` снимает слушатели.
 
+**Настройки устройства (U1.4):** `readDevicePreferences`/`saveDevicePreferences` (`src/lib/rooms/device-preferences.ts`) — дефолты при пустом хранилище, частичное сохранение одного поля, кламп громкости в 0…1, битый JSON и значения неверного типа игнорируются, недоступный или отсутствующий `localStorage` не бросает исключение; формы создания/входа подставляют сохранённый ник и сохраняют введённый, `RoomMediaController` применяет сохранённые громкость/mute к новому адаптеру.
+
 **Чат:** лимит длины, лимит частоты отправки, игнор флудера, рендер как текст (нет HTML). Реализовано `ChatStore` (`src/lib/chat`): `send` возвращает типизированную ошибку (`empty`/`too_long`/`rate_limited`/`send_failed`) и не добавляет сообщение при сбое транспорта; `receive` валидирует payload, отбрасывает дубликаты по `id`, флудера (> `CHAT_FLOOD_MAX` за `CHAT_FLOOD_WINDOW_MS`) и ограничивает буфер `CHAT_BUFFER_MAX`; `reset()` очищает буфер при смене комнаты. Слияние снимка и presence для списка участников — `mergeParticipants` (`src/lib/rooms/participants.ts`, хост первым, `catching_up` пробрасывается в UI).
 
 ## 4. Тесты БД (pgTAP)
