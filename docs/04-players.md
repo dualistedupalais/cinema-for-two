@@ -98,6 +98,7 @@ interface Player {
 - **Реклама:** iframe API её не отдаёт. Эвристика: незапрошенная пауза при ожидаемом воспроизведении → статус `ad`; возврат в `playing` → `SyncEngine` делает немедленный ресинк. Подозрение держится, пока позиция растёт: порог прогресса `AD_PROGRESS_EPSILON_SEC = 0.25` с, окно без прогресса `DEFAULT_AD_SUSPECT_MS = 2000` мс (переопределяется через `YouTubePlayerOptions.timeouts`), после чего это считается настоящей паузой. Реклама, не меняющая состояние плеера, эвристикой не определяется.
 - **Блокировка автозапуска:** `play()` у `<youtube-video>` не отклоняется при блокировке, а просто вызывает `playVideo()`. Поэтому после `play()` адаптер ждёт `play`/`playing` (таймаут 2 с); если их нет — статус `paused` и recoverable-событие `error` с кодом `autoplay_blocked` (не media-ошибка). UI показывает «Нажмите, чтобы продолжить». Пакет 10.8.0 не публикует `onAutoplayBlocked` наружу.
 - **Таймаут загрузки:** если iframe не присылает ни одного события (CSP, расширение браузера), `load()` завершается через 10 с (`YOUTUBE_LOAD_TIMEOUT_MS`) recoverable-ошибкой `load_timeout`; таймер снимается при получении метаданных и в `destroy()`.
+- **Субтитры:** embed может включить их из настроек загрузчика или зрителя, а скрытые нативные контролы не дают кнопки CC. Адаптер переводит каждую дорожку `textTracks` в `mode = 'disabled'`; `@videojs/youtube-video` превращает это в `setOption('captions', 'track', {})` и запоминает выбор, поэтому субтитры остаются выключенными.
 - **`fs: 0`**: скрывает кнопку fullscreen самого YouTube; полноэкранный режим приложения включается на контейнере (`docs/04` §8). Проверка отрисованных контролов в реальной сети не выполнялась (нет сессии с сетью), это зафиксированное допущение.
 
 ## 5. VK Видео (за флагом `PUBLIC_FEATURE_VK`)
@@ -150,11 +151,11 @@ interface Player {
 | `rooms/media-config.ts` | `POSITION_TICK_MS = 250`, `VOLUME_STEP = 0.05`, `SEEK_KEYBOARD_STEP_SEC = 5`, `LOCAL_MP4_ACCEPT` |
 | `files/duration.ts` | `readMediaDuration` на временном `<video>` с таймаутом и освобождением ресурсов |
 | `hooks/fullscreen.svelte.ts` | `FullscreenController`: native + CSS-fallback, Escape, восстановление `body.overflow` |
-| `components/room/room-media.svelte` | Композиция: `RoomMediaController`, сцена, выбор источника (только хост), MP4-панель |
+| `components/room/room-media.svelte` | Композиция: `RoomMediaController`, сцена, выбор источника (только хост), MP4-панель (только в MP4-комнате) |
 | `components/room/player-stage.svelte` | Контейнер сцены (цель fullscreen), монтирование адаптера, статус (`role="status"`), ошибка (`role="alert"`) с переходом хоста к выбору другого источника, оверлей автозапуска, горячие клавиши; для VK панель управления вынесена строкой под iframe |
 | `components/room/player-controls.svelte` | Нативные `<input type="range">`; хост — play/pause и seek, все — громкость/mute/fullscreen; подписи `aria-label`/`aria-pressed` |
 
-| `components/room/mp4-source-panel.svelte` | Выбор файла (хост или гость в MP4-комнате), статусы, `mismatch` → «Всё равно использовать», подсказка конвертации, повторный выбор |
+| `components/room/mp4-source-panel.svelte` | Выбор файла в MP4-комнате (хост или гость), статусы, `mismatch` → «Всё равно использовать», подсказка конвертации, повторный выбор |
 | `components/room/transfer-host-dialog.svelte` | Передача хоста: команда `transfer_host` из списка участников (только хост) |
 | `components/room/format-time.ts` | `mm:ss`/`h:mm:ss` для позиции и длительности |
 

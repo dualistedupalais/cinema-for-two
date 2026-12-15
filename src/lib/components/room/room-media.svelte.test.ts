@@ -31,6 +31,8 @@ describe('RoomMedia', () => {
 		const source = { type: 'youtube' as const, videoId: 'dQw4w9WgXcQ' };
 		await expect(controller.setSource(source)).resolves.toBe(true);
 		expect(session.roomState?.source).toEqual(source);
+		// A YouTube room has no MP4 picker under the player; sources live in the queue panel.
+		expect(view.getByTestId('mp4-panel').query()).toBeNull();
 		await view.unmount();
 	});
 });
