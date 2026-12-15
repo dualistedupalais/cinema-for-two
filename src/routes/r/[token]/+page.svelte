@@ -58,7 +58,7 @@
 		source: VideoSource | null;
 		file: File | null;
 	}
-	let queueItems = $state<QueueItem[]>([]);
+	let queueItems = $state.raw<QueueItem[]>([]);
 	let queueSource = $state<'youtube' | 'vk' | 'file' | null>(null);
 	let queueUrl = $state('');
 	let queueError = $state<string | null>(null);
