@@ -142,18 +142,20 @@ interface Player {
 
 **Реализация (T4.2).** `FullscreenController` (`src/lib/hooks/fullscreen.svelte.ts`) вызывает native Fullscreen API на элементе сцены (`player-stage`), а не на адаптере. Если API недоступен (feature-detect через `requestFullscreen`) или браузер отклонил запрос, включается CSS-режим `.cft-pseudo-fullscreen` (`fixed`, `inset: 0`, `z-index: 50`, чёрный фон) с блокировкой прокрутки `body`; выход — Escape (native обрабатывает браузер сам). Слушаются `fullscreenchange`/`webkitfullscreenchange`, `detach` снимает класс, слушатели и возвращает `body.overflow`. На десктопе/Android — нативный режим, на iPhone — CSS-fallback. В pseudo-fullscreen Escape не срабатывает, если фокус находится внутри cross-origin iframe (YouTube/VK забирает клавишу): выйти тогда можно только кнопкой приложения.
 
+**Ориентация (U1.1).** После успешного native `requestFullscreen()` на узком или сенсорном устройстве (`(pointer: coarse)` или ширина < 1024) вызывается `screen.orientation.lock('landscape')`; отказ (`NotSupportedError`/`InvalidStateError`) проглатывается. При выходе из fullscreen, `fullscreenchange` без сцены или `detach` вызывается `screen.orientation.unlock()`. В pseudo-fullscreen (CSS-fallback) блокировка ориентации не запрашивается: **iOS Safari Screen Orientation lock не поддерживает**, там остаётся CSS-fallback и системный автоповорот. На десктопе блокировка не запрашивается (no-op).
+
 ## 9. Реализация (T4.2): модуль → ответственность
 
 | Модуль | Ответственность |
 |---|---|
 | `rooms/media-controller.svelte.ts` | `RoomMediaController(session, { clock?, createAdapter?, computeFingerprint?, readDuration? })`: жизненный цикл адаптера (пересоздание только при смене `source.type`, гонки фабрики гасятся поколением), `setPlayer` + `reloadSource` для подтверждённого источника, хостовые команды (`togglePlay` → `play`/`pause`, `seekTo` → `seek` с клампом 0…duration), громкость/mute, тикер отображения позиции (`positionAt` + `clockSync.serverNow()`, без `Date.now()`), `retryPlayback()`, `localFile`, presence (`fileStatus`/`playerStatus` только при изменении пары), `detach()` — снятие resolver'а, `destroy()` адаптера, `dispose()` файлового потока |
 | `rooms/local-file-flow.svelte.ts` | Машина `none → hashing → mismatch | loading → ready | error`; валидация файла, параллельные хэш и длительность, защита от устаревших результатов поколениями, публикация `set_source` хостом без источника, `useAnyway`, `contextFor(source)` |
-| `rooms/media-config.ts` | `POSITION_TICK_MS = 250`, `VOLUME_STEP = 0.05`, `SEEK_KEYBOARD_STEP_SEC = 5`, `LOCAL_MP4_ACCEPT` |
+| `rooms/media-config.ts` | `POSITION_TICK_MS = 250`, `VOLUME_STEP = 0.05`, `SEEK_KEYBOARD_STEP_SEC = 5`, `CONTROLS_HIDE_DELAY_MS = 5000`, `ORIENTATION_LOCK_MAX_WIDTH = 1024`, `LOCAL_MP4_ACCEPT` |
 | `files/duration.ts` | `readMediaDuration` на временном `<video>` с таймаутом и освобождением ресурсов |
 | `hooks/fullscreen.svelte.ts` | `FullscreenController`: native + CSS-fallback, Escape, восстановление `body.overflow` |
 | `components/room/room-media.svelte` | Композиция: `RoomMediaController`, сцена, выбор источника (только хост), MP4-панель (только в MP4-комнате) |
 | `components/room/player-stage.svelte` | Контейнер сцены (цель fullscreen), монтирование адаптера, статус (`role="status"`), ошибка (`role="alert"`) с переходом хоста к выбору другого источника, оверлей автозапуска, горячие клавиши; для VK панель управления вынесена строкой под iframe |
-| `components/room/player-controls.svelte` | Нативные `<input type="range">`; хост — play/pause и seek, все — громкость/mute/fullscreen; подписи `aria-label`/`aria-pressed` |
+| `components/room/player-controls.svelte` | Нативные `<input type="range">`; хост — play/pause и seek, все — громкость/mute/fullscreen; подписи `aria-label`/`aria-pressed`. На узком экране (≤ 639 px) — две строки: контролы/время/mute/fullscreen, ниже seek на всю ширину; слайдер громкости скрыт (`hidden sm:block`), touch-target ≥ 40 px (play ≥ 44 px) |
 
 | `components/room/mp4-source-panel.svelte` | Выбор файла в MP4-комнате (хост или гость), статусы, `mismatch` → «Всё равно использовать», подсказка конвертации, повторный выбор |
 | `components/room/transfer-host-dialog.svelte` | Передача хоста: команда `transfer_host` из списка участников (только хост) |
@@ -164,6 +166,7 @@ interface Player {
 - Дебаунс seek — в движке: `SEEK_DEBOUNCE_MS = 250` схлопывает шторм ползунка в одну команду; финальный кламп тоже в `SyncEngine`, `seekTo` лишь ограничивает 0…duration.
 - Горячие клавиши сцены: Space/`k` — play/pause (хост), ←/→ — ±`SEEK_KEYBOARD_STEP_SEC` (5 с, хост), `m` — mute, `f` — fullscreen. Игнорируются, если фокус в input/textarea/select/button или событие уже обработано.
 - Тикер отображения — 250 мс; каденция коррекции (500 мс) остаётся в `SyncEngine`, позиция комнаты всегда из `positionAt`.
+- Панель управления на паузе (`roomPlaying === false`) не скрывается: таймер автоскрытия снимается, панель показывается; при воспроизведении скрывается через `CONTROLS_HIDE_DELAY_MS` (5 с), кроме случая фокуса внутри панели. Fade учитывает `prefers-reduced-motion` (глобальное правило в `layout.css`).
 - Сцена — один focus stop (`role="group"`, `aria-label`, `tabindex="0"`); статус и ошибки объявляются (`aria-live`/`role="alert"`).
 
 ## 10. Чек-лист добавления нового источника

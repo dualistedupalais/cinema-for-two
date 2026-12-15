@@ -82,6 +82,32 @@ describe('PlayerControls', () => {
 		expect(controls.textContent ?? '').toContain(ru.player.durationUnknown);
 	});
 
+	it('hides the volume slider on narrow screens and keeps mute reachable', async () => {
+		const screen = await render(PlayerControls, {
+			controller: makeController(),
+			fullscreen: makeFullscreen()
+		});
+
+		const volume = screen.getByTestId('player-volume').element();
+		expect(volume.classList.contains('hidden')).toBe(true);
+		expect(volume.classList.contains('sm:block')).toBe(true);
+		expect(screen.getByTestId('player-mute').query()).not.toBeNull();
+	});
+
+	it('lays the seek range out on its own full-width row in the compact panel', async () => {
+		const screen = await render(PlayerControls, {
+			controller: makeController(),
+			fullscreen: makeFullscreen()
+		});
+
+		const seek = screen.getByTestId('player-seek').element();
+		expect(seek.classList.contains('order-last')).toBe(true);
+		expect(seek.classList.contains('w-full')).toBe(true);
+		expect(seek.classList.contains('sm:order-none')).toBe(true);
+		const panel = screen.getByTestId('player-controls').element();
+		expect(panel.classList.contains('flex-wrap')).toBe(true);
+	});
+
 	it('toggles mute and fullscreen', async () => {
 		const controller = makeController();
 		const fullscreen = makeFullscreen();
