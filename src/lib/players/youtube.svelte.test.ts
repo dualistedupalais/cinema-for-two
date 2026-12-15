@@ -9,12 +9,37 @@ import {
 	type YouTubeTimeouts
 } from './youtube';
 
+class FakeTextTrack {
+	mode = 'showing';
+}
+
+class FakeTextTrackList extends EventTarget {
+	readonly #tracks: FakeTextTrack[] = [];
+
+	get length(): number {
+		return this.#tracks.length;
+	}
+
+	[Symbol.iterator](): Iterator<FakeTextTrack> {
+		return this.#tracks[Symbol.iterator]();
+	}
+
+	/** Adds a track already showing, like the embed's captions module does. */
+	add(): FakeTextTrack {
+		const track = new FakeTextTrack();
+		this.#tracks.push(track);
+		queueMicrotask(() => this.dispatchEvent(new Event('addtrack')));
+		return track;
+	}
+}
+
 /**
  * Deterministic stand-in for `<youtube-video>`: no iframe, no network. It
  * mimics the iframe adapter's observable behaviour, including the unreliable
  * seek event (only `timeupdate` after a seek).
  */
 class FakeYouTubeElement extends EventTarget implements YouTubeMediaElementLike {
+	readonly textTracks = new FakeTextTrackList();
 	source: YouTubeSource | null = null;
 	controls = true;
 	playsInline = false;
@@ -216,6 +241,17 @@ describe('YouTubePlayer adaptation details', () => {
 		expect(seeked).toEqual([]);
 
 		await vi.waitFor(() => expect(seeked).toEqual([10]));
+		player.destroy();
+	});
+
+	it('keeps embed captions off whenever the embed reports a track', async () => {
+		const { player, element, load } = createHarness();
+		await load();
+
+		const track = element.textTracks.add();
+		await Promise.resolve();
+
+		expect(track.mode).toBe('disabled');
 		player.destroy();
 	});
 

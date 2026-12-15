@@ -30,6 +30,17 @@ interface MediaErrorLike {
 	readonly data?: unknown;
 }
 
+interface YouTubeTextTrackLike {
+	mode: string;
+}
+
+/** The caption list of `<youtube-video>`, narrowed to what the adapter uses. */
+interface YouTubeTextTrackListLike {
+	addEventListener(type: 'addtrack' | 'change', listener: () => void): void;
+	removeEventListener(type: 'addtrack' | 'change', listener: () => void): void;
+	[Symbol.iterator](): Iterator<YouTubeTextTrackLike>;
+}
+
 /**
  * The subset of `<youtube-video>` the adapter uses. Kept structural so tests
  * inject a deterministic fake without a network or an iframe.
@@ -44,6 +55,8 @@ export interface YouTubeMediaElementLike extends EventTarget {
 	readonly paused: boolean;
 	readonly ended: boolean;
 	readonly error: MediaErrorLike | null;
+	/** Caption tracks the embed reports; absent in test doubles that do not model them. */
+	readonly textTracks?: YouTubeTextTrackListLike;
 	playbackRate: number;
 	muted: boolean;
 	volume: number;
@@ -128,6 +141,7 @@ export class YouTubePlayer implements Player {
 	#durationTimer: ReturnType<typeof setTimeout> | null = null;
 	#loadTimer: ReturnType<typeof setTimeout> | null = null;
 	#seekTimer: ReturnType<typeof setTimeout> | null = null;
+	#textTracks: YouTubeTextTrackListLike | null = null;
 	readonly #timeouts: YouTubeTimeouts = {
 		playConfirmMs: PLAY_CONFIRM_TIMEOUT_MS,
 		durationWaitMs: DURATION_WAIT_TIMEOUT_MS,
@@ -194,6 +208,9 @@ export class YouTubePlayer implements Player {
 		for (const [event, handler] of this.#elementHandlers) {
 			this.#element.addEventListener(event, handler);
 		}
+		this.#textTracks = this.#element.textTracks ?? null;
+		this.#textTracks?.addEventListener('addtrack', this.#onTextTracksChanged);
+		this.#textTracks?.addEventListener('change', this.#onTextTracksChanged);
 	}
 
 	load(source: VideoSource): Promise<void> {
@@ -226,6 +243,7 @@ export class YouTubePlayer implements Player {
 				}
 			}
 		};
+		this.#disableCaptions();
 
 		return new Promise<void>((resolve, reject) => {
 			this.#pendingLoad = { resolve, reject };
@@ -342,6 +360,9 @@ export class YouTubePlayer implements Player {
 		for (const [event, handler] of this.#elementHandlers) {
 			this.#element.removeEventListener(event, handler);
 		}
+		this.#textTracks?.removeEventListener('addtrack', this.#onTextTracksChanged);
+		this.#textTracks?.removeEventListener('change', this.#onTextTracksChanged);
+		this.#textTracks = null;
 		for (const listeners of Object.values(this.#listeners)) listeners.clear();
 		try {
 			this.#element.pause();
@@ -461,6 +482,24 @@ export class YouTubePlayer implements Player {
 		this.#clearLoadTimer();
 		this.#clearSeekTimer();
 	}
+
+	/**
+	 * The embed turns captions on from the uploader's or viewer's YouTube
+	 * settings, and hidden native controls leave no CC button. Disabling every
+	 * track makes the adapter run `setOption('captions', 'track', {})` and
+	 * remember the choice, so captions stay off.
+	 */
+	#disableCaptions(): void {
+		const tracks = this.#textTracks;
+		if (!tracks) return;
+		for (const track of tracks) {
+			if (track.mode !== 'disabled') track.mode = 'disabled';
+		}
+	}
+
+	readonly #onTextTracksChanged = (): void => {
+		this.#disableCaptions();
+	};
 
 	/**
 	 * `@videojs/youtube-video` calls `playVideo()` and resolves; a browser that

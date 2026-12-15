@@ -44,8 +44,9 @@
 		participantCount={session.members.length}
 		{onChooseSource}
 	/>
-	<!-- A local-MP4 room is the only one where a viewer needs a file of their own. -->
-	{#if controller.isHost || session.roomState?.source?.type === 'local_mp4'}
-		<Mp4SourcePanel {controller} sourceType={session.roomState?.source?.type ?? null} />
+	<!-- A local-MP4 room is the only one where a viewer needs a file of their own;
+	     every other source is chosen from the queue panel. -->
+	{#if session.roomState?.source?.type === 'local_mp4'}
+		<Mp4SourcePanel {controller} sourceType="local_mp4" />
 	{/if}
 </div>
