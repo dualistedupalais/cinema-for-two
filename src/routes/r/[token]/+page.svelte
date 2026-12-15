@@ -16,7 +16,7 @@
 	import TransferHostDialog from '#lib/components/room/transfer-host-dialog.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { isJoinToken } from '#lib/rooms/entry';
-	import type { ParticipantRow } from '#lib/rooms/participants';
+	import { lastSeenAgo, type ParticipantRow } from '#lib/rooms/participants';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { claimHandedOffSession } from '#lib/rooms/pending-session';
 	import type { RoomSession, RoomSessionStatus } from '#lib/rooms/session.svelte';
@@ -188,6 +188,20 @@
 
 	function transferHost(userId: string): void {
 		void session?.sendCommand({ type: 'transfer_host', userId });
+	}
+
+	/** Online rows show the player state; offline rows only the last heartbeat (D5). */
+	function memberStatus(member: ParticipantRow): string {
+		if (member.online) {
+			// `idle` means "waiting for the second participant" (a room status), not a player state.
+			return member.playerStatus === null || member.playerStatus === 'idle'
+				? ru.room.online
+				: `${ru.room.online} · ${ru.player.status[member.playerStatus]}`;
+		}
+		const now = session?.clockSync.hasEstimate() ? session.clockSync.serverNow() : null;
+		if (member.lastSeenAtMs === null || now === null) return ru.room.offline;
+		const ago = lastSeenAgo(member.lastSeenAtMs, now);
+		return ru.room.lastSeen[ago.unit].replace('{n}', String(ago.value));
 	}
 
 	async function copyLink(): Promise<void> {
@@ -553,7 +567,7 @@
 							status,
 							playerStatus: mediaController?.playerStatus ?? 'idle',
 							positionSec: mediaController?.positionSec ?? 0,
-							members: session.members.length
+							members: participants.length
 						}}
 					/>
 				{/if}
@@ -832,7 +846,7 @@
 								<div class="min-w-0">
 									<p class="truncate font-bold">{member.nickname}</p>
 									<p class="text-xs text-muted-foreground">
-										{member.online ? ru.room.online : ru.room.offline}
+										{memberStatus(member)}
 										{#if member.fileStatus === 'mismatch'}
 											· {ru.player.fileStatus.mismatch}
 										{/if}

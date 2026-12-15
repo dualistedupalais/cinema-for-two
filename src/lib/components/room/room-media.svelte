@@ -41,7 +41,7 @@
 	<PlayerStage
 		{controller}
 		chat={session.chat}
-		participantCount={session.members.length}
+		participantCount={session.participants.length}
 		{onChooseSource}
 	/>
 	<!-- A local-MP4 room is the only one where a viewer needs a file of their own;
