@@ -3,6 +3,8 @@ import type { PlayerCapabilities } from '../ports/player';
 /** ClockSync tuning from docs/02-protocol.md §6.2. */
 export const CLOCK_SAMPLE_WINDOW = 8;
 export const CLOCK_MAX_RTT_MS = 2000;
+/** Samples older than this are dropped on the next measurement so a stale min-RTT cannot mask a new network path. */
+export const CLOCK_SAMPLE_MAX_AGE_MS = 5 * 60_000;
 
 /** Correction thresholds for one player (docs/02-protocol.md §6.3). */
 export interface SyncConfig {

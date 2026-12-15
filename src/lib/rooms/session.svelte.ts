@@ -24,6 +24,7 @@ import {
 	type StateEvent
 } from '../protocol/schemas';
 import { ChatStore, type ChatSendResult } from '../chat/chat-store.svelte';
+import { cloneState } from '../protocol/guards';
 import { ClockSync } from '../sync/clock';
 import { SyncEngine, type LoadContextResolver, type SyncNotice } from '../sync/engine';
 import { IdlePlayer } from './idle-player';
@@ -57,10 +58,6 @@ export interface RoomSessionOptions {
 export interface PresenceEntry {
 	userId: string;
 	meta: PresenceMeta;
-}
-
-function cloneState(state: RoomState): RoomState {
-	return { ...state, source: state.source ? { ...state.source } : null };
 }
 
 function cloneMembers(members: RoomMember[]): RoomMember[] {

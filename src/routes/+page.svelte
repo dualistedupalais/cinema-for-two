@@ -50,27 +50,31 @@
 			onsubmit={handleJoin}
 			data-testid="join-form"
 		>
-			<div class="relative">
-				<Input
-					id="join-link"
-					data-testid="join-link-input"
-					class="h-14 rounded-2xl pr-16 text-base"
-					bind:value={joinValue}
-					autocomplete="off"
-					inputmode="url"
-					placeholder={ru.home.joinFieldLabel}
-					aria-label={ru.home.joinFieldLabel}
-					aria-invalid={joinError !== null}
-					aria-describedby={joinError ? 'join-link-error' : undefined}
-				/>
-				<button
-					type="submit"
-					data-testid="join-link-submit"
-					aria-label={ru.home.joinFieldAction}
-					class="cft-cta absolute top-1.5 right-1.5 flex size-11 min-h-0 items-center justify-center text-white"
-				>
-					<ArrowRight class="size-5" />
-				</button>
+			<div class="space-y-1.5">
+				<label class="block text-left text-sm font-medium" for="join-link">
+					{ru.home.joinFieldLabel}
+				</label>
+				<div class="relative">
+					<Input
+						id="join-link"
+						data-testid="join-link-input"
+						class="h-14 rounded-2xl pr-16 text-base"
+						bind:value={joinValue}
+						autocomplete="off"
+						inputmode="url"
+						placeholder={ru.home.joinFieldLabel}
+						aria-invalid={joinError !== null}
+						aria-describedby={joinError ? 'join-link-error' : undefined}
+					/>
+					<button
+						type="submit"
+						data-testid="join-link-submit"
+						aria-label={ru.home.joinFieldAction}
+						class="cft-cta absolute top-1.5 right-1.5 flex size-11 min-h-0 items-center justify-center text-white"
+					>
+						<ArrowRight class="size-5" />
+					</button>
+				</div>
 			</div>
 			{#if joinError}
 				<p

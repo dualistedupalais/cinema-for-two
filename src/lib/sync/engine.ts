@@ -11,6 +11,7 @@ import {
 	SEEK_COOLDOWN_MS,
 	TICK_INTERVAL_MS
 } from '../protocol/constants';
+import { cloneState, isNotAllowedError } from '../protocol/guards';
 import { positionAt } from '../protocol/position';
 import {
 	commandResultSchema,
@@ -53,10 +54,6 @@ export interface SyncEngineOptions {
 
 type SyncCommand = RoomCommand;
 
-function cloneState(state: RoomState): RoomState {
-	return { ...state, source: state.source ? { ...state.source } : null };
-}
-
 function sourcesEqual(a: VideoSource | null, b: VideoSource | null): boolean {
 	if (a === b) return true;
 	if (a === null || b === null || a.type !== b.type) return false;
@@ -90,10 +87,6 @@ function scheduleOnce(clock: Clock, delayMs: number, callback: () => void): Cloc
 		callback();
 	}, delayMs);
 	return cancel;
-}
-
-function isNotAllowedError(error: unknown): boolean {
-	return error instanceof Error && error.name === 'NotAllowedError';
 }
 
 /** Both mean "the adapter dropped this load on purpose": one superseded, one destroyed. */
