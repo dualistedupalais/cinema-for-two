@@ -202,4 +202,52 @@ describe('ChatStore', () => {
 		const settled = await Promise.all(pending);
 		expect(settled.filter((result) => result.ok)).toHaveLength(CHAT_RATE_MAX);
 	});
+
+	it('recognises own messages by id, not by nickname', async () => {
+		const { store } = makeStore();
+		const sent = await store.send('Моё');
+		if (!sent.ok) throw new Error('send failed');
+		// A second participant may pick the same nickname; their message is not mine.
+		store.receive(event({ nickname: 'Гость', text: 'Чужое' }));
+
+		const [own, foreign] = store.messages;
+		if (!own || !foreign) throw new Error('expected two messages');
+		expect(own.text).toBe('Моё');
+		expect(store.isOwn(own)).toBe(true);
+		expect(store.isOwn(foreign)).toBe(false);
+	});
+
+	it('appends local system notices without sending or counting them', () => {
+		const { store, send } = makeStore();
+
+		store.noteSystem('joined', 'Хозяин');
+		store.noteSystem('host_changed', 'Гость');
+		store.noteSystem('left', 'Хозяин');
+
+		expect(send).not.toHaveBeenCalled();
+		expect(store.canSend).toBe(true);
+		// Not wire messages: they bypass `chatEventSchema` and the flood limit entirely.
+		expect(store.messages).toHaveLength(0);
+		expect(
+			store.entries.flatMap((entry) => (entry.kind === 'system' ? [entry.event] : []))
+		).toEqual(['joined', 'host_changed', 'left']);
+		// A burst larger than the message flood limit is still just local notices.
+		for (let index = 0; index < CHAT_FLOOD_MAX * MAX_PARTICIPANTS_DEFAULT + 5; index += 1) {
+			store.noteSystem('joined', `Гость ${index}`);
+		}
+		expect(store.messages).toHaveLength(0);
+		expect(store.receive(event({ text: 'После плашек' }))).toBe(true);
+	});
+
+	it('forgets system notices and own ids on reset', async () => {
+		const { store } = makeStore();
+		const sent = await store.send('Моё');
+		if (!sent.ok) throw new Error('send failed');
+		store.noteSystem('joined', 'Хозяин');
+
+		store.reset();
+
+		expect(store.entries).toHaveLength(0);
+		expect(store.isOwn(sent.event)).toBe(false);
+	});
 });

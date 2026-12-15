@@ -10,7 +10,7 @@
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import X from '@lucide/svelte/icons/x';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
-	import type { ChatErrorCode, ChatStore } from '#lib/chat/chat-store.svelte';
+	import type { ChatErrorCode, ChatStore, ChatSystemEntry } from '#lib/chat/chat-store.svelte';
 	import { untrack } from 'svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { CHAT_MAX_LEN } from '#lib/protocol/constants';
@@ -55,6 +55,12 @@
 		send_failed: ru.room.chat.errors.sendFailed
 	};
 
+	const systemText: Record<ChatSystemEntry['event'], (nickname: string) => string> = {
+		joined: ru.room.chat.system.joined,
+		left: ru.room.chat.system.left,
+		host_changed: ru.room.chat.system.hostChanged
+	};
+
 	async function send(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		if (busy) return;
@@ -79,15 +85,15 @@
 	let previousScrollHeight = 0;
 	$effect(() => {
 		if (!listEl) return;
-		const messages = chat.messages;
+		const entries = chat.entries;
 		// Keyed on the last id, not the length: the buffer caps at a fixed size, so a
 		// new message at the limit leaves the length unchanged.
-		if (messages.at(-1)?.id === undefined) return;
+		if (entries.at(-1)?.id === undefined) return;
 		// Measured against the height before this message was inserted: after insertion the
 		// distance to the bottom equals the new message's height, which fails the threshold.
 		const atBottom = previousScrollHeight - listEl.scrollTop - listEl.clientHeight < 40;
 		previousScrollHeight = listEl.scrollHeight;
-		if (!atBottom && messages.length > 1) return;
+		if (!atBottom && entries.length > 1) return;
 		listEl.scrollTop = listEl.scrollHeight;
 	});
 </script>
@@ -129,7 +135,7 @@
 		data-testid="chat-messages"
 	>
 		<div class="flex min-h-full flex-col justify-end gap-2 p-3">
-			{#if chat.messages.length === 0}
+			{#if chat.entries.length === 0}
 				<div
 					class="mx-auto rounded-xl bg-secondary px-3 py-2 text-[13px] text-muted-foreground"
 					data-testid="chat-empty"
@@ -138,25 +144,32 @@
 				</div>
 			{:else}
 				<ul class="space-y-2">
-					{#each chat.messages as message (message.id)}
-						<li
-							class="flex flex-col {message.nickname === chat.nickname
-								? 'items-end'
-								: 'items-start'}"
-							data-testid="chat-message"
-						>
-							<div
-								class="max-w-[78%] px-3.5 py-2 text-[15px] break-words {message.nickname ===
-								chat.nickname
-									? 'rounded-[18px_18px_4px_18px] bg-primary text-primary-foreground'
-									: 'rounded-[18px_18px_18px_4px] border border-border bg-secondary'}"
+					{#each chat.entries as entry (entry.id)}
+						{#if entry.kind === 'system'}
+							<li
+								class="mx-auto rounded-xl bg-secondary px-3 py-2 text-center text-[13px] text-muted-foreground"
+								data-testid="chat-system"
 							>
-								<span>{message.text}</span>
-							</div>
-							<time class="mt-1 px-1 text-[11px] text-muted-foreground">
-								{formatClockTime(message.ts)}
-							</time>
-						</li>
+								{systemText[entry.event](entry.nickname)}
+							</li>
+						{:else}
+							{@const own = chat.isOwn(entry)}
+							<li
+								class="flex flex-col {own ? 'items-end' : 'items-start'}"
+								data-testid="chat-message"
+							>
+								<div
+									class="max-w-[78%] px-3.5 py-2 text-[15px] break-words {own
+										? 'rounded-[18px_18px_4px_18px] bg-primary text-primary-foreground'
+										: 'rounded-[18px_18px_18px_4px] border border-border bg-secondary'}"
+								>
+									<span>{entry.text}</span>
+								</div>
+								<time class="mt-1 px-1 text-[11px] text-muted-foreground">
+									{formatClockTime(entry.ts)}
+								</time>
+							</li>
+						{/if}
 					{/each}
 				</ul>
 			{/if}

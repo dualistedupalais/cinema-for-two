@@ -102,6 +102,14 @@ export class RoomSession {
 	#lastPresence: PresenceMeta | null = null;
 	#presenceRoomId: string | null = null;
 	#chatRoomId: string | null = null;
+	/**
+	 * Presence roster as of the previous callback, for local join/leave notices (U1.3).
+	 * Null means "no baseline yet": the next roster is remembered silently, so entry and
+	 * reconnect do not replay the room as a stream of events.
+	 */
+	#knownPresence: Record<string, string> | null = null;
+	/** Host id as of the previous applied state, for the single transfer notice (U1.3). */
+	#knownHostId: string | null = null;
 	#e2eHookInstalled = false;
 	/** Set while a freshly created engine is applying the confirmed state. */
 	#engineInit: Promise<void> | null = null;
@@ -250,7 +258,7 @@ export class RoomSession {
 		}
 		const ok: Extract<CreateRoomResult, { roomId: string }> = result;
 		this.roomId = ok.roomId;
-		this.roomState = cloneState(ok.state);
+		this.#commitState(ok.state);
 		this.#clockSync.addSample(t0, t1, ok.serverNowMs);
 		await this.#enterLive(ok.roomId);
 		return ok;
@@ -278,7 +286,7 @@ export class RoomSession {
 		}
 		const ok: Extract<JoinRoomResult, { roomId: string }> = result;
 		this.roomId = ok.roomId;
-		this.roomState = cloneState(ok.state);
+		this.#commitState(ok.state);
 		this.#clockSync.addSample(t0, t1, ok.serverNowMs);
 		await this.#enterLive(ok.roomId);
 		return ok;
@@ -468,7 +476,10 @@ export class RoomSession {
 			// Roster and presence belong to the previous room; drop them before the new snapshot.
 			this.presence = {};
 			this.members = [];
+			this.#knownHostId = null;
 		}
+		// A fresh subscribe (entry or reconnect) reseeds the roster silently: no history.
+		this.#knownPresence = null;
 		this.#cleanupLive();
 		this.#bufferedState = [];
 		this.#buffering = true;
@@ -487,6 +498,7 @@ export class RoomSession {
 			this.#transport.onPresence((members) => {
 				this.presence = { ...members };
 				this.#engine?.setHostPresent(this.hostPresent);
+				this.#notePresenceChanges(members);
 			})
 		);
 		this.#unsubscribers.push(
@@ -624,7 +636,7 @@ export class RoomSession {
 				if (!(await this.#applyStateForRecovery(event.state, generation))) return;
 				// A newer live event may have landed while the engine was applying this one.
 				if (event.state.version > (this.roomState?.version ?? -1)) {
-					this.roomState = cloneState(event.state);
+					this.#commitState(event.state);
 					this.#onStateApplied?.(event.state);
 				}
 			}
@@ -661,11 +673,47 @@ export class RoomSession {
 	}
 
 	#applySnapshot(snapshot: Extract<SnapshotResult, { state: RoomState }>): void {
-		this.roomState = cloneState(snapshot.state);
+		this.#commitState(snapshot.state);
 		this.members = cloneMembers(snapshot.members);
 		const self = snapshot.members.find((member) => member.userId === this.userId);
 		if (self) this.#joinedAtMs = self.joinedAtMs;
 		this.#onStateApplied?.(snapshot.state);
+	}
+
+	/** State assignment plus the local host-transfer notice (U1.3). */
+	#commitState(state: RoomState): void {
+		this.roomState = cloneState(state);
+		const previous = this.#knownHostId;
+		this.#knownHostId = state.hostId;
+		// The first state is the room as it already is, not a transfer.
+		if (previous === null || previous === state.hostId) return;
+		const nickname =
+			this.presence[state.hostId]?.nickname ??
+			this.members.find((member) => member.userId === state.hostId)?.nickname;
+		// A host is always a member, so a missing nickname means the roster raced the event.
+		if (nickname) this.chat.noteSystem('host_changed', nickname);
+	}
+
+	/**
+	 * One local notice per real roster transition. The first roster after entry or a
+	 * reconnect only seeds the baseline, so a restore never replays joins and leaves.
+	 */
+	#notePresenceChanges(members: Readonly<Record<string, PresenceMeta>>): void {
+		const current: Record<string, string> = Object.fromEntries(
+			Object.entries(members).map(([userId, meta]) => [userId, meta.nickname])
+		);
+		const previous = this.#knownPresence;
+		this.#knownPresence = current;
+		if (previous === null) return;
+		for (const [userId, nickname] of Object.entries(current)) {
+			// `undefined` rather than `in`: presence keys are uuids, but `in` walks the prototype.
+			if (previous[userId] !== undefined || userId === this.userId) continue;
+			this.chat.noteSystem('joined', nickname);
+		}
+		for (const [userId, nickname] of Object.entries(previous)) {
+			if (current[userId] !== undefined || userId === this.userId) continue;
+			this.chat.noteSystem('left', nickname);
+		}
 	}
 
 	#ensureEngine(roomId: string, player: Player | null = this.#player): void {
@@ -690,7 +738,7 @@ export class RoomSession {
 			return;
 		}
 		if (!this.roomState || event.state.version <= this.roomState.version) return;
-		this.roomState = cloneState(event.state);
+		this.#commitState(event.state);
 		this.#engine?.setHostPresent(this.hostPresent);
 		this.#onStateApplied?.(event.state);
 		this.#applyInBackground(event.state);
@@ -795,7 +843,7 @@ export class RoomSession {
 			if (self) this.#joinedAtMs = self.joinedAtMs;
 			const snapshotState = parsed.data.state;
 			if (!this.roomState || snapshotState.version > this.roomState.version) {
-				this.roomState = cloneState(snapshotState);
+				this.#commitState(snapshotState);
 				if (!(await this.#applyStateForRecovery(snapshotState, generation))) return;
 				this.#onStateApplied?.(snapshotState);
 			} else if (snapshotState.version > (this.#engine?.version ?? -1)) {
@@ -852,6 +900,8 @@ export class RoomSession {
 		this.presence = {};
 		this.members = [];
 		this.#chatRoomId = null;
+		this.#knownPresence = null;
+		this.#knownHostId = null;
 		this.chat.reset();
 		if (this.#unsubscribers.length === 0) return;
 		// Invalidate any in-flight entry before tearing down, so it cannot revive the session.
