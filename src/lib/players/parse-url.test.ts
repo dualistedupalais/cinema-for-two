@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseVkUrl, parseYouTubeUrl } from './parse-url';
+import { parseVkUrl, parseYouTubeUrl, toVideoSource } from './parse-url';
 
 describe('parseYouTubeUrl', () => {
 	it.each([
@@ -95,5 +95,28 @@ describe('parseVkUrl', () => {
 		[`https://vk.com/video-1_2?z=${'a'.repeat(2100)}`, 'too_long']
 	])('rejects %s with %s', (input, code) => {
 		expect(parseVkUrl(input)).toEqual({ ok: false, code });
+	});
+});
+
+describe('toVideoSource', () => {
+	it.each([
+		['youtube', 'https://youtu.be/dQw4w9WgXcQ', { type: 'youtube', videoId: 'dQw4w9WgXcQ' }],
+		[
+			'vk',
+			'https://vk.com/video-22822305_456241864_abcDEF12',
+			{ type: 'vk', ownerId: '-22822305', videoId: '456241864', hash: 'abcDEF12' }
+		],
+		['vk', 'https://vk.com/video-1_2', { type: 'vk', ownerId: '-1', videoId: '2' }]
+	] as const)('maps a valid %s link', (kind, input, expected) => {
+		expect(toVideoSource(kind, input)).toEqual(expected);
+	});
+
+	it.each([
+		['youtube', 'https://youtube.com/watch?v=short'],
+		['youtube', 'not a url'],
+		['vk', 'https://vk.com/wall-1_2'],
+		['vk', 'not a url']
+	] as const)('returns null for an invalid %s link', (kind, input) => {
+		expect(toVideoSource(kind, input)).toBeNull();
 	});
 });

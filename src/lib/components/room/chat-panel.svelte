@@ -60,14 +60,18 @@
 		if (busy) return;
 		busy = true;
 		const submitted = text;
-		const result = await chat.send(submitted);
-		busy = false;
-		if (result.ok) {
-			// Keep whatever the user typed while the send was in flight.
-			if (text === submitted) text = '';
-			error = null;
-		} else {
-			error = errors[result.code];
+		try {
+			const result = await chat.send(submitted);
+			if (result.ok) {
+				// Keep whatever the user typed while the send was in flight.
+				if (text === submitted) text = '';
+				error = null;
+			} else {
+				error = errors[result.code];
+			}
+		} finally {
+			// A rejected send must not leave the composer disabled forever.
+			busy = false;
 		}
 	}
 

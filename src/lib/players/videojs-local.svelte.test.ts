@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { VideoSource } from '../protocol/schemas';
-import { describePlayerContract } from './contract.test-suite';
+import { describePlayerContract } from '../testing/player-contract';
 import { VIDEOJS_LOCAL_CAPABILITIES, VideoJsLocalPlayer } from './videojs-local';
 
 // 1 second, 32x32 H.264 baseline MP4 generated with ffmpeg and embedded so the

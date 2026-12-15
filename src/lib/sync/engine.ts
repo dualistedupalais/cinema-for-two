@@ -17,7 +17,6 @@ import {
 	commandResultSchema,
 	roomCommandSchema,
 	roomStateSchema,
-	snapshotResultSchema,
 	type CommandResult,
 	type PresencePlayerStatus,
 	type RoomCommand,
@@ -25,8 +24,15 @@ import {
 	type VideoSource
 } from '../protocol/schemas';
 import { ClockSync } from './clock';
-import { NORMAL_RATE, RATE_FAST, RATE_SLOW, syncConfigFor, type SyncConfig } from './config';
-import { EchoGuard } from './echo-guard';
+import {
+	NORMAL_RATE,
+	PLAY_TIMEOUT_MS,
+	RATE_FAST,
+	RATE_SLOW,
+	syncConfigFor,
+	type SyncConfig
+} from './config';
+import { EchoGuard, seekEchoToleranceFor } from './echo-guard';
 
 export type SyncNotice =
 	'not_host' | 'play_blocked' | 'command_failed' | 'version_conflict' | 'player_error';
@@ -38,7 +44,7 @@ export type LoadContextResolver = (source: VideoSource) => PlayerLoadContext;
 export interface SyncEngineOptions {
 	clock: Clock;
 	player: Player;
-	transport: Pick<Transport, 'applyCommand' | 'claimHost' | 'getSnapshot'>;
+	transport: Pick<Transport, 'applyCommand' | 'claimHost'>;
 	roomId: string;
 	clockSync: ClockSync;
 	isHost: () => boolean;
@@ -99,7 +105,7 @@ export class SyncEngine {
 	private readonly clockSync: ClockSync;
 	private readonly isHost: () => boolean;
 	private readonly onNotice?: (notice: SyncNotice) => void;
-	private readonly echoGuard: EchoGuard;
+	private echoGuard: EchoGuard;
 	private readonly configForCurrentPlayer = (): SyncConfig =>
 		syncConfigFor(this.player.capabilities);
 
@@ -138,7 +144,10 @@ export class SyncEngine {
 		this.isHost = options.isHost;
 		this.onNotice = options.onNotice;
 		this.resolveLoadContext = options.resolveLoadContext ?? null;
-		this.echoGuard = new EchoGuard(options.clock);
+		this.echoGuard = new EchoGuard(
+			options.clock,
+			seekEchoToleranceFor(options.player.capabilities)
+		);
 		this.playerStatus = this.player.getStatus();
 		this.attachPlayer(this.player);
 	}
@@ -198,7 +207,8 @@ export class SyncEngine {
 		this.player = player;
 		this.player.setRate(NORMAL_RATE);
 		this.playerStatus = player.getStatus();
-		this.echoGuard.clear();
+		// Capabilities belong to the adapter, so a replaced player gets a fresh tolerance.
+		this.echoGuard = new EchoGuard(this.clock, seekEchoToleranceFor(player.capabilities));
 		this.attachPlayer(player);
 		this.softCorrectionActive = false;
 		this.cooldownUntilMs = 0;
@@ -398,36 +408,6 @@ export class SyncEngine {
 				if (!this.destroyed && !this.loadingSource) void this.tick(true);
 			}
 		}
-	}
-
-	/** Re-reads the room snapshot for a caller that reconnected or re-entered the room. */
-	async resync(): Promise<void> {
-		if (this.destroyed) return;
-		const t0 = this.clock.mono();
-		let raw: unknown;
-		try {
-			raw = await this.transport.getSnapshot(this.roomId);
-		} catch {
-			this.emitNotice('command_failed');
-			return;
-		}
-		const t1 = this.clock.mono();
-		const parsed = snapshotResultSchema.safeParse(raw);
-		if (!parsed.success) {
-			this.emitNotice('command_failed');
-			return;
-		}
-		const snapshot = parsed.data;
-		this.clockSync.addSample(t0, t1, snapshot.serverNowMs);
-		if ('ok' in snapshot) return;
-		// `applyState` intentionally ignores duplicates; reconnection relies on snapshot reconciliation.
-		// -1 lets a first snapshot for a brand-new room (version 0) through the version gate.
-		if (snapshot.state.version <= (this.state ? this.state.version : -1)) {
-			// A replayed snapshot can restore drift even when version is unchanged.
-			if (this.state?.version === snapshot.state.version) await this.tick(true);
-			return;
-		}
-		await this.applyState(snapshot.state);
 	}
 
 	/** Presence hint; correction status itself remains local and never blocks other clients. */
@@ -718,15 +698,29 @@ export class SyncEngine {
 		}
 	}
 
-	private playPlayer(): Promise<void> {
+	private async playPlayer(): Promise<void> {
 		this.echoGuard.register('play');
-		return this.player.play().catch((error: unknown) => {
-			// No echo can follow a failed call; an expectation left behind would swallow the
-			// user's next play for the whole echo window.
-			this.echoGuard.forget('play');
-			if (isNotAllowedError(error)) this.emitNotice('play_blocked');
-			else this.emitNotice('player_error');
+		let cancelTimeout: ClockCanceller = () => {};
+		const timedOut = new Promise<boolean>((resolve) => {
+			cancelTimeout = scheduleOnce(this.clock, PLAY_TIMEOUT_MS, () => resolve(true));
 		});
+		try {
+			// A hung media element or iframe can leave `play()` pending forever. Waiting on it
+			// would keep `tickRunning` set, freeze the state queue and strand the room in
+			// `syncing`, so the engine gives up and lets the next tick correct what it can.
+			await Promise.race([
+				this.player.play().catch((error: unknown) => {
+					// No echo can follow a failed call; an expectation left behind would swallow the
+					// user's next play for the whole echo window.
+					this.echoGuard.forget('play');
+					if (isNotAllowedError(error)) this.emitNotice('play_blocked');
+					else this.emitNotice('player_error');
+				}),
+				timedOut
+			]);
+		} finally {
+			cancelTimeout();
+		}
 	}
 
 	private pausePlayer(): void {

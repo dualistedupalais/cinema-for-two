@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { VideoSource } from '../protocol/schemas';
-import { describePlayerContract } from './contract.test-suite';
+import { describePlayerContract } from '../testing/player-contract';
 import {
 	VK_CAPABILITIES,
 	VkPlayer,

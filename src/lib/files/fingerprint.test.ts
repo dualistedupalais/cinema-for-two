@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { VideoSource } from '../protocol/schemas';
-import { computeFingerprint, matchFingerprint } from './fingerprint';
+import { computeFingerprint, FingerprintAbortedError, matchFingerprint } from './fingerprint';
 
 const MIB = 1024 * 1024;
 
@@ -110,6 +110,20 @@ describe('computeFingerprint', () => {
 		const baseHash = await computeFingerprint(fileOf(base));
 		expect(await computeFingerprint(fileOf(inFragment))).not.toBe(baseHash);
 		expect(await computeFingerprint(fileOf(betweenFragments))).toBe(baseHash);
+	});
+
+	it('stops reading between fragments when the caller aborts', async () => {
+		const file = fileOf(repeated(9 * MIB));
+		const slice = vi.spyOn(file, 'slice');
+		let checks = 0;
+
+		await expect(
+			computeFingerprint(file, () => {
+				checks += 1;
+				return checks > 2;
+			})
+		).rejects.toBeInstanceOf(FingerprintAbortedError);
+		expect(slice).toHaveBeenCalledTimes(2);
 	});
 
 	it('handles empty and tiny files', async () => {

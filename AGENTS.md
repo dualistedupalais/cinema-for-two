@@ -70,7 +70,7 @@ tests/e2e/          Playwright
 | `protocol` | `zod`; внутренние импорты `protocol` | `svelte`, `$app/*`, `@supabase/*`, `players`, DOM-API |
 | `sync` | `protocol`, `ports` | `svelte`, `$app/*`, `@supabase/*`, `players`, `transport`, DOM-API (кроме `performance`) |
 | `ports` | типы `protocol`; типы стандартной библиотеки | любые runtime-реализации |
-| `transport` | `protocol`, `ports`, `@supabase/supabase-js` | `sync`, `players`, `svelte` |
+| `transport` | `protocol`, `ports`, `@supabase/supabase-js`, типы `supabase/database.types` (type-only) | `sync`, `players`, `svelte` |
 | `players` | `protocol`, `ports`, `i18n`, DOM, `@videojs/html`, `@videojs/youtube-video`, `video.js` | `sync`, `transport`, `@supabase/*` |
 | `chat` | `protocol`; `svelte` (руны в `.svelte.ts`) | `sync`, `transport`, `players`, `$app/*`, `@supabase/*` |
 | `rooms` | `protocol`, `sync`, `transport`, `players`, `files`, `chat`, `ports`, `svelte` | `routes` |

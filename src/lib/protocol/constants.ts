@@ -11,6 +11,10 @@ export const SNAPSHOT_POLL_MS = 30_000;
 export const CLOCK_SAMPLES_ON_ENTRY = 3;
 /** Delay before repeating the subscribe → buffer → snapshot entry after a channel loss. */
 export const RECONNECT_RETRY_MS = 1000;
+/** The recovery delay doubles per failed attempt up to this cap. */
+export const RECONNECT_BACKOFF_MAX_MS = 30_000;
+/** Fraction shaved off the recovery delay at random so both clients do not retry in lockstep. */
+export const RECONNECT_JITTER_RATIO = 0.2;
 /**
  * A socket that died mid-subscribe can swallow the channel callback entirely, which used to
  * leave the entry waiting in `syncing` forever; after this the attempt fails and retries.
@@ -47,6 +51,8 @@ export const CHAT_FLOOD_WINDOW_MS = 10_000;
 /** Client-only memory cap: there is no chat history, so a long session must not grow forever. */
 export const CHAT_BUFFER_MAX = 200;
 export const PRESENCE_MIN_INTERVAL_MS = 6000;
+/** A failed presence track retries with doubling delays up to this cap. */
+export const PRESENCE_RETRY_MAX_MS = 60_000;
 
 /** Server caps both seek positions and local MP4 duration at 12 hours. */
 export const POSITION_MAX_SEC = 43_200;

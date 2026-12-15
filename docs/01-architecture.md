@@ -113,7 +113,7 @@ UI хоста ─► SyncEngine.enqueue(cmd) ─► Transport.rpc apply_room_com
 | Класс | Примеры | Поведение |
 |---|---|---|
 | Ожидаемые (результат) | `version_conflict`, `not_host`, `room_full`, `room_not_found`, `invalid_command` | Типизированный результат; понятное сообщение в UI |
-| Сетевые | Обрыв WebSocket, 429 анонимного входа | 429 при анонимном входе — escalation backoff `AUTH_RETRY_DELAYS_MS` (1/2/4 с); обрыв транспорта — повтор входа через `RECONNECT_RETRY_MS` (событие `online`/возврат вкладки ускоряет попытку); статус `reconnecting`; сообщение пользователю |
+| Сетевые | Обрыв WebSocket, 429 анонимного входа | 429 при анонимном входе — escalation backoff `AUTH_RETRY_DELAYS_MS` (1/2/4 с); обрыв транспорта — повтор входа с экспоненциальным backoff от `RECONNECT_RETRY_MS` до `RECONNECT_BACKOFF_MAX_MS` и джиттером (событие `online`/возврат вкладки ускоряет попытку); статус `reconnecting`; сообщение пользователю |
 | Плеер | Видео недоступно для встраивания, неподдерживаемый файл, эфир | Статус `error` у этого участника, остальных не затрагивает; подсказка в UI |
 | Программные | Нарушение инварианта | Локальный `reportError`, санитизация `/r/<token>` и secrets; **no external telemetry** |
 

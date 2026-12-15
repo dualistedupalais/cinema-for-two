@@ -1,4 +1,4 @@
-import { describePlayerContract } from '../players/contract.test-suite';
+import { describePlayerContract } from './player-contract';
 import type { VideoSource } from '../protocol/schemas';
 import { FakeClock } from './fake-clock';
 import { FakePlayer } from './fake-player';

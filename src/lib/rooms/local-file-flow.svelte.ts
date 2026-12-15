@@ -1,7 +1,7 @@
 import { MediaMetadataError, readMediaDuration } from '../files/duration';
 import { computeFingerprint, matchFingerprint } from '../files/fingerprint';
 import { LOCAL_MP4_SIZE_MAX_BYTES } from '../protocol/constants';
-import type { VideoSource } from '../protocol/schemas';
+import { videoSourceSchema, type VideoSource } from '../protocol/schemas';
 
 export type LocalFileStatus = 'none' | 'hashing' | 'mismatch' | 'loading' | 'ready' | 'error';
 
@@ -10,6 +10,7 @@ export type LocalFileErrorCode =
 	| 'empty_file'
 	| 'too_large'
 	| 'duration_invalid'
+	| 'name_too_long'
 	| 'invalid_media'
 	| 'hash_failed'
 	| 'publish_failed';
@@ -31,7 +32,7 @@ export interface LocalFileFlowOptions {
 	onPublish: (selection: LocalFileSelection, source: VideoSource) => void;
 	/** Feeds presence; called only when the status actually changes. */
 	onStatus: (status: LocalFileStatus) => void;
-	computeFingerprint?: (file: Blob) => Promise<string>;
+	computeFingerprint?: (file: Blob, shouldAbort?: () => boolean) => Promise<string>;
 	readDuration?: (file: Blob) => Promise<number>;
 }
 
@@ -99,7 +100,11 @@ export class LocalFileFlow {
 
 		this.#setStatus('hashing');
 		const [hashed, duration] = await Promise.allSettled([
-			(this.#options.computeFingerprint ?? computeFingerprint)(file),
+			(this.#options.computeFingerprint ?? computeFingerprint)(
+				file,
+				// A superseded selection must stop reading and hashing its abandoned file.
+				() => generation !== this.#generation
+			),
 			(this.#options.readDuration ?? readMediaDuration)(file)
 		]);
 		// A newer `select` or `dispose` owns the state now: the stale result must not touch it.
@@ -220,14 +225,23 @@ export class LocalFileFlow {
 		}
 
 		if (this.#options.isHost()) {
-			this.#setStatus('loading');
-			this.#options.onPublish(selection, {
+			const source: VideoSource = {
 				type: 'local_mp4',
 				fingerprint: selection.fingerprint,
 				name: selection.name,
 				size: selection.size,
 				durationSec: selection.durationSec
-			});
+			};
+			// The engine silently drops commands the schema rejects, which left the UI in
+			// `loading` forever; fail here while the error can still be shown.
+			const parsed = videoSourceSchema.safeParse(source);
+			if (!parsed.success) {
+				this.errorCode = sourceErrorCode(parsed.error.issues);
+				this.#setStatus('error');
+				return;
+			}
+			this.#setStatus('loading');
+			this.#options.onPublish(selection, parsed.data);
 			return;
 		}
 
@@ -252,4 +266,13 @@ export class LocalFileFlow {
 
 function sourceKey(source: VideoSource | null): string | null {
 	return source?.type === 'local_mp4' ? `${source.fingerprint}:${source.durationSec}` : null;
+}
+
+/** Maps a rejected source back to the field the file picker can explain. */
+function sourceErrorCode(issues: ReadonlyArray<{ path: PropertyKey[] }>): LocalFileErrorCode {
+	const has = (field: PropertyKey) => issues.some((issue) => issue.path[0] === field);
+	if (has('name')) return 'name_too_long';
+	if (has('durationSec')) return 'duration_invalid';
+	if (has('fingerprint')) return 'hash_failed';
+	return 'too_large';
 }
