@@ -6,6 +6,7 @@ import {
 import { z } from 'zod';
 import {
 	PRESENCE_MIN_INTERVAL_MS,
+	PRESENCE_RETRY_MAX_MS,
 	TRANSPORT_CONNECT_TIMEOUT_MS,
 	TRANSPORT_REQUEST_TIMEOUT_MS
 } from '../protocol/constants';
@@ -94,6 +95,8 @@ export class SupabaseTransport implements Transport {
 	#pendingPresence: PresenceMeta | null = null;
 	#presenceInFlight: RealtimeChannel | null = null;
 	#presenceTimer: ReturnType<typeof setTimeout> | null = null;
+	/** Consecutive failed presence tracks; the retry delay doubles from it. */
+	#presenceRetry = 0;
 	#dropped = new Set<string>();
 	#connectToken = 0;
 	#channelUp: Record<'state' | 'live', boolean> = { state: false, live: false };
@@ -199,6 +202,7 @@ export class SupabaseTransport implements Transport {
 		this.#clearPresenceTimer();
 		this.#pendingPresence = null;
 		this.#presenceInFlight = null;
+		this.#presenceRetry = 0;
 		this.#lastPresence = null;
 		this.#lastPresenceSentAt = null;
 		const channels = [this.#stateChannel, this.#liveChannel].filter(
@@ -251,7 +255,15 @@ export class SupabaseTransport implements Transport {
 		const channel = this.#liveChannel;
 		// Reject instead of resolving: ChatStore must not show a message that never left.
 		if (!channel) throw new Error('chat_channel_unavailable');
-		const status = await channel.send({ type: 'broadcast', event: 'chat', payload: parsed.value });
+		let status: string;
+		try {
+			// A dead socket can leave `send` pending forever; bound it like every RPC.
+			status = await this.#bounded(
+				channel.send({ type: 'broadcast', event: 'chat', payload: parsed.value })
+			);
+		} catch {
+			throw new Error('chat_send_failed');
+		}
 		if (status !== 'ok') throw new Error('chat_send_failed');
 	}
 
@@ -415,9 +427,17 @@ export class SupabaseTransport implements Transport {
 					this.#channelUp[label] = true;
 					if (label === 'live') {
 						// A socket rejoin loses server-side presence, so the same meta must be
-						// tracked again; the dedup only holds within one subscription.
+						// tracked again; the dedup only holds within one subscription. A quiet
+						// rejoin reports SUBSCRIBED without an intermediate error, so re-send
+						// here instead of waiting for the next local presence update.
+						const last = this.#lastPresence;
 						this.#lastPresence = null;
 						this.#lastPresenceSentAt = null;
+						if (last) {
+							this.#pendingPresence ??= { ...last };
+							this.#clearPresenceTimer();
+							this.#schedulePresenceFlush(0);
+						}
 					}
 					if (!settled) {
 						settled = true;
@@ -502,16 +522,23 @@ export class SupabaseTransport implements Transport {
 					await channel.track(meta);
 				} catch (error) {
 					if (this.#liveChannel === channel) {
-						// Keep the newest value (a newer pending update wins) and retry.
+						// Keep the newest value (a newer pending update wins) and retry with a
+						// doubling delay: a persistently failing `track` must not hammer every 6 s.
 						this.#pendingPresence ??= meta;
 						this.#lastPresenceSentAt = null;
-						this.#schedulePresenceFlush(PRESENCE_MIN_INTERVAL_MS);
+						const delay = Math.min(
+							PRESENCE_MIN_INTERVAL_MS * 2 ** this.#presenceRetry,
+							PRESENCE_RETRY_MAX_MS
+						);
+						this.#presenceRetry += 1;
+						this.#schedulePresenceFlush(delay);
 					}
 					throw error;
 				}
 				if (this.#liveChannel === channel) {
 					this.#lastPresence = { ...meta };
 					this.#lastPresenceSentAt = monoNow();
+					this.#presenceRetry = 0;
 				}
 			}
 		} finally {

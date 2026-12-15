@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseChatEvent, parsePresenceMeta, parseRoomCommand, parseStateEvent } from './parse';
+import { parseChatEvent, parsePresenceMeta, parseStateEvent } from './parse';
 
 const validState = {
 	version: 1,
@@ -87,32 +87,6 @@ describe('parsePresenceMeta and parseChatEvent', () => {
 			})
 		).toEqual({ ok: false, code: 'unknown_version' });
 		expect(parseChatEvent({ v: 1, text: 'no id' })).toEqual({
-			ok: false,
-			code: 'invalid_payload'
-		});
-	});
-});
-
-describe('parseRoomCommand', () => {
-	it('accepts known commands and flags unknown types separately', () => {
-		expect(parseRoomCommand({ type: 'seek', position: 12 })).toEqual({
-			ok: true,
-			value: { type: 'seek', position: 12 }
-		});
-		expect(parseRoomCommand({ type: 'rewind', position: 12 })).toEqual({
-			ok: false,
-			code: 'unknown_type'
-		});
-		expect(parseRoomCommand({ position: 12 })).toEqual({ ok: false, code: 'invalid_payload' });
-		expect(parseRoomCommand(null)).toEqual({ ok: false, code: 'invalid_payload' });
-	});
-
-	it('rejects invalid command payloads and extra keys', () => {
-		expect(parseRoomCommand({ type: 'seek', position: 43_201 })).toEqual({
-			ok: false,
-			code: 'invalid_payload'
-		});
-		expect(parseRoomCommand({ type: 'pause', position: 1, hijack: true })).toEqual({
 			ok: false,
 			code: 'invalid_payload'
 		});

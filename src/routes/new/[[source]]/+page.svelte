@@ -11,8 +11,7 @@
 	import CreateRoomForm from '#lib/components/room/create-room-form.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { isVkEnabled } from '#lib/players/flags';
-	import { parseVkUrl, parseYouTubeUrl } from '#lib/players/parse-url';
-	import type { VideoSource } from '#lib/protocol/schemas';
+	import { toVideoSource } from '#lib/players/parse-url';
 	import {
 		validateNickname,
 		type CreateRoomFormValue,
@@ -116,24 +115,10 @@
 		return `${ru.room.guestFallback} ${Math.floor(100 + Math.random() * 900)}`;
 	}
 
-	function parseLink(kind: LinkSourceKind, raw: string): VideoSource | null {
-		if (kind === 'youtube') {
-			const youtube = parseYouTubeUrl(raw);
-			return youtube.ok ? { type: 'youtube', videoId: youtube.value.videoId } : null;
-		}
-		const vk = parseVkUrl(raw);
-		if (!vk.ok) return null;
-		const { ownerId, videoId, hash } = vk.value;
-		// Only validated ids reach the room state; the pasted string itself never does.
-		return hash === undefined
-			? { type: 'vk', ownerId, videoId }
-			: { type: 'vk', ownerId, videoId, hash };
-	}
-
 	function handleLink(event: SubmitEvent): void {
 		event.preventDefault();
 		if (busy || linkKind === null) return;
-		const source = parseLink(linkKind, url.trim());
+		const source = toVideoSource(linkKind, url.trim());
 		if (source === null) {
 			urlError = ru.player.urlInvalid;
 			return;

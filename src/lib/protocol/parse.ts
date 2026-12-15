@@ -2,11 +2,9 @@ import { PROTOCOL_VERSION } from './constants';
 import {
 	chatEventSchema,
 	presenceMetaSchema,
-	roomCommandSchema,
 	stateEventSchema,
 	type ChatEvent,
 	type PresenceMeta,
-	type RoomCommand,
 	type StateEvent
 } from './schemas';
 
@@ -17,14 +15,6 @@ export type ProtocolParseErrorCode = 'unknown_version' | 'unknown_type' | 'inval
  * Unknown major versions and event types are dropped by the caller with a single log line.
  */
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; code: ProtocolParseErrorCode };
-
-const ROOM_COMMAND_TYPES: ReadonlySet<string> = new Set([
-	'play',
-	'pause',
-	'seek',
-	'set_source',
-	'transfer_host'
-]);
 
 function readVersion(input: unknown): ParseResult<number> {
 	if (typeof input !== 'object' || input === null || Array.isArray(input)) {
@@ -58,19 +48,4 @@ export function parsePresenceMeta(input: unknown): ParseResult<PresenceMeta> {
 
 export function parseChatEvent(input: unknown): ParseResult<ChatEvent> {
 	return parseVersioned(input, chatEventSchema);
-}
-
-export function parseRoomCommand(input: unknown): ParseResult<RoomCommand> {
-	if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-		return { ok: false, code: 'invalid_payload' };
-	}
-	const type = (input as { type?: unknown }).type;
-	if (typeof type !== 'string') {
-		return { ok: false, code: 'invalid_payload' };
-	}
-	if (!ROOM_COMMAND_TYPES.has(type)) {
-		return { ok: false, code: 'unknown_type' };
-	}
-	const parsed = roomCommandSchema.safeParse(input);
-	return parsed.success ? { ok: true, value: parsed.data } : { ok: false, code: 'invalid_payload' };
 }

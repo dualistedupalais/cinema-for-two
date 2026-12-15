@@ -16,6 +16,9 @@ export const RATE_SLOW = 1 - SOFT_RATE_DELTA;
 export const RATE_FAST = 1 + SOFT_RATE_DELTA;
 export const NORMAL_RATE = 1;
 
+/** A hung media element or iframe can leave `play()` pending forever; the engine stops waiting. */
+export const PLAY_TIMEOUT_MS = 5000;
+
 /** Computes correction thresholds from confirmed player capabilities. */
 export function syncConfigFor(capabilities: PlayerCapabilities): SyncConfig {
 	const timePrecisionSec =

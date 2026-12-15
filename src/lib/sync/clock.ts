@@ -1,7 +1,7 @@
 import type { Clock } from '../ports/clock';
 import { CLOCK_MAX_RTT_MS, CLOCK_SAMPLE_WINDOW } from './config';
 
-export interface ClockSample {
+interface ClockSample {
 	t0: number;
 	t1: number;
 	serverNowMs: number;

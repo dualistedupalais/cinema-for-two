@@ -297,6 +297,27 @@ describe('SupabaseTransport', () => {
 		await expect(transport.sendChat(event)).resolves.toBeUndefined();
 	});
 
+	it('gives up on a chat send that never settles', async () => {
+		const { transport, liveChannel } = await connected();
+		liveChannel.send = () => new Promise<string>(() => {});
+		const event: ChatEvent = {
+			v: PROTOCOL_VERSION,
+			id: '00000000-0000-4000-8000-0000000000c3',
+			nickname: 'Guest',
+			text: 'hello',
+			ts: 1
+		};
+
+		vi.useFakeTimers();
+		try {
+			const pending = expect(transport.sendChat(event)).rejects.toThrow('chat_send_failed');
+			await vi.advanceTimersByTimeAsync(TRANSPORT_REQUEST_TIMEOUT_MS);
+			await pending;
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('parses presence strictly and ignores a missing protocol version', async () => {
 		const { transport, liveChannel, drops } = await connected();
 		const presence: Record<string, unknown>[] = [];
@@ -490,6 +511,47 @@ describe('SupabaseTransport', () => {
 		await transport.trackPresence(meta);
 
 		expect(liveChannel.tracked).toEqual([meta, meta]);
+	});
+
+	it('re-tracks the last presence after a silent live re-subscribe', async () => {
+		const { transport, liveChannel } = await connected();
+		const meta = presenceMeta();
+		await transport.trackPresence(meta);
+		expect(liveChannel.tracked).toEqual([meta]);
+
+		vi.useFakeTimers();
+		try {
+			// The socket rejoined quietly: SUBSCRIBED with no intermediate error.
+			liveChannel.emit('SUBSCRIBED');
+			await vi.advanceTimersByTimeAsync(1);
+			expect(liveChannel.tracked).toEqual([meta, meta]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('backs off repeated presence failures instead of retrying every interval', async () => {
+		const { transport, liveChannel } = await connected();
+		const track = vi.fn(() => Promise.reject(new Error('down')));
+		liveChannel.track = track;
+
+		vi.useFakeTimers();
+		try {
+			await expect(transport.trackPresence(presenceMeta())).rejects.toThrow('down');
+			expect(track).toHaveBeenCalledTimes(1);
+
+			await vi.advanceTimersByTimeAsync(PRESENCE_MIN_INTERVAL_MS);
+			expect(track).toHaveBeenCalledTimes(2);
+
+			// The next retry waits twice as long, so the base interval is not enough...
+			await vi.advanceTimersByTimeAsync(PRESENCE_MIN_INTERVAL_MS);
+			expect(track).toHaveBeenCalledTimes(2);
+			// ...and the attempt lands once the doubled delay has passed.
+			await vi.advanceTimersByTimeAsync(PRESENCE_MIN_INTERVAL_MS);
+			expect(track).toHaveBeenCalledTimes(3);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('skips an identical presence update once it was sent', async () => {

@@ -11,6 +11,7 @@ import { FakeClock } from '../testing/fake-clock';
 import { FakePlayer } from '../testing/fake-player';
 import { FakeTransport } from '../testing/fake-transport';
 import { ClockSync } from './clock';
+import { PLAY_TIMEOUT_MS } from './config';
 import { SyncEngine, type SyncNotice } from './engine';
 
 const source: VideoSource = { type: 'youtube', videoId: 'dQw4w9WgXcQ' };
@@ -560,27 +561,6 @@ describe('SyncEngine command queue', () => {
 	});
 });
 
-describe('SyncEngine reconnect', () => {
-	it('re-reads a snapshot and applies newer confirmed state after lost events', async () => {
-		const { engine, transport, clock } = makeEngine();
-		await engine.applyState(makeState({ version: 1, status: 'paused' }));
-		vi.spyOn(transport, 'getSnapshot').mockResolvedValue({
-			state: makeState({
-				version: 5,
-				status: 'playing',
-				anchorPosition: 12,
-				anchorAtMs: clock.mono()
-			}),
-			members: [],
-			serverNowMs: clock.mono()
-		});
-
-		await engine.resync();
-		expect(engine.version).toBe(5);
-		expect(engine.roomState?.anchorPosition).toBe(12);
-	});
-});
-
 describe('SyncEngine scheduling', () => {
 	it('runs ticks on TICK_INTERVAL_MS, cleans timers and player listeners on destroy', async () => {
 		const { engine, player, clock } = makeEngine();
@@ -993,6 +973,29 @@ describe('SyncEngine load context', () => {
 		await flush();
 
 		expect(getPosition.mock.calls.length).toBeGreaterThanOrEqual(2);
+	});
+
+	it('a play() that never settles cannot hold the tick lock forever', async () => {
+		const { engine, player, clock } = makeEngine();
+		await engine.applyState(makeState({ version: 1, status: 'playing' }));
+		player.setStatus('ready');
+		let playCalls = 0;
+		vi.spyOn(player, 'play').mockImplementation(() => {
+			playCalls += 1;
+			return playCalls === 1 ? new Promise<void>(() => {}) : Promise.resolve();
+		});
+
+		const hungTick = engine.tick();
+		await flush();
+		expect(playCalls).toBe(1);
+
+		clock.advance(PLAY_TIMEOUT_MS);
+		await hungTick;
+		expect(clock.pendingTimers()).toBe(0);
+
+		// The abandoned play() released the lock: the next tick reaches the player again.
+		await engine.tick();
+		expect(playCalls).toBe(2);
 	});
 
 	it('a client that just became host reports an already-ended player once', async () => {

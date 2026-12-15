@@ -208,6 +208,40 @@ describe('RoomSession (FakeTransport)', () => {
 		expect(session.roomState?.anchorPosition).toBe(21);
 	});
 
+	it('backs off repeated recovery attempts instead of retrying every second', async () => {
+		const { clock, guestTransport, session } = await joinedGuestSession();
+		const connect = vi.spyOn(guestTransport, 'connect').mockRejectedValue(new Error('down'));
+
+		guestTransport.simulateDrop();
+		clock.advance(RECONNECT_RETRY_MS);
+		await flushMicrotasks();
+		expect(connect).toHaveBeenCalledTimes(1);
+
+		// The second delay is at least 2x the base minus jitter, so one base interval is short.
+		clock.advance(RECONNECT_RETRY_MS);
+		await flushMicrotasks();
+		expect(connect).toHaveBeenCalledTimes(1);
+
+		clock.advance(RECONNECT_RETRY_MS);
+		await flushMicrotasks();
+		expect(connect).toHaveBeenCalledTimes(2);
+
+		session.destroy();
+		await flushMicrotasks();
+	});
+
+	it('skips the entry clock burst on recovery when an estimate already exists', async () => {
+		const { clock, guestTransport, session } = await joinedGuestSession();
+		const samples = vi.spyOn(guestTransport, 'serverTimeMs');
+
+		guestTransport.simulateDrop();
+		clock.advance(RECONNECT_RETRY_MS);
+		await flushMicrotasks();
+
+		expect(session.status).toBe('online');
+		expect(samples).not.toHaveBeenCalled();
+	});
+
 	it('closes the session when the snapshot poll reports room_not_found', async () => {
 		const { clock, server, hostRoom, session } = await joinedGuestSession();
 
@@ -538,8 +572,37 @@ describe('RoomSession (FakeTransport)', () => {
 		});
 	});
 
-	it('leaves only when pagehide is not restorable from bfcache', async () => {
-		const { session, guestTransport } = await joinedGuestSession();
+	it('waits for a background state apply before enqueuing a command', async () => {
+		const { hostTransport, hostRoom, session } = await joinedGuestSession();
+		const engine = session.engine;
+		if (!engine) throw new Error('engine missing');
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		vi.spyOn(engine, 'applyState').mockReturnValue(gate);
+		const enqueue = vi.spyOn(engine, 'enqueue');
+
+		const hostResult = await hostTransport.applyCommand(hostRoom.roomId, 0, {
+			type: 'pause',
+			position: 3
+		});
+		expect(hostResult.ok).toBe(true);
+
+		const sent = session.sendCommand({ type: 'pause', position: 3 });
+		await flushMicrotasks();
+		expect(enqueue).not.toHaveBeenCalled();
+
+		release();
+		await sent;
+		expect(enqueue).toHaveBeenCalledTimes(1);
+
+		session.destroy();
+		await flushMicrotasks();
+	});
+
+	it('leaves and closes locally when pagehide is not restorable from bfcache', async () => {
+		const { clock, session, guestTransport } = await joinedGuestSession();
 		const leave = vi.spyOn(guestTransport, 'leaveRoom');
 
 		session.handlePageHide({ persisted: true } as PageTransitionEvent);
@@ -549,6 +612,13 @@ describe('RoomSession (FakeTransport)', () => {
 		session.handlePageHide({ persisted: false } as PageTransitionEvent);
 		await flushMicrotasks();
 		expect(leave).toHaveBeenCalledTimes(1);
+		// The membership is gone: a surviving page must not report not_member on the next poll.
+		expect(session.status).toBe('closed');
+		expect(session.errorCode).toBeNull();
+
+		clock.advance(SNAPSHOT_POLL_MS);
+		await flushMicrotasks();
+		expect(session.errorCode).toBeNull();
 	});
 
 	it('applies a load-context resolver set before the player is attached', async () => {

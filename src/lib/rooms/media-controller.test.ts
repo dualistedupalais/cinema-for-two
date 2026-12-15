@@ -122,6 +122,19 @@ describe('RoomMediaController', () => {
 		controller.detach();
 	});
 
+	it('destroys the old adapter when attached to a different host', async () => {
+		const { clock, session } = await hostRoom();
+		const { controller, players } = harness(session, clock);
+		controller.attach(fakeHost());
+		await controller.syncSource(LOCAL_SOURCE);
+		const destroy = vi.spyOn(players[0]!, 'destroy');
+
+		controller.attach(fakeHost());
+
+		expect(destroy).toHaveBeenCalledTimes(1);
+		controller.detach();
+	});
+
 	it('keeps one adapter while only the source value of the same type changes', async () => {
 		const { clock, session } = await hostRoom();
 		const { controller, created } = harness(session, clock);
@@ -254,6 +267,30 @@ describe('RoomMediaController', () => {
 		if (seek?.type !== 'seek') throw new Error('expected a seek command');
 		expect(seek.position).toBe(DURATION_SEC);
 		expect(applyCommand.mock.calls.at(-1)?.[0]).toBe(roomId);
+		controller.detach();
+	});
+
+	it('restarts from the end and moves the room even when play is refused', async () => {
+		const { clock, transport, session, roomId } = await hostRoom();
+		const { controller, players } = harness(session, clock);
+		await transport.applyCommand(roomId, 0, { type: 'set_source', source: LOCAL_SOURCE });
+		await transport.applyCommand(roomId, 1, { type: 'seek', position: DURATION_SEC });
+		await flushMicrotasks();
+		controller.attach(fakeHost());
+		await flushMicrotasks(40);
+		const player = players[0]!;
+		const play = vi
+			.spyOn(player, 'play')
+			.mockRejectedValue(new DOMException('blocked', 'NotAllowedError'));
+
+		await controller.togglePlay();
+
+		expect(play).toHaveBeenCalled();
+		expect(controller.playBlocked).toBe(true);
+		expect(player.calls.seek).toBeGreaterThanOrEqual(1);
+		clock.advance(SEEK_DEBOUNCE_MS);
+		await flushMicrotasks();
+		expect(session.roomState?.anchorPosition).toBe(0);
 		controller.detach();
 	});
 

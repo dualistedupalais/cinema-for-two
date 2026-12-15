@@ -4,6 +4,8 @@ import type { Clock } from '../ports/clock';
 import {
 	CLOCK_SAMPLES_ON_ENTRY,
 	PROTOCOL_VERSION,
+	RECONNECT_BACKOFF_MAX_MS,
+	RECONNECT_JITTER_RATIO,
 	RECONNECT_RETRY_MS,
 	SNAPSHOT_FAILURES_BEFORE_RECOVER,
 	SNAPSHOT_POLL_MS
@@ -92,6 +94,7 @@ export class RoomSession {
 	#destroyed = false;
 	#connectGeneration = 0;
 	#recoveryCancel: (() => void) | null = null;
+	#recoveryAttempt = 0;
 	#recoverInFlight = false;
 	#snapshotTickRunning = false;
 	#snapshotPollToken = 0;
@@ -103,6 +106,8 @@ export class RoomSession {
 	#e2eHookInstalled = false;
 	/** Set while a freshly created engine is applying the confirmed state. */
 	#engineInit: Promise<void> | null = null;
+	/** Set while a background apply of a live state event is still in flight. */
+	#backgroundApply: Promise<void> | null = null;
 	#onNotice?: (notice: SyncNotice | 'room_not_found' | 'room_closed') => void;
 	#onStateApplied?: (state: RoomState) => void;
 
@@ -320,6 +325,9 @@ export class RoomSession {
 			if (existing) {
 				// No `await` on the common path: a seek must schedule its debounce synchronously.
 				if (this.#engineInit) await this.#engineInit;
+				// A broadcast just applied to `roomState` may still be in flight in the engine;
+				// sending now would read a stale version and lose the command to version_conflict.
+				if (this.#backgroundApply) await this.#backgroundApply;
 				await existing.enqueue(command);
 				return { ok: true };
 			}
@@ -412,8 +420,21 @@ export class RoomSession {
 	handlePageHide(event: PageTransitionEvent): void {
 		// bfcache keeps the page restorable: leaving would delete the membership and make
 		// the "back" navigation land on a closed room.
-		if (event.persisted) return;
+		if (event.persisted || this.#destroyed || !this.roomId) return;
 		this.leaveBestEffort();
+		// The membership is gone server-side. If the page is not actually unloaded (a
+		// cancelled navigation, history restore), the next snapshot would report
+		// not_member and close the room as an error; stop the session cleanly now.
+		this.#closeAfterPageHide();
+	}
+
+	#closeAfterPageHide(): void {
+		// Invalidate any in-flight entry or poll first: it must not revive the session.
+		this.#connectGeneration += 1;
+		this.#cleanupLive();
+		this.status = 'closed';
+		this.#uninstallE2EHook();
+		void this.#transport.disconnect().catch(() => {});
 	}
 
 	/**
@@ -431,9 +452,11 @@ export class RoomSession {
 		void this.#pollSnapshot(this.roomId, this.#connectGeneration);
 	}
 
-	async #enterLive(roomId: string): Promise<void> {
+	async #enterLive(roomId: string, recovering = false): Promise<void> {
 		const generation = ++this.#connectGeneration;
 		this.#destroyed = false;
+		// A recovery keeps its attempt count so the delay can grow; a fresh entry starts over.
+		if (!recovering) this.#recoveryAttempt = 0;
 		this.status = 'syncing';
 		this.errorCode = null;
 		this.#snapshotFailures = 0;
@@ -486,7 +509,7 @@ export class RoomSession {
 		}
 		if (this.#destroyed || generation !== this.#connectGeneration) return;
 
-		await this.#syncSnapshotAndFlush(roomId, generation);
+		await this.#syncSnapshotAndFlush(roomId, generation, recovering);
 	}
 
 	/**
@@ -526,16 +549,29 @@ export class RoomSession {
 	#applyInBackground(state: RoomState): void {
 		const engine = this.#engine;
 		if (!engine) return;
-		void engine.applyState(state).catch(() => {
+		const apply = engine.applyState(state).catch(() => {
 			if (this.#destroyed || this.status === 'closed') return;
 			this.errorCode = 'player_error';
 		});
+		// A later apply supersedes the reference; the engine still applies them in order.
+		this.#backgroundApply = apply;
+		void apply.finally(() => {
+			if (this.#backgroundApply === apply) this.#backgroundApply = null;
+		});
 	}
 
-	async #syncSnapshotAndFlush(roomId: string, generation: number): Promise<void> {
+	async #syncSnapshotAndFlush(
+		roomId: string,
+		generation: number,
+		recovering = false
+	): Promise<void> {
 		if (this.#destroyed || generation !== this.#connectGeneration) return;
-		await this.#calibrateClock(generation);
-		if (this.#destroyed || generation !== this.#connectGeneration) return;
+		// docs/02-protocol.md §6.2: a few back-to-back measurements on entry. A recovery
+		// already has an estimate, and its snapshot below is one more sample.
+		if (!recovering || !this.#clockSync.hasEstimate()) {
+			await this.#calibrateClock(generation);
+			if (this.#destroyed || generation !== this.#connectGeneration) return;
+		}
 
 		const t0 = this.#clock.mono();
 		let raw: SnapshotResult;
@@ -600,6 +636,7 @@ export class RoomSession {
 		}
 
 		this.status = 'online';
+		this.#recoveryAttempt = 0;
 		this.#cancelRecovery();
 		this.#startSnapshotPoll(roomId, generation);
 		this.#sendPresence();
@@ -677,12 +714,19 @@ export class RoomSession {
 	/** One-shot retry so a lost channel re-enters through subscribe → snapshot (docs/01 §5.5). */
 	#scheduleRecover(): void {
 		if (this.#destroyed || this.#recoveryCancel || !this.roomId) return;
+		const base = Math.min(
+			RECONNECT_RETRY_MS * 2 ** this.#recoveryAttempt,
+			RECONNECT_BACKOFF_MAX_MS
+		);
+		this.#recoveryAttempt += 1;
+		// Jitter only shortens the delay, so a retry never waits longer than the cap.
+		const delay = Math.max(1, base - base * RECONNECT_JITTER_RATIO * Math.random());
 		let cancel = () => {};
 		cancel = this.#clock.schedule(() => {
 			cancel();
 			if (this.#recoveryCancel === cancel) this.#recoveryCancel = null;
 			void this.#recover();
-		}, RECONNECT_RETRY_MS);
+		}, delay);
 		this.#recoveryCancel = cancel;
 	}
 
@@ -698,7 +742,7 @@ export class RoomSession {
 		this.#cancelRecovery();
 		this.status = 'reconnecting';
 		try {
-			await this.#enterLive(this.roomId);
+			await this.#enterLive(this.roomId, true);
 		} catch {
 			// #enterLive reports failures through status; the retry timer keeps trying.
 		} finally {
@@ -819,6 +863,7 @@ export class RoomSession {
 		this.#snapshotPollToken += 1;
 		this.#snapshotTickRunning = false;
 		this.#snapshotFailures = 0;
+		this.#backgroundApply = null;
 		this.#engine?.destroy();
 		this.#engine = null;
 	}

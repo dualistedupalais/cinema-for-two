@@ -4,6 +4,8 @@
  * URL: only validated parts cross this boundary.
  */
 
+import type { VideoSource } from '../protocol/schemas';
+
 export type YouTubeUrlErrorCode =
 	'empty' | 'too_long' | 'unsupported_url' | 'unsupported_host' | 'invalid_id';
 
@@ -158,4 +160,21 @@ export function parseVkUrl(input: string): VkUrlResult {
 	return hash
 		? { ok: true, value: { ownerId, videoId, hash } }
 		: { ok: true, value: { ownerId, videoId } };
+}
+
+/**
+ * Maps a pasted link to the room source it names. Both entry points (new room
+ * and the in-room queue) share this one mapping; `null` means the link is invalid.
+ */
+export function toVideoSource(kind: 'youtube' | 'vk', raw: string): VideoSource | null {
+	if (kind === 'youtube') {
+		const parsed = parseYouTubeUrl(raw);
+		return parsed.ok ? { type: 'youtube', videoId: parsed.value.videoId } : null;
+	}
+	const parsed = parseVkUrl(raw);
+	if (!parsed.ok) return null;
+	const { ownerId, videoId, hash } = parsed.value;
+	return hash === undefined
+		? { type: 'vk', ownerId, videoId }
+		: { type: 'vk', ownerId, videoId, hash };
 }

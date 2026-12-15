@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { readMediaDuration } from '#lib/files/duration';
 	import { computeFingerprint } from '#lib/files/fingerprint';
 	import { ru } from '#lib/i18n/ru';
 	import { createPlayer } from '#lib/players/factory';
 	import type { Player, PlayerStatus } from '#lib/ports/player';
 	import type { VideoSource } from '#lib/protocol/schemas';
-
-	const METADATA_TIMEOUT_MS = 10_000;
 
 	let playerHost: HTMLDivElement;
 	let player = $state.raw<Player | null>(null);
@@ -31,37 +30,6 @@
 		seekValue = 0;
 	}
 
-	function readDuration(file: File): Promise<number> {
-		return new Promise<number>((resolve, reject) => {
-			const url = URL.createObjectURL(file);
-			const probe = document.createElement('video');
-			let timer: number | undefined;
-			const finish = (): void => {
-				if (timer !== undefined) window.clearTimeout(timer);
-				URL.revokeObjectURL(url);
-				probe.removeAttribute('src');
-				probe.load();
-			};
-			probe.preload = 'metadata';
-			probe.onloadedmetadata = () => {
-				const duration = probe.duration;
-				finish();
-				if (Number.isFinite(duration) && duration > 0) resolve(duration);
-				else reject(new Error('invalid_duration'));
-			};
-			probe.onerror = () => {
-				finish();
-				reject(new Error('invalid_media'));
-			};
-			// Metadata events are not guaranteed for every corrupt container.
-			timer = window.setTimeout(() => {
-				finish();
-				reject(new Error('metadata_timeout'));
-			}, METADATA_TIMEOUT_MS);
-			probe.src = url;
-		});
-	}
-
 	async function handleFile(event: Event): Promise<void> {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0] ?? null;
@@ -83,7 +51,7 @@
 			const nextFingerprint = await computeFingerprint(file);
 			if (generation !== fileGeneration) return;
 			fingerprint = nextFingerprint;
-			const nextDuration = await readDuration(file);
+			const nextDuration = await readMediaDuration(file);
 			if (generation !== fileGeneration) return;
 			durationSec = nextDuration;
 		} catch {

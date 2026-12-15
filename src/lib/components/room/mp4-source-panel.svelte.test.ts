@@ -62,6 +62,19 @@ describe('Mp4SourcePanel', () => {
 		expect(screen.getByTestId('mp4-retry').query()).not.toBeNull();
 	});
 
+	it('explains an over-long file name', async () => {
+		const flow = makeFlow();
+		flow.status = 'error';
+		flow.errorCode = 'name_too_long';
+		const screen = await render(Mp4SourcePanel, {
+			controller: makeController(flow),
+			sourceType: null
+		});
+
+		const panel = screen.getByTestId('mp4-panel').element();
+		expect(panel.textContent ?? '').toContain(ru.player.fileNameTooLong);
+	});
+
 	it('passes the picked file to the flow', async () => {
 		const flow = makeFlow();
 		const select = vi.spyOn(flow, 'select').mockResolvedValue(undefined);

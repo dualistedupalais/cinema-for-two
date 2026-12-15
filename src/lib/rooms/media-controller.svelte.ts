@@ -10,12 +10,17 @@ import { LocalFileFlow } from './local-file-flow.svelte';
 import { POSITION_TICK_MS } from './media-config';
 import type { RoomSession } from './session.svelte';
 
+/** A refused autoplay rejects with `NotAllowedError`; anything else is a real adapter failure. */
+function isNotAllowedError(error: unknown): boolean {
+	return error instanceof Error && error.name === 'NotAllowedError';
+}
+
 export interface MediaControllerOptions {
 	clock?: Clock;
 	/** Test seam; the default builds the real adapter for the source type. */
 	createAdapter?: (source: VideoSource, host: HTMLElement) => Promise<Player>;
 	/** Test seam: hashing a file and probing its duration need a real browser. */
-	computeFingerprint?: (file: Blob) => Promise<string>;
+	computeFingerprint?: (file: Blob, shouldAbort?: () => boolean) => Promise<string>;
 	readDuration?: (file: Blob) => Promise<number>;
 }
 
@@ -95,6 +100,8 @@ export class RoomMediaController {
 	/** Idempotent: mounts the display ticker and picks up a source that arrived first. */
 	attach(host: HTMLElement): void {
 		if (this.#host === host) return;
+		// A different stage owns the adapter now; the old one must not keep playing or listening.
+		if (this.#host !== null) this.detach();
 		this.#host = host;
 		// `detach` clears the resolver; a re-attached stage must get its file back.
 		this.#session.setLoadContextResolver(this.#resolveLoadContext);
@@ -178,11 +185,20 @@ export class RoomMediaController {
 		// Playing from the very end would end again immediately: restart the player, whose
 		// seek/play events reach the room through the normal host path.
 		if (this.durationSec !== null && position >= this.durationSec - 1) {
-			if (this.#adapter) {
-				this.#adapter.seek(0);
-				await this.#adapter.play();
-			} else {
+			const adapter = this.#adapter;
+			if (adapter === null) {
 				await this.#session.sendCommand({ type: 'play', position: 0 });
+				return;
+			}
+			adapter.seek(0);
+			try {
+				await adapter.play();
+				this.playBlocked = false;
+			} catch (error) {
+				if (isNotAllowedError(error)) this.playBlocked = true;
+				else this.#setAdapterError(error);
+				// The refused play never reaches the room, so the anchor would stay at the end.
+				await this.#session.sendCommand({ type: 'seek', position: 0 });
 			}
 			return;
 		}

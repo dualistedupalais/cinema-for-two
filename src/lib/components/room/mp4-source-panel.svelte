@@ -33,6 +33,8 @@
 				return ru.player.fileEmpty;
 			case 'too_large':
 				return ru.player.fileTooLarge;
+			case 'name_too_long':
+				return ru.player.fileNameTooLong;
 			case 'duration_invalid':
 				return ru.player.fileDurationInvalid;
 			case 'invalid_media':

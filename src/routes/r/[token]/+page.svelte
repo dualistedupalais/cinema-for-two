@@ -22,7 +22,7 @@
 	import type { RoomSession, RoomSessionStatus } from '#lib/rooms/session.svelte';
 	import { isAnonymousDisabledError, isRateLimitError } from '#lib/supabase/client';
 	import { isVkEnabled } from '#lib/players/flags';
-	import { parseVkUrl, parseYouTubeUrl } from '#lib/players/parse-url';
+	import { toVideoSource } from '#lib/players/parse-url';
 	import type { VideoSource } from '#lib/protocol/schemas';
 	import { z } from 'zod';
 	import { entryErrorMessage, noticeMessage } from '../../room-errors';
@@ -214,10 +214,14 @@
 		title: z.string().min(1).optional()
 	});
 
+	/** The title is a nicety; a hanging oEmbed request must not outlive the page. */
+	const OEMBED_TIMEOUT_MS = 5000;
+
 	async function fetchYouTubeTitle(videoId: string): Promise<string | null> {
 		try {
 			const response = await fetch(
-				`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&format=json`
+				`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&format=json`,
+				{ signal: AbortSignal.timeout(OEMBED_TIMEOUT_MS) }
 			);
 			if (!response.ok) return null;
 			const parsed = youtubeOEmbedSchema.safeParse(await response.json());
@@ -271,34 +275,12 @@
 	}
 
 	async function addQueueLink(kind: 'youtube' | 'vk'): Promise<void> {
-		const raw = queueUrl.trim();
-		let source: VideoSource;
-		let videoId: string | null = null;
-
-		if (kind === 'youtube') {
-			const parsed = parseYouTubeUrl(raw);
-			if (!parsed.ok) {
-				queueError = ru.player.urlInvalid;
-				return;
-			}
-			videoId = parsed.value.videoId;
-			source = { type: 'youtube', videoId };
-		} else {
-			const parsed = parseVkUrl(raw);
-			if (!parsed.ok) {
-				queueError = ru.player.urlInvalid;
-				return;
-			}
-			source =
-				parsed.value.hash === undefined
-					? { type: 'vk', ownerId: parsed.value.ownerId, videoId: parsed.value.videoId }
-					: {
-							type: 'vk',
-							ownerId: parsed.value.ownerId,
-							videoId: parsed.value.videoId,
-							hash: parsed.value.hash
-						};
+		const source = toVideoSource(kind, queueUrl.trim());
+		if (source === null) {
+			queueError = ru.player.urlInvalid;
+			return;
 		}
+		const videoId = source.type === 'youtube' ? source.videoId : null;
 
 		const id = crypto.randomUUID();
 		queueItems = [
@@ -315,7 +297,8 @@
 		queueUrl = '';
 		if (videoId !== null) {
 			void fetchYouTubeTitle(videoId).then((resolved) => {
-				if (!resolved) return;
+				// The page may already be gone: never touch state after unmount.
+				if (disposed || !resolved) return;
 				queueItems = queueItems.map((item) =>
 					item.id === id ? { ...item, title: resolved } : item
 				);

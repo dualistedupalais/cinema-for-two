@@ -1,10 +1,31 @@
+import type { PlayerCapabilities } from '../ports/player';
 import {
 	ECHO_WINDOW_MS,
 	SEEK_ECHO_TOLERANCE_SEC,
 	SEEK_ECHO_WINDOW_MS
 } from '../protocol/constants';
 
-export type EchoEvent = 'play' | 'pause' | 'seeked';
+type EchoEvent = 'play' | 'pause' | 'seeked';
+
+/** Below this precision a seek confirmation is exact enough to match tightly. */
+const PRECISE_TIME_SEC = 0.05;
+/** Never match tighter than this: even an exact player may report a rounded position. */
+const MIN_SEEK_ECHO_TOLERANCE_SEC = 0.25;
+
+/**
+ * A precise player (or one with a reliable seek event) confirms its own seek within a
+ * fraction of a second. The wide coarse-player tolerance would otherwise swallow a real
+ * user seek that lands near a recent correction.
+ */
+export function seekEchoToleranceFor(capabilities: PlayerCapabilities): number {
+	const precisionSec = Number.isFinite(capabilities.timePrecisionSec)
+		? Math.max(0, capabilities.timePrecisionSec)
+		: 0;
+	if (precisionSec <= PRECISE_TIME_SEC || capabilities.reliableSeekEvent) {
+		return Math.max(MIN_SEEK_ECHO_TOLERANCE_SEC, 2 * precisionSec);
+	}
+	return SEEK_ECHO_TOLERANCE_SEC;
+}
 
 interface EchoExpectation {
 	event: EchoEvent;
@@ -21,7 +42,10 @@ interface EchoExpectation {
 export class EchoGuard {
 	private readonly expectations: EchoExpectation[] = [];
 
-	constructor(private readonly clock: { mono(): number }) {}
+	constructor(
+		private readonly clock: { mono(): number },
+		private readonly seekToleranceSec: number
+	) {}
 
 	register(event: EchoEvent): void {
 		this.prune();
@@ -50,7 +74,7 @@ export class EchoGuard {
 			(expectation) =>
 				expectation.event === 'seeked' &&
 				(expectation.position === undefined ||
-					Math.abs(position - expectation.position) <= SEEK_ECHO_TOLERANCE_SEC)
+					Math.abs(position - expectation.position) <= this.seekToleranceSec)
 		);
 	}
 

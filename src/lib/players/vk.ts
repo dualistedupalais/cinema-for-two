@@ -93,33 +93,42 @@ let vkApiPromise: Promise<VkApi> | null = null;
  */
 export function loadVkApi(): Promise<VkApi> {
 	if (vkApiPromise) return vkApiPromise;
-	vkApiPromise = new Promise<VkApi>((resolve, reject) => {
+	const promise = new Promise<VkApi>((resolve, reject) => {
 		const existing = vkGlobal();
 		if (existing?.VideoPlayer) {
 			resolve(existing);
 			return;
 		}
 		const script = document.createElement('script');
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		// A hung download never fires load/error: settle the promise so a waiting
+		// #attach can fail the load instead of hanging on the removed script.
+		const fail = (error: Error): void => {
+			if (timer !== null) clearTimeout(timer);
+			timer = null;
+			// A retry may already have replaced the cache entry; only clear our own.
+			if (vkApiPromise === promise) vkApiPromise = null;
+			script.remove();
+			reject(error);
+		};
 		script.src = VK_SCRIPT_URL;
 		script.async = true;
 		script.onload = () => {
 			const api = vkGlobal();
 			if (api?.VideoPlayer) {
+				if (timer !== null) clearTimeout(timer);
+				timer = null;
 				resolve(api);
 			} else {
-				vkApiPromise = null;
-				script.remove();
-				reject(new Error('VK VideoPlayer API is unavailable'));
+				fail(new Error('VK VideoPlayer API is unavailable'));
 			}
 		};
-		script.onerror = () => {
-			vkApiPromise = null;
-			script.remove();
-			reject(new Error('VK player script failed to load'));
-		};
+		script.onerror = () => fail(new Error('VK player script failed to load'));
+		timer = setTimeout(() => fail(new Error('VK player script timed out')), VK_INIT_TIMEOUT_MS);
 		document.head.appendChild(script);
 	});
-	return vkApiPromise;
+	vkApiPromise = promise;
+	return promise;
 }
 
 /** Builds the widget URL from validated parts; the raw user string never reaches it. */

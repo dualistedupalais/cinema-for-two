@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MediaMetadataError } from '../files/duration';
-import { LOCAL_MP4_SIZE_MAX_BYTES } from '../protocol/constants';
+import { LOCAL_MP4_DURATION_MAX_SEC, LOCAL_MP4_SIZE_MAX_BYTES } from '../protocol/constants';
 import type { VideoSource } from '../protocol/schemas';
 import {
 	LocalFileFlow,
@@ -32,7 +32,7 @@ function mp4(bytes = 16, name = 'movie.mp4'): File {
 interface HarnessOptions {
 	source?: VideoSource | null;
 	host?: boolean;
-	fingerprint?: (file: Blob) => Promise<string>;
+	fingerprint?: (file: Blob, shouldAbort?: () => boolean) => Promise<string>;
 	duration?: (file: Blob) => Promise<number>;
 }
 
@@ -105,6 +105,24 @@ describe('LocalFileFlow', () => {
 			size: 32,
 			durationSec: DURATION_SEC
 		});
+	});
+
+	it('rejects a file the source schema would drop instead of publishing it', async () => {
+		const long = harness({
+			host: true,
+			duration: () => Promise.resolve(LOCAL_MP4_DURATION_MAX_SEC + 1)
+		});
+		await long.flow.select(mp4());
+		expect(long.published).toHaveLength(0);
+		expect(long.flow.errorCode).toBe('duration_invalid');
+		expect(long.flow.status).toBe('error');
+
+		const longName = harness({ host: true });
+		// 128 Cyrillic letters are 256 UTF-8 bytes: under the character cap, over the byte cap.
+		await longName.flow.select(mp4(16, `${'я'.repeat(128)}.mp4`));
+		expect(longName.published).toHaveLength(0);
+		expect(longName.flow.errorCode).toBe('name_too_long');
+		expect(longName.flow.status).toBe('error');
 	});
 
 	it('drops the pick of a guest when there is no room source', async () => {
@@ -263,6 +281,22 @@ describe('LocalFileFlow', () => {
 		expect(flow.selection?.name).toBe('fast.mp4');
 		expect(flow.status).toBe('mismatch');
 		expect(applied).toHaveLength(0);
+	});
+
+	it('passes an abort check that turns true when the selection is superseded', () => {
+		const checks: Array<() => boolean> = [];
+		const { flow } = harness({
+			fingerprint: (_file, shouldAbort) => {
+				if (shouldAbort) checks.push(shouldAbort);
+				return new Promise<string>(() => {});
+			}
+		});
+
+		void flow.select(mp4(8, 'slow.mp4'));
+		expect(checks[0]?.()).toBe(false);
+
+		void flow.select(mp4(8, 'fast.mp4'));
+		expect(checks[0]?.()).toBe(true);
 	});
 
 	it('ignores a hash that finishes after dispose', async () => {

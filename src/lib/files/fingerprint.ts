@@ -15,13 +15,22 @@ function toHex(buffer: ArrayBuffer): string {
 	return hex;
 }
 
+/** Thrown when `shouldAbort` turns true mid-hash: the partial digest is meaningless. */
+export class FingerprintAbortedError extends Error {
+	constructor() {
+		super('fingerprint aborted');
+		this.name = 'FingerprintAbortedError';
+	}
+}
+
 /**
  * Fingerprints a local file so both participants can confirm they selected the same
  * video. Files up to 8 MiB are hashed in full; larger files contribute eight 1 MiB
  * fragments at equal distances from the first byte to the last one, so memory stays
  * bounded and the result is deterministic. The file name is intentionally excluded.
+ * `shouldAbort` is polled between fragments so a superseded file stops being read.
  */
-export async function computeFingerprint(file: Blob): Promise<string> {
+export async function computeFingerprint(file: Blob, shouldAbort?: () => boolean): Promise<string> {
 	const size = file.size;
 	const header = new TextEncoder().encode(`size:${size};`);
 	const ranges: Array<readonly [number, number]> = [];
@@ -43,10 +52,12 @@ export async function computeFingerprint(file: Blob): Promise<string> {
 	bytes.set(header, 0);
 	let offset = header.byteLength;
 	for (const [start, end] of ranges) {
+		if (shouldAbort?.()) throw new FingerprintAbortedError();
 		const fragment = new Uint8Array(await file.slice(start, end).arrayBuffer());
 		bytes.set(fragment, offset);
 		offset += fragment.byteLength;
 	}
+	if (shouldAbort?.()) throw new FingerprintAbortedError();
 
 	const digest = await crypto.subtle.digest('SHA-256', bytes);
 	return toHex(digest);
