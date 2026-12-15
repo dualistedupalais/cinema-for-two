@@ -2,6 +2,7 @@ import '@videojs/html/media/youtube-video';
 import type { YouTubeSource } from '@videojs/youtube-video';
 import { ru } from '../i18n/ru';
 import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '../ports/player';
+import { isNotAllowedError } from '../protocol/guards';
 import type { VideoSource } from '../protocol/schemas';
 import {
 	DURATION_WAIT_TIMEOUT_MS,
@@ -98,14 +99,6 @@ type ListenerMap = {
 interface PendingLoad {
 	resolve: () => void;
 	reject: (error: Error) => void;
-}
-
-function isNotAllowedError(error: unknown): boolean {
-	return (
-		typeof error === 'object' &&
-		error !== null &&
-		(error as { name?: unknown }).name === 'NotAllowedError'
-	);
 }
 
 function youtubeErrorCode(error: MediaErrorLike | null): number | null {

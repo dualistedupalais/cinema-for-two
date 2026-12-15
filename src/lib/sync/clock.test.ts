@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../testing/fake-clock';
 import { ClockSync } from './clock';
-import { CLOCK_MAX_RTT_MS } from './config';
+import { CLOCK_MAX_RTT_MS, CLOCK_SAMPLE_MAX_AGE_MS } from './config';
 
 function addSample(clockSync: ClockSync, t0: number, rttMs: number, offsetMs: number): void {
 	const t1 = t0 + rttMs;
@@ -73,6 +73,15 @@ describe('ClockSync', () => {
 
 		expect(sync.currentRttMs()).toBe(2);
 		expect(sync.currentOffsetMs()).toBe(200);
+	});
+
+	it('drops samples older than the max age when a new one arrives', () => {
+		const sync = new ClockSync(new FakeClock());
+		addSample(sync, 0, 50, 1000);
+		addSample(sync, CLOCK_SAMPLE_MAX_AGE_MS + 1000, 400, 7000);
+
+		expect(sync.currentRttMs()).toBe(400);
+		expect(sync.currentOffsetMs()).toBe(7000);
 	});
 
 	it('switches offset after a server clock jump', () => {

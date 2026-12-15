@@ -38,6 +38,8 @@ export class ChatStore {
 	readonly #createId: () => string;
 	/** Send timestamps inside the client rate window. */
 	#sentAt: number[] = [];
+	/** Sends awaiting the transport; they count towards the rate limit so parallel calls cannot exceed it. */
+	#inFlight = 0;
 	/**
 	 * Accepted messages inside the flood window, regardless of sender. Nicknames come from
 	 * the unauthenticated payload, so a per-nickname bucket would let anyone mute a chosen
@@ -69,7 +71,9 @@ export class ChatStore {
 		// consume a slot and turn a retry into `rate_limited`.
 		const sentRecently = this.#inWindow(this.#sentAt, now, CHAT_RATE_WINDOW_MS);
 		this.#sentAt = sentRecently;
-		if (sentRecently.length >= CHAT_RATE_MAX) return { ok: false, code: 'rate_limited' };
+		if (sentRecently.length + this.#inFlight >= CHAT_RATE_MAX) {
+			return { ok: false, code: 'rate_limited' };
+		}
 
 		const parsed = parseChatEvent({
 			v: PROTOCOL_VERSION,
@@ -80,10 +84,13 @@ export class ChatStore {
 		});
 		if (!parsed.ok) return { ok: false, code: 'too_long' };
 
+		this.#inFlight += 1;
 		try {
 			await this.#send(parsed.value);
 		} catch {
 			return { ok: false, code: 'send_failed' };
+		} finally {
+			this.#inFlight -= 1;
 		}
 		this.#sentAt = [...this.#sentAt, now];
 		// Broadcast has `self: false`, so the sender shows its own message locally.
@@ -115,6 +122,7 @@ export class ChatStore {
 		this.messages = [];
 		this.#sentAt = [];
 		this.#receivedAt = [];
+		this.#inFlight = 0;
 	}
 
 	#append(event: ChatEvent): void {
