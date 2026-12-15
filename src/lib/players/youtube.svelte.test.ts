@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { YouTubeSource } from '@videojs/youtube-video';
 import type { VideoSource } from '../protocol/schemas';
-import { describePlayerContract } from './contract.test-suite';
+import { describePlayerContract } from '../testing/player-contract';
 import {
 	YOUTUBE_CAPABILITIES,
 	YouTubePlayer,

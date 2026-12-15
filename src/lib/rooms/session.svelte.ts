@@ -48,6 +48,8 @@ export interface RoomSessionOptions {
 	nickname: string;
 	/** Optional hook for UI notices. */
 	onNotice?: (notice: SyncNotice | 'room_not_found' | 'room_closed') => void;
+	/** Optional sink for swallowed transport/sync failures (the route wires it to local reporting). */
+	onError?: (error: unknown) => void;
 	/** Test/diagnostic hook; do not use for product logic. */
 	onStateApplied?: (state: RoomState) => void;
 }
@@ -109,6 +111,7 @@ export class RoomSession {
 	/** Set while a background apply of a live state event is still in flight. */
 	#backgroundApply: Promise<void> | null = null;
 	#onNotice?: (notice: SyncNotice | 'room_not_found' | 'room_closed') => void;
+	#onError?: (error: unknown) => void;
 	#onStateApplied?: (state: RoomState) => void;
 
 	constructor(options: RoomSessionOptions) {
@@ -123,6 +126,7 @@ export class RoomSession {
 			send: (event) => this.#transport.sendChat(event)
 		});
 		this.#onNotice = options.onNotice;
+		this.#onError = options.onError;
 		this.#onStateApplied = options.onStateApplied;
 		this.#installE2EHook();
 	}
@@ -496,8 +500,9 @@ export class RoomSession {
 
 		try {
 			await this.#transport.connect(roomId);
-		} catch {
+		} catch (error) {
 			if (this.#destroyed || generation !== this.#connectGeneration) return;
+			this.#reportError(error);
 			// A private-channel join is denied for non-members, so a subscribe failure alone
 			// cannot distinguish "offline" from "removed from the room". Ask the RPC.
 			if (await this.#closeIfRemoved(roomId, generation)) return;
@@ -549,7 +554,8 @@ export class RoomSession {
 	#applyInBackground(state: RoomState): void {
 		const engine = this.#engine;
 		if (!engine) return;
-		const apply = engine.applyState(state).catch(() => {
+		const apply = engine.applyState(state).catch((error: unknown) => {
+			this.#reportError(error);
 			if (this.#destroyed || this.status === 'closed') return;
 			this.errorCode = 'player_error';
 		});
@@ -577,8 +583,9 @@ export class RoomSession {
 		let raw: SnapshotResult;
 		try {
 			raw = await this.#transport.getSnapshot(roomId);
-		} catch {
+		} catch (error) {
 			if (this.#destroyed || generation !== this.#connectGeneration) return;
+			this.#reportError(error);
 			this.errorCode = 'snapshot_failed';
 			this.status = 'reconnecting';
 			this.#scheduleRecover();
@@ -743,8 +750,9 @@ export class RoomSession {
 		this.status = 'reconnecting';
 		try {
 			await this.#enterLive(this.roomId, true);
-		} catch {
+		} catch (error) {
 			// #enterLive reports failures through status; the retry timer keeps trying.
+			this.#reportError(error);
 		} finally {
 			this.#recoverInFlight = false;
 		}
@@ -798,8 +806,9 @@ export class RoomSession {
 				if (!(await this.#applyStateForRecovery(snapshotState, generation))) return;
 			}
 			this.#engine?.setHostPresent(this.hostPresent);
-		} catch {
+		} catch (error) {
 			if (!this.#destroyed && generation === this.#connectGeneration) {
+				this.#reportError(error);
 				this.#noteSnapshotFailure();
 			}
 		} finally {
@@ -852,6 +861,10 @@ export class RoomSession {
 		this.#connectGeneration += 1;
 		this.#cleanupLive();
 		void this.#transport.disconnect().catch(() => {});
+	}
+
+	#reportError(error: unknown): void {
+		this.#onError?.(error);
 	}
 
 	#cleanupLive(): void {

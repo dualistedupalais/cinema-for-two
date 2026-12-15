@@ -49,7 +49,7 @@
 
 **Отпечаток:** детерминированность; чувствительность к размеру и изменению в начале/середине/конце; малые файлы (≤ 8 МиБ — целиком); корректность на пустом/малом файле.
 
-**Адаптеры `Player`:** общий контрактный набор `src/lib/players/contract.test-suite.ts` (capabilities, idle → loading → ready, duration, play/pause/seek события, rate/volume/mute, отписка). Он гоняется для `FakePlayer` в node-проекте Vitest и для `VideoJsLocalPlayer` в browser-проекте на встроенной 1-секундной MP4-фикстуре; полный пользовательский сценарий с `sample.mp4` проверяет `tests/e2e/mp4-adapter.spec.ts`.
+**Адаптеры `Player`:** общий контрактный набор `src/lib/testing/player-contract.ts` (capabilities, idle → loading → ready, duration, play/pause/seek события, rate/volume/mute, отписка). Он гоняется для `FakePlayer` в node-проекте Vitest и для `VideoJsLocalPlayer` в browser-проекте на встроенной 1-секундной MP4-фикстуре; полный пользовательский сценарий с `sample.mp4` проверяет `tests/e2e/mp4-adapter.spec.ts`.
 
 **Плеер комнаты и MP4 (T4.2):**
 - `RoomMediaController`: адаптер создаётся только после `attach`; смена `source.type` пересоздаёт его и уничтожает прежний, правка того же типа — нет; ошибка фабрики не убивает текущий адаптер; `source = null` адаптер не уничтожает;

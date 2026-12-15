@@ -3,9 +3,11 @@ import { RoomSession } from '#lib/rooms/session.svelte';
 import type { SyncNotice } from '#lib/sync/engine';
 import { ensureSession, getSupabaseClient } from '#lib/supabase/client';
 import { SupabaseTransport } from '#lib/transport/supabase';
+import { reportClientError } from '#lib/observability/report';
 
 export interface OpenRoomSessionOptions {
 	onNotice?: (notice: SyncNotice | 'room_not_found' | 'room_closed') => void;
+	onError?: (error: unknown) => void;
 }
 
 /**
@@ -26,6 +28,7 @@ export async function openRoomSession(
 		player: null,
 		userId,
 		nickname,
-		onNotice: options.onNotice
+		onNotice: options.onNotice,
+		onError: options.onError ?? reportClientError
 	});
 }

@@ -19,7 +19,7 @@ async function flushMicrotasks(turns = 12): Promise<void> {
 	for (let turn = 0; turn < turns; turn += 1) await Promise.resolve();
 }
 
-async function joinedGuestSession() {
+async function joinedGuestSession(onError?: (error: unknown) => void) {
 	const clock = new FakeClock();
 	const server = new FakeTransportServer(clock);
 	const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
@@ -32,7 +32,8 @@ async function joinedGuestSession() {
 		clock,
 		player,
 		userId: GUEST_ID,
-		nickname: 'Guest'
+		nickname: 'Guest',
+		onError
 	});
 	await session.joinByToken({ token: hostRoom.joinToken });
 	return { clock, server, hostTransport, hostRoom, guestTransport, session, player };
@@ -433,7 +434,8 @@ describe('RoomSession (FakeTransport)', () => {
 	});
 
 	it('records a player error instead of throwing on a background apply failure', async () => {
-		const { hostTransport, hostRoom, session } = await joinedGuestSession();
+		const onError = vi.fn();
+		const { hostTransport, hostRoom, session } = await joinedGuestSession(onError);
 		const engine = session.engine;
 		if (!engine) throw new Error('engine missing');
 		vi.spyOn(engine, 'applyState').mockRejectedValue(new Error('player disposed'));
@@ -447,6 +449,7 @@ describe('RoomSession (FakeTransport)', () => {
 
 		expect(session.status).toBe('online');
 		expect(session.errorCode).toBe('player_error');
+		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'player disposed' }));
 	});
 
 	it('stops timers, subscriptions, and the engine on destroy', async () => {
