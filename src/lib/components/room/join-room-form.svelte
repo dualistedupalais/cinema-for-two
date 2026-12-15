@@ -39,23 +39,24 @@
 
 <form class="space-y-4" novalidate onsubmit={handleSubmit}>
 	<div class="space-y-1.5">
-		<label class="text-sm font-medium" for="join-nickname">{ru.room.nicknameLabel}</label>
 		<Input
 			bind:ref={nicknameInput}
 			id="join-nickname"
 			data-testid="join-nickname-input"
+			aria-label={ru.room.nicknamePlaceholder}
+			placeholder={ru.room.nicknamePlaceholder}
 			class="h-11"
 			bind:value={nickname}
-			oninput={() => (nicknameError = null)}
+			oninput={() => {
+				nickname = nickname.slice(0, NICKNAME_MAX_LEN);
+				nicknameError = null;
+			}}
 			autocomplete="nickname"
 			maxlength={NICKNAME_MAX_LEN}
 			required
 			aria-invalid={nicknameError !== null}
-			aria-describedby={nicknameError
-				? 'join-nickname-hint join-nickname-error'
-				: 'join-nickname-hint'}
+			aria-describedby={nicknameError ? 'join-nickname-error' : undefined}
 		/>
-		<p id="join-nickname-hint" class="text-sm text-muted-foreground">{ru.room.nicknameHint}</p>
 		{#if nicknameError}
 			<p
 				id="join-nickname-error"
