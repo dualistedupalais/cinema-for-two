@@ -56,20 +56,20 @@
 
 <form class="flex flex-1 flex-col gap-6" novalidate onsubmit={handleSubmit}>
 	<div class="space-y-1.5 sm:w-[420px]">
-		<label class="text-sm font-medium" for="nickname">{ru.room.nicknameLabel}</label>
 		<Input
 			id="nickname"
 			data-testid="nickname-input"
+			aria-label={ru.room.nicknamePlaceholder}
 			placeholder={ru.room.nicknamePlaceholder}
 			class="h-14 rounded-2xl text-base"
 			bind:value={nickname}
+			oninput={() => (nickname = nickname.slice(0, NICKNAME_MAX_LEN))}
 			autocomplete="nickname"
 			maxlength={NICKNAME_MAX_LEN}
 			required
 			aria-invalid={nicknameError !== null}
-			aria-describedby={nicknameError ? 'nickname-hint nickname-error' : 'nickname-hint'}
+			aria-describedby={nicknameError ? 'nickname-error' : undefined}
 		/>
-		<p id="nickname-hint" class="text-sm text-muted-foreground">{ru.room.nicknameHint}</p>
 		{#if nicknameError}
 			<p
 				id="nickname-error"
