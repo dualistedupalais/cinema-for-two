@@ -170,6 +170,27 @@ describe('FullscreenController (native orientation lock)', () => {
 		expect(orientation.unlock).not.toHaveBeenCalled();
 	});
 
+	it('undoes an orientation lock that settles after the user already exited', async () => {
+		setViewportWidth(390);
+		let resolveLock: () => void = () => {};
+		const pending = new Promise<void>((resolve) => (resolveLock = resolve));
+		const orientation = mockOrientation(pending);
+		const container = makeContainer();
+		mockNativeFullscreen(container);
+		const controller = new FullscreenController({ isNativeSupported: () => true });
+		controller.attach(container);
+
+		await controller.toggle();
+		await controller.toggle();
+		const callsAtExit = orientation.unlock.mock.calls.length;
+
+		resolveLock();
+		await pending;
+		await Promise.resolve();
+
+		expect(orientation.unlock.mock.calls.length).toBeGreaterThan(callsAtExit);
+	});
+
 	it('swallows a rejected orientation lock', async () => {
 		setViewportWidth(390);
 		mockOrientation(Promise.reject(new Error('NotSupportedError')));

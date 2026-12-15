@@ -27,6 +27,8 @@ export class FullscreenController {
 	#isNativeSupported: (() => boolean) | undefined;
 	#previousOverflow: string | null = null;
 	#orientationLocked = false;
+	// Bumped on every unlock so a lock that settles after the exit cannot stick.
+	#orientationEpoch = 0;
 
 	// Bound once: `attach`/`detach` compare listener identity.
 	readonly #onFullscreenChange = (): void => {
@@ -98,15 +100,27 @@ export class FullscreenController {
 		const orientation = screen.orientation;
 		if (!orientation || typeof orientation.lock !== 'function') return;
 		this.#orientationLocked = true;
-		orientation.lock('landscape').catch(() => {
-			// NotSupportedError/InvalidStateError (iOS, desktop): no lock, no user-visible error.
-			this.#orientationLocked = false;
-		});
+		const epoch = ++this.#orientationEpoch;
+		orientation.lock('landscape').then(
+			() => {
+				// Settled after exit/re-enter: undo the lock that landed too late.
+				if (epoch !== this.#orientationEpoch || !this.active) this.#safeOrientationUnlock();
+			},
+			() => {
+				// NotSupportedError/InvalidStateError (iOS, desktop): no lock, no user-visible error.
+				if (epoch === this.#orientationEpoch) this.#orientationLocked = false;
+			}
+		);
 	}
 
 	#unlockOrientation(): void {
 		if (!this.#orientationLocked) return;
 		this.#orientationLocked = false;
+		this.#orientationEpoch += 1;
+		this.#safeOrientationUnlock();
+	}
+
+	#safeOrientationUnlock(): void {
 		const orientation = typeof screen === 'undefined' ? undefined : screen.orientation;
 		if (!orientation || typeof orientation.unlock !== 'function') return;
 		try {

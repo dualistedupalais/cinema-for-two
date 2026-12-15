@@ -315,13 +315,27 @@ test.describe('room player', () => {
 				const controls = page.getByTestId('player-controls');
 				await expect(controls).toBeVisible();
 
-				const box = await controls.boundingBox();
-				expect(box).not.toBeNull();
-				expect(box?.height ?? 0).toBeLessThanOrEqual(96);
-				const hasHorizontalOverflow = await page.evaluate(
-					() => document.documentElement.scrollWidth > window.innerWidth
-				);
-				expect(hasHorizontalOverflow).toBe(false);
+				// Stress the longest timecodes in one task so the ticker cannot overwrite them,
+				// then measure layout before it re-renders.
+				const layout = await controls.evaluate((el) => {
+					const spans = el.querySelectorAll('.tabular-nums span');
+					if (spans[0]) spans[0].textContent = '1:23:45';
+					if (spans[1]) spans[1].textContent = '1:30:00';
+					const panel = el.getBoundingClientRect();
+					return {
+						height: panel.height,
+						selfOverflow: el.scrollWidth > el.clientWidth + 1,
+						pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
+						fits: Array.from(el.children).every((child) => {
+							const rect = child.getBoundingClientRect();
+							return rect.left >= panel.left - 1 && rect.right <= panel.right + 1;
+						})
+					};
+				});
+				expect(layout.height).toBeLessThanOrEqual(96);
+				expect(layout.selfOverflow).toBe(false);
+				expect(layout.pageOverflow).toBe(false);
+				expect(layout.fits).toBe(true);
 
 				// The slider is hidden on narrow screens; mute stays available.
 				await expect(page.getByTestId('player-volume')).toBeHidden();

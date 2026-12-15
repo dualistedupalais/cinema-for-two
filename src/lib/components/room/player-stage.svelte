@@ -64,10 +64,11 @@
 	$effect(() => {
 		if (controller.roomPlaying) {
 			scheduleHide();
-			return;
+			return clearHideTimer;
 		}
 		clearHideTimer();
 		controlsVisible = true;
+		return clearHideTimer;
 	});
 
 	onDestroy(() => {

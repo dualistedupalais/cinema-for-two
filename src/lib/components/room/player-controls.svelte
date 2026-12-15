@@ -46,7 +46,7 @@
 
 <div
 	data-testid="player-controls"
-	class="mx-1 mb-3 flex min-h-14 flex-wrap items-center gap-x-0 gap-y-1.5 rounded-[20px] border border-border bg-background/78 px-0.5 pt-2 [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))] text-foreground backdrop-blur sm:mx-3 sm:gap-x-3 sm:gap-y-2 sm:px-3"
+	class="mx-0 mb-3 flex min-h-14 flex-wrap items-center gap-x-0 gap-y-1.5 rounded-[20px] border border-border bg-background/78 px-1 pt-2 [padding-bottom:max(0.5rem,env(safe-area-inset-bottom))] text-foreground backdrop-blur sm:mx-3 sm:gap-x-3 sm:gap-y-2 sm:px-3"
 >
 	{#if controller.isHost}
 		<Button
@@ -111,14 +111,17 @@
 		/>
 	{/if}
 
-	<span class="shrink-0 text-xs tabular-nums sm:text-sm">
-		{formatTime(controller.positionSec)}
-	</span>
-	<span class="shrink-0 text-xs text-muted-foreground tabular-nums sm:text-sm">
-		{controller.durationSec === null
-			? ru.player.durationUnknown
-			: formatTime(controller.durationSec)}
-	</span>
+	<!-- Stacked timestamps keep room for long h:mm:ss values at 320px without a third row. -->
+	<div
+		class="flex shrink-0 flex-col items-end gap-0.5 text-[10px] leading-none tracking-tight tabular-nums sm:flex-row sm:items-center sm:gap-1.5 sm:text-sm sm:leading-normal sm:tracking-normal"
+	>
+		<span class="shrink-0">{formatTime(controller.positionSec)}</span>
+		<span class="shrink-0 text-muted-foreground">
+			{controller.durationSec === null
+				? ru.player.durationUnknown
+				: formatTime(controller.durationSec)}
+		</span>
+	</div>
 
 	<div class="ml-auto flex items-center gap-0.5 sm:gap-2">
 		{#if fullscreen.active && onChatToggle}
