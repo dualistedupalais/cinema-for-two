@@ -760,4 +760,80 @@ describe('RoomSession (FakeTransport)', () => {
 		session.destroy();
 		await flushMicrotasks();
 	});
+
+	it('notes a participant joining and leaving exactly once', async () => {
+		const { hostRoom, hostTransport, session } = await joinedGuestSession();
+		const systems = () =>
+			session.chat.entries.flatMap((entry) => (entry.kind === 'system' ? [entry] : []));
+		// Entry seeded the roster silently: the guest is alone and sees no history.
+		expect(systems()).toHaveLength(0);
+
+		await hostTransport.connect(hostRoom.roomId);
+		await hostTransport.trackPresence({
+			v: PROTOCOL_VERSION,
+			nickname: 'Host',
+			joinedAtMs: 0,
+			fileStatus: 'none',
+			playerStatus: 'idle'
+		});
+		await flushMicrotasks();
+		// A repeated roster sync is not a new transition.
+		await hostTransport.trackPresence({
+			v: PROTOCOL_VERSION,
+			nickname: 'Host',
+			joinedAtMs: 0,
+			fileStatus: 'ready',
+			playerStatus: 'playing'
+		});
+		await flushMicrotasks();
+
+		expect(systems().map((entry) => [entry.event, entry.nickname])).toEqual([['joined', 'Host']]);
+
+		await hostTransport.disconnect();
+		await flushMicrotasks();
+
+		expect(systems().map((entry) => entry.event)).toEqual(['joined', 'left']);
+		// System notices never count as wire messages.
+		expect(session.chat.messages).toHaveLength(0);
+		session.destroy();
+		await flushMicrotasks();
+	});
+
+	it('notes a host transfer once and does not replay notices after a reconnect', async () => {
+		const { clock, guestTransport, hostRoom, hostTransport, session } = await joinedGuestSession();
+		await hostTransport.connect(hostRoom.roomId);
+		await hostTransport.trackPresence({
+			v: PROTOCOL_VERSION,
+			nickname: 'Host',
+			joinedAtMs: 0,
+			fileStatus: 'none',
+			playerStatus: 'idle'
+		});
+		await flushMicrotasks();
+
+		const transfer = await hostTransport.applyCommand(hostRoom.roomId, 0, {
+			type: 'transfer_host',
+			userId: GUEST_ID
+		});
+		expect(transfer.ok).toBe(true);
+		await flushMicrotasks();
+
+		const hostChanges = () =>
+			session.chat.entries.filter(
+				(entry) => entry.kind === 'system' && entry.event === 'host_changed'
+			);
+		expect(hostChanges()).toHaveLength(1);
+		expect(hostChanges()[0]).toMatchObject({ nickname: 'Guest' });
+		const beforeReconnect = session.chat.entries.length;
+
+		guestTransport.simulateDrop();
+		clock.advance(RECONNECT_RETRY_MS);
+		await flushMicrotasks();
+
+		expect(session.status).toBe('online');
+		// The reseed after a reconnect is silent: no join/leave/host replay.
+		expect(session.chat.entries).toHaveLength(beforeReconnect);
+		session.destroy();
+		await flushMicrotasks();
+	});
 });
