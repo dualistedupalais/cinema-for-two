@@ -165,7 +165,8 @@
 	/** Online rows show the player state; offline rows only the last heartbeat (D5). */
 	function memberStatus(member: ParticipantRow): string {
 		if (member.online) {
-			return member.playerStatus === null
+			// `idle` means "waiting for the second participant" (a room status), not a player state.
+			return member.playerStatus === null || member.playerStatus === 'idle'
 				? ru.room.online
 				: `${ru.room.online} · ${ru.player.status[member.playerStatus]}`;
 		}
@@ -545,7 +546,7 @@
 							status,
 							playerStatus: mediaController?.playerStatus ?? 'idle',
 							positionSec: mediaController?.positionSec ?? 0,
-							members: session.members.length
+							members: participants.length
 						}}
 					/>
 				{/if}

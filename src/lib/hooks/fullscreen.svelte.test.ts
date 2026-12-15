@@ -9,10 +9,46 @@ function makeContainer(): HTMLElement {
 	return element;
 }
 
+const originalInnerWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+
+function setViewportWidth(width: number): void {
+	Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+}
+
+function mockOrientation(lockResult: Promise<void> = Promise.resolve()): {
+	lock: ReturnType<typeof vi.fn>;
+	unlock: ReturnType<typeof vi.fn>;
+} {
+	const lock = vi.fn(() => lockResult);
+	const unlock = vi.fn();
+	Object.defineProperty(screen, 'orientation', {
+		configurable: true,
+		value: { lock, unlock }
+	});
+	return { lock, unlock };
+}
+
+function mockNativeFullscreen(container: HTMLElement): void {
+	let current: Element | null = null;
+	vi.spyOn(container, 'requestFullscreen').mockImplementation(() => {
+		current = container;
+		return Promise.resolve();
+	});
+	vi.spyOn(document, 'exitFullscreen').mockImplementation(() => {
+		current = null;
+		document.dispatchEvent(new Event('fullscreenchange'));
+		return Promise.resolve();
+	});
+	Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => current });
+}
+
 describe('FullscreenController (pseudo mode)', () => {
 	afterEach(() => {
 		document.body.innerHTML = '';
 		document.body.style.overflow = '';
+		Reflect.deleteProperty(document, 'fullscreenElement');
+		Reflect.deleteProperty(screen, 'orientation');
+		if (originalInnerWidth) Object.defineProperty(window, 'innerWidth', originalInnerWidth);
 		vi.restoreAllMocks();
 	});
 
@@ -71,5 +107,99 @@ describe('FullscreenController (pseudo mode)', () => {
 		expect(controller.pseudo).toBe(false);
 		expect(container.classList.contains(PSEUDO_CLASS)).toBe(false);
 		expect(document.body.style.overflow).toBe('');
+	});
+});
+
+describe('FullscreenController (native orientation lock)', () => {
+	afterEach(() => {
+		document.body.innerHTML = '';
+		document.body.style.overflow = '';
+		Reflect.deleteProperty(document, 'fullscreenElement');
+		Reflect.deleteProperty(screen, 'orientation');
+		if (originalInnerWidth) Object.defineProperty(window, 'innerWidth', originalInnerWidth);
+		vi.restoreAllMocks();
+	});
+
+	it('locks landscape after native fullscreen on a narrow screen and unlocks on exit', async () => {
+		setViewportWidth(390);
+		const orientation = mockOrientation();
+		const container = makeContainer();
+		mockNativeFullscreen(container);
+		const controller = new FullscreenController({ isNativeSupported: () => true });
+		controller.attach(container);
+
+		await controller.toggle();
+
+		expect(controller.active).toBe(true);
+		expect(controller.pseudo).toBe(false);
+		expect(orientation.lock).toHaveBeenCalledWith('landscape');
+		expect(orientation.unlock).not.toHaveBeenCalled();
+
+		await controller.toggle();
+
+		expect(controller.active).toBe(false);
+		expect(orientation.unlock).toHaveBeenCalledOnce();
+	});
+
+	it('does not attempt an orientation lock on a wide desktop', async () => {
+		setViewportWidth(1280);
+		const orientation = mockOrientation();
+		const container = makeContainer();
+		mockNativeFullscreen(container);
+		const controller = new FullscreenController({ isNativeSupported: () => true });
+		controller.attach(container);
+
+		await controller.toggle();
+
+		expect(controller.active).toBe(true);
+		expect(orientation.lock).not.toHaveBeenCalled();
+	});
+
+	it('never locks orientation in pseudo fullscreen', async () => {
+		setViewportWidth(390);
+		const orientation = mockOrientation();
+		const container = makeContainer();
+		const controller = new FullscreenController({ isNativeSupported: () => false });
+		controller.attach(container);
+
+		await controller.toggle();
+		expect(controller.pseudo).toBe(true);
+		expect(orientation.lock).not.toHaveBeenCalled();
+
+		await controller.toggle();
+		expect(orientation.unlock).not.toHaveBeenCalled();
+	});
+
+	it('undoes an orientation lock that settles after the user already exited', async () => {
+		setViewportWidth(390);
+		let resolveLock: () => void = () => {};
+		const pending = new Promise<void>((resolve) => (resolveLock = resolve));
+		const orientation = mockOrientation(pending);
+		const container = makeContainer();
+		mockNativeFullscreen(container);
+		const controller = new FullscreenController({ isNativeSupported: () => true });
+		controller.attach(container);
+
+		await controller.toggle();
+		await controller.toggle();
+		const callsAtExit = orientation.unlock.mock.calls.length;
+
+		resolveLock();
+		await pending;
+		await Promise.resolve();
+
+		expect(orientation.unlock.mock.calls.length).toBeGreaterThan(callsAtExit);
+	});
+
+	it('swallows a rejected orientation lock', async () => {
+		setViewportWidth(390);
+		mockOrientation(Promise.reject(new Error('NotSupportedError')));
+		const container = makeContainer();
+		mockNativeFullscreen(container);
+		const controller = new FullscreenController({ isNativeSupported: () => true });
+		controller.attach(container);
+
+		await expect(controller.toggle()).resolves.toBeUndefined();
+		expect(controller.active).toBe(true);
 	});
 });
