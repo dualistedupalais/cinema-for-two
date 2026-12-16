@@ -10,8 +10,14 @@ import {
 	TRANSPORT_CONNECT_TIMEOUT_MS,
 	TRANSPORT_REQUEST_TIMEOUT_MS
 } from '../protocol/constants';
-import { parseChatEvent, parsePresenceMeta, parseStateEvent } from '../protocol/parse';
 import {
+	parseChatEvent,
+	parseClosedEvent,
+	parsePresenceMeta,
+	parseStateEvent
+} from '../protocol/parse';
+import {
+	closeRoomResultSchema,
 	commandResultSchema,
 	createRoomInputSchema,
 	createRoomResultSchema,
@@ -22,6 +28,8 @@ import {
 	serverTimeMsSchema,
 	snapshotResultSchema,
 	type ChatEvent,
+	type CloseRoomResult,
+	type ClosedEvent,
 	type CommandResult,
 	type CreateRoomInput,
 	type CreateRoomResult,
@@ -88,6 +96,7 @@ export class SupabaseTransport implements Transport {
 	#liveChannel: RealtimeChannel | null = null;
 	#statusListeners = new Set<(status: TransportStatus) => void>();
 	#stateListeners = new Set<(event: StateEvent) => void>();
+	#closedListeners = new Set<(event: ClosedEvent) => void>();
 	#presenceListeners = new Set<(members: Readonly<Record<string, PresenceMeta>>) => void>();
 	#chatListeners = new Set<(event: ChatEvent) => void>();
 	#lastPresence: PresenceMeta | null = null;
@@ -150,6 +159,16 @@ export class SupabaseTransport implements Transport {
 					return;
 				}
 				for (const listener of this.#stateListeners) listener(parsed.value);
+			});
+
+			stateChannel.on('broadcast', { event: 'closed' }, (message) => {
+				const payload = readBroadcastPayload(message);
+				const parsed = parseClosedEvent({ v: payload?.v });
+				if (!parsed.ok) {
+					this.#dropOnce(`closed:${parsed.code}`, parsed.code);
+					return;
+				}
+				for (const listener of this.#closedListeners) listener(parsed.value);
 			});
 
 			liveChannel.on('broadcast', { event: 'chat' }, (message) => {
@@ -227,6 +246,13 @@ export class SupabaseTransport implements Transport {
 		this.#stateListeners.add(listener);
 		return () => {
 			this.#stateListeners.delete(listener);
+		};
+	}
+
+	onClosed(listener: (event: ClosedEvent) => void): Unsubscribe {
+		this.#closedListeners.add(listener);
+		return () => {
+			this.#closedListeners.delete(listener);
 		};
 	}
 
@@ -346,6 +372,14 @@ export class SupabaseTransport implements Transport {
 		if (error) return { ok: true };
 		const parsed = leaveRoomResultSchema.safeParse(data);
 		return parsed.success ? parsed.data : { ok: true };
+	}
+
+	async closeRoom(roomId: string): Promise<CloseRoomResult> {
+		const { data, error } = await this.#bounded(this.#client.rpc('close_room', { roomId }));
+		if (error) throw error;
+		const parsed = closeRoomResultSchema.safeParse(data);
+		if (!parsed.success) throw new Error('invalid_close_room_result');
+		return parsed.data;
 	}
 
 	/**

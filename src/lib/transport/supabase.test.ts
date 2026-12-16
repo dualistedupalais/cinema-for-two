@@ -254,6 +254,19 @@ describe('SupabaseTransport', () => {
 		expect(drops).toEqual(['unknown_version', 'invalid_payload']);
 	});
 
+	it('delivers the closed broadcast from the state channel and drops bad versions', async () => {
+		const { transport, stateChannel } = await connected();
+		const received: number[] = [];
+		transport.onClosed((event) => received.push(event.v));
+
+		stateChannel.broadcast('closed', envelope('closed', { v: PROTOCOL_VERSION }));
+		expect(received).toEqual([PROTOCOL_VERSION]);
+
+		stateChannel.broadcast('closed', envelope('closed', { v: 99 }));
+		stateChannel.broadcast('closed', envelope('closed', {}));
+		expect(received).toEqual([PROTOCOL_VERSION]);
+	});
+
 	it('routes chat through the live channel and validates outgoing events', async () => {
 		const { transport, liveChannel, drops } = await connected();
 		const received: ChatEvent[] = [];
@@ -680,6 +693,32 @@ describe('SupabaseTransport RPC wrappers', () => {
 		);
 		await expect(transport.claimHost(ROOM_ID)).resolves.toEqual(result);
 		await expect(transport.leaveRoom(ROOM_ID)).resolves.toEqual({ ok: true });
+	});
+
+	it('calls close_room and returns its typed result', async () => {
+		const calls: Array<{ name: string; args: unknown }> = [];
+		const transport = transportWith((name, args) => {
+			calls.push({ name, args });
+			return Promise.resolve({ data: { ok: true }, error: null });
+		});
+		await expect(transport.closeRoom(ROOM_ID)).resolves.toEqual({ ok: true });
+		expect(calls).toEqual([{ name: 'close_room', args: { roomId: ROOM_ID } }]);
+
+		const failure = transportWith(() =>
+			Promise.resolve({
+				data: { ok: false, code: 'not_host', serverNowMs: 9 },
+				error: null
+			})
+		);
+		await expect(failure.closeRoom(ROOM_ID)).resolves.toMatchObject({
+			ok: false,
+			code: 'not_host'
+		});
+
+		const broken = transportWith(() =>
+			Promise.resolve({ data: null, error: new Error('rpc_down') })
+		);
+		await expect(broken.closeRoom(ROOM_ID)).rejects.toThrow('rpc_down');
 	});
 
 	it('stops delivering broadcast events after unsubscribe', async () => {
