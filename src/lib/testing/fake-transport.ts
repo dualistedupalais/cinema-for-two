@@ -9,6 +9,8 @@ import {
 import {
 	roomCommandSchema,
 	type ChatEvent,
+	type CloseRoomResult,
+	type ClosedEvent,
 	type CommandResult,
 	type CreateRoomInput,
 	type CreateRoomResult,
@@ -241,6 +243,25 @@ export class FakeTransportServer {
 		}
 	}
 
+	closeRoom(userId: string, roomId: string): CloseRoomResult {
+		const room = this.rooms.get(roomId);
+		if (!room) return this.failure('room_not_found');
+		if (!room.members.has(userId)) return this.failure('not_member', room);
+		if (room.hostId !== userId) return this.failure('not_host', room);
+		const byToken = this.roomsByToken.get(room.joinToken);
+		if (byToken) this.roomsByToken.delete(room.joinToken);
+		this.rooms.delete(roomId);
+		this.publishClosed(roomId, { v: PROTOCOL_VERSION });
+		return { ok: true };
+	}
+
+	publishClosed(roomId: string, event: ClosedEvent): void {
+		for (const client of [...this.clients]) {
+			if (client.roomId === roomId && client.status === 'online')
+				client.receiveClosed({ ...event });
+		}
+	}
+
 	publishChat(roomId: string, event: ChatEvent): void {
 		for (const client of [...this.clients]) {
 			if (client.roomId === roomId && client.status === 'online') client.receiveChat({ ...event });
@@ -318,6 +339,7 @@ export class FakeTransport implements Transport {
 	status: TransportStatus = 'idle';
 
 	private readonly stateListeners = new Set<(event: StateEvent) => void>();
+	private readonly closedListeners = new Set<(event: ClosedEvent) => void>();
 	private readonly presenceListeners = new Set<
 		(members: Readonly<Record<string, PresenceMeta>>) => void
 	>();
@@ -379,6 +401,11 @@ export class FakeTransport implements Transport {
 	onState(listener: (event: StateEvent) => void): Unsubscribe {
 		this.stateListeners.add(listener);
 		return () => this.stateListeners.delete(listener);
+	}
+
+	onClosed(listener: (event: ClosedEvent) => void): Unsubscribe {
+		this.closedListeners.add(listener);
+		return () => this.closedListeners.delete(listener);
 	}
 
 	onPresence(listener: (members: Readonly<Record<string, PresenceMeta>>) => void): Unsubscribe {
@@ -472,6 +499,14 @@ export class FakeTransport implements Transport {
 			}
 		}
 		return Promise.resolve({ ok: true } as const);
+	}
+
+	closeRoom(roomId: string): Promise<CloseRoomResult> {
+		return Promise.resolve(this.server.closeRoom(this.userId, roomId));
+	}
+
+	receiveClosed(event: ClosedEvent): void {
+		for (const listener of this.closedListeners) listener({ ...event });
 	}
 
 	receiveState(event: StateEvent): void {

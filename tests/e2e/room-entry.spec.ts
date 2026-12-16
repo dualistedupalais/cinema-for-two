@@ -114,6 +114,41 @@ test.describe('room entry', () => {
 		}
 	});
 
+	test('host closes the room and the guest sees the closed screen', async ({ browser }) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await joinRoom(guest.page, path, 'Гость');
+
+			await host.page.getByTestId('room-menu').click();
+			await host.page.getByTestId('room-close').click();
+			await host.page.getByTestId('close-room-confirm').click();
+
+			await expect(guest.page.getByTestId('room-closed')).toBeVisible({
+				timeout: ONLINE_TIMEOUT
+			});
+			await expect(host.page).toHaveURL('/');
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+
+	test('room menu hides close-room for the guest', async ({ browser }) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await joinRoom(guest.page, path, 'Гость');
+			await guest.page.getByTestId('room-menu').click();
+			await expect(guest.page.getByTestId('room-close')).toHaveCount(0);
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+
 	test('an unknown token shows the closed state', async ({ page }) => {
 		await page.goto(`/r/${randomUUID().replaceAll('-', '')}`);
 		await page.getByTestId('join-nickname-input').fill('Гость');

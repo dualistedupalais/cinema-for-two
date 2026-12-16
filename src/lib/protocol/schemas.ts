@@ -146,6 +146,11 @@ export const stateEventSchema = z.strictObject({
 	state: roomStateSchema
 });
 
+/** Server -> members on `:state` when the host ends the room. */
+export const closedEventSchema = z.strictObject({
+	v: protocolVersionSchema
+});
+
 export const presenceMetaSchema = z.strictObject({
 	v: protocolVersionSchema,
 	nickname: nicknameSchema,
@@ -241,6 +246,11 @@ export const commandResultSchema = z.discriminatedUnion('ok', [
 
 export const leaveRoomResultSchema = z.strictObject({ ok: z.literal(true) });
 
+export const closeRoomResultSchema = z.union([
+	z.strictObject({ ok: z.literal(true) }),
+	failureSchema
+]);
+
 export const serverTimeMsSchema = serverNowMsSchema;
 
 export type VideoSource = z.infer<typeof videoSourceSchema>;
@@ -249,6 +259,7 @@ export type RoomCommand = z.infer<typeof roomCommandSchema>;
 export type FileStatus = z.infer<typeof fileStatusSchema>;
 export type PresencePlayerStatus = z.infer<typeof presencePlayerStatusSchema>;
 export type StateEvent = z.infer<typeof stateEventSchema>;
+export type ClosedEvent = z.infer<typeof closedEventSchema>;
 export type PresenceMeta = z.infer<typeof presenceMetaSchema>;
 export type ChatEvent = z.infer<typeof chatEventSchema>;
 export type CreateRoomInput = z.infer<typeof createRoomInputSchema>;
@@ -260,3 +271,4 @@ export type JoinRoomResult = z.infer<typeof joinRoomResultSchema>;
 export type SnapshotResult = z.infer<typeof snapshotResultSchema>;
 export type CommandResult = z.infer<typeof commandResultSchema>;
 export type LeaveRoomResult = z.infer<typeof leaveRoomResultSchema>;
+export type CloseRoomResult = z.infer<typeof closeRoomResultSchema>;
