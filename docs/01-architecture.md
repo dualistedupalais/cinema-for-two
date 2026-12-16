@@ -47,7 +47,7 @@
 | `sync/clock` | Оценка смещения серверных часов по RPC-ответам (минимальный RTT) | `ClockSync` |
 | `sync/engine` | Применение состояния к плееру, коррекция дрейфа, защита от эха, постановка команд хоста в очередь | `SyncEngine`, `SyncConfig` |
 | `transport` | Подписка на каналы, вызовы RPC, статусы соединения; реализации Supabase и Fake | `Transport` |
-| `rooms` | Жизненный цикл сессии: join → подписка → снимок → буфер событий → живой режим; переподключение; опрос снимка раз в 30 с; автопередача хоста; реактивные данные для UI. `RoomMediaController` — жизненный цикл адаптера, управление, тикер отображения, локальный MP4; `LocalFileFlow` — выбор и сверка файла | `RoomSession`, `RoomMediaController`, `LocalFileFlow` |
+| `rooms` | Жизненный цикл сессии: join → подписка → снимок → буфер событий → живой режим; переподключение; опрос снимка раз в 30 с; автопередача хоста; реактивные данные для UI. `RoomMediaController` — жизненный цикл адаптера, управление, тикер отображения, локальный MP4; `LocalFileFlow` — выбор и сверка файла; `device-preferences` — громкость/mute/ник в `localStorage` (best effort, без токенов комнат) | `RoomSession`, `RoomMediaController`, `LocalFileFlow`, `DevicePreferences` |
 | `players` | Единый контракт `Player`, адаптеры, парсеры URL, фабрика | `Player`, `PlayerCapabilities` |
 | `files` | Отпечаток и длительность локального MP4 | `computeFingerprint()`, `readMediaDuration()` |
 | `hooks` | Общие Svelte-контроллеры: fullscreen на контейнере (native + CSS-fallback) | `FullscreenController` |
