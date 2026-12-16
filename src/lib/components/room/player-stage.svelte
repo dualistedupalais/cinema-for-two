@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { FullscreenController } from '#lib/hooks/fullscreen.svelte';
+	import { WakeLockController } from '#lib/hooks/wake-lock.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { CONTROLS_HIDE_DELAY_MS, SEEK_KEYBOARD_STEP_SEC } from '#lib/rooms/media-config';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
@@ -27,6 +28,7 @@
 
 	// Constructing the controller does not touch `document`, so SSR/import stays safe.
 	const fullscreen = new FullscreenController();
+	const wakeLock = new WakeLockController();
 	let container = $state<HTMLElement | null>(null);
 	let mount = $state<HTMLElement | null>(null);
 	let chatOpen = $state(false);
@@ -88,6 +90,14 @@
 		const element = container;
 		if (element === null) return;
 		return untrack(() => fullscreen.attach(element));
+	});
+
+	// Both participants watch: the screen must not sleep while the room plays, and the
+	// lock is dropped when the stage unmounts (leaving the room).
+	$effect(() => wakeLock.attach());
+
+	$effect(() => {
+		wakeLock.setPlaying(controller.roomPlaying);
 	});
 
 	function isTypingTarget(target: EventTarget | null): boolean {
