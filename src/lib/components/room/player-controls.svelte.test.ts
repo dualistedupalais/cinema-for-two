@@ -58,6 +58,32 @@ describe('PlayerControls', () => {
 		expect(screen.getByTestId('player-fullscreen').query()).not.toBeNull();
 	});
 
+	it('gives the guest a read-only progressbar instead of the seek range', async () => {
+		const screen = await render(PlayerControls, {
+			controller: makeController({ isHost: false }),
+			fullscreen: makeFullscreen()
+		});
+
+		const progress = screen.getByTestId('player-progress');
+		await expect.element(progress).toHaveAttribute('role', 'progressbar');
+		await expect.element(progress).toHaveAttribute('aria-label', ru.player.progress);
+		await expect.element(progress).toHaveAttribute('aria-valuemin', '0');
+		await expect.element(progress).toHaveAttribute('aria-valuemax', '90');
+		await expect.element(progress).toHaveAttribute('aria-valuenow', '42');
+		const element = progress.element();
+		expect(element.hasAttribute('tabindex')).toBe(false);
+		expect(element.hasAttribute('oninput')).toBe(false);
+	});
+
+	it('hides the guest progressbar until the duration is known', async () => {
+		const screen = await render(PlayerControls, {
+			controller: makeController({ isHost: false, durationSec: null }),
+			fullscreen: makeFullscreen()
+		});
+
+		expect(screen.getByTestId('player-progress').query()).toBeNull();
+	});
+
 	it('calls togglePlay and exposes the seek range to the host', async () => {
 		const controller = makeController();
 		const screen = await render(PlayerControls, { controller, fullscreen: makeFullscreen() });
@@ -69,6 +95,7 @@ describe('PlayerControls', () => {
 			.element(screen.getByTestId('player-seek'))
 			.toHaveAttribute('aria-label', ru.player.seek);
 		await expect.element(screen.getByTestId('player-seek')).toHaveAttribute('max', '90');
+		expect(screen.getByTestId('player-progress').query()).toBeNull();
 	});
 
 	it('hides the seek range until the duration is known', async () => {

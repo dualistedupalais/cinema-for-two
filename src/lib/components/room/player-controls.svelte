@@ -109,6 +109,22 @@
 			onpointercancel={() => (draft = null)}
 			onblur={() => (draft = null)}
 		/>
+	{:else if controller.durationSec !== null}
+		<!-- Guests only watch the host's position: a progressbar, not a control. -->
+		<div
+			data-testid="player-progress"
+			role="progressbar"
+			class="order-last mt-1 h-1.5 w-full flex-1 basis-full overflow-hidden rounded-full bg-foreground/20 sm:order-none sm:mt-0 sm:min-w-24 sm:basis-40"
+			aria-label={ru.player.progress}
+			aria-valuemin="0"
+			aria-valuemax={max}
+			aria-valuenow={Math.round(Math.min(controller.positionSec, max))}
+		>
+			<div
+				class="h-full rounded-full bg-primary"
+				style:width="{Math.min(Math.max(controller.positionSec / max, 0), 1) * 100}%"
+			></div>
+		</div>
 	{/if}
 
 	<!-- Stacked timestamps keep room for long h:mm:ss values at 320px without a third row. -->
