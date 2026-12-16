@@ -155,7 +155,7 @@ if (!available) {
 			await memberState.send({
 				type: 'broadcast',
 				event: 'state',
-				payload: { v: 1, state: { version: 999 } }
+				payload: { v: PROTOCOL_VERSION, state: { version: 999 } }
 			});
 
 			// Live channel works for ordinary member broadcast.
