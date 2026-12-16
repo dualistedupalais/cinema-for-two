@@ -77,7 +77,8 @@ describe('SyncEngine convergence simulation', () => {
 			anchorPosition: 0,
 			anchorAtMs: startServerMs,
 			rate: 1,
-			updatedAtMs: startServerMs
+			updatedAtMs: startServerMs,
+			queue: []
 		};
 		for (const engine of engines) await engine.applyState(roomState);
 		for (const engine of engines) engine.start();

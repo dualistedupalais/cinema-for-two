@@ -101,6 +101,50 @@ describe('RoomSession (FakeTransport)', () => {
 		expect(guestSession.roomState?.anchorPosition).toBe(5);
 	});
 
+	it('shares the host-managed queue with the guest and promotes items on play_next', async () => {
+		const { clock, server, hostTransport, hostRoom, session, guestTransport } =
+			await joinedGuestSession();
+		const queued = { type: 'youtube' as const, videoId: 'aaaaaaaaaaa' };
+
+		const added = await hostTransport.applyCommand(hostRoom.roomId, 0, {
+			type: 'queue_add',
+			source: queued
+		});
+		expect(added.ok).toBe(true);
+		await flushMicrotasks();
+		expect(session.roomState?.queue).toEqual([queued]);
+
+		// A fresh client restores the queue from the snapshot, not from tab memory.
+		const secondTransport = new FakeTransport(clock, { server, userId: GUEST_ID });
+		const second = new RoomSession({
+			transport: secondTransport,
+			clock,
+			player: new FakePlayer(clock),
+			userId: GUEST_ID,
+			nickname: 'Guest'
+		});
+		await second.joinByToken({ token: hostRoom.joinToken });
+		expect(second.roomState?.queue).toEqual([queued]);
+
+		const guestAttempt = await guestTransport.applyCommand(hostRoom.roomId, 1, {
+			type: 'queue_remove',
+			index: 0
+		});
+		expect(guestAttempt.ok).toBe(false);
+		if (!guestAttempt.ok) expect(guestAttempt.code).toBe('not_host');
+
+		const played = await hostTransport.applyCommand(hostRoom.roomId, 1, {
+			type: 'queue_play_next'
+		});
+		expect(played.ok).toBe(true);
+		await flushMicrotasks();
+		expect(session.roomState?.source).toEqual(queued);
+		expect(session.roomState?.status).toBe('playing');
+		expect(session.roomState?.queue).toEqual([]);
+		second.destroy();
+		session.destroy();
+	});
+
 	it('moves to closed on room_not_found', async () => {
 		const clock = new FakeClock();
 		const server = new FakeTransportServer(clock);

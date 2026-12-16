@@ -9,17 +9,18 @@ const validState = {
 	anchorPosition: 0,
 	anchorAtMs: 1_700_000_000_000,
 	rate: 1,
-	updatedAtMs: 1_700_000_000_000
+	updatedAtMs: 1_700_000_000_000,
+	queue: []
 };
 
 describe('parseStateEvent', () => {
 	it('returns the validated event', () => {
-		const parsed = parseStateEvent({ v: 1, state: validState });
-		expect(parsed).toEqual({ ok: true, value: { v: 1, state: validState } });
+		const parsed = parseStateEvent({ v: 2, state: validState });
+		expect(parsed).toEqual({ ok: true, value: { v: 2, state: validState } });
 	});
 
 	it('rejects an unknown major version without throwing', () => {
-		expect(parseStateEvent({ v: 2, state: validState })).toEqual({
+		expect(parseStateEvent({ v: 1, state: validState })).toEqual({
 			ok: false,
 			code: 'unknown_version'
 		});
@@ -29,7 +30,7 @@ describe('parseStateEvent', () => {
 		for (const input of [null, undefined, 'state', 42, [], {}, { v: '1', state: validState }]) {
 			expect(parseStateEvent(input)).toEqual({ ok: false, code: 'invalid_payload' });
 		}
-		expect(parseStateEvent({ v: 1, state: { ...validState, status: 'seeking' } })).toEqual({
+		expect(parseStateEvent({ v: 2, state: { ...validState, status: 'seeking' } })).toEqual({
 			ok: false,
 			code: 'invalid_payload'
 		});
@@ -37,10 +38,10 @@ describe('parseStateEvent', () => {
 
 	it('rejects extra keys smuggled next to the state', () => {
 		expect(
-			parseStateEvent(JSON.parse(JSON.stringify({ v: 1, state: validState, extra: true })))
+			parseStateEvent(JSON.parse(JSON.stringify({ v: 2, state: validState, extra: true })))
 		).toEqual({ ok: false, code: 'invalid_payload' });
 		expect(
-			parseStateEvent({ v: 1, state: { ...validState, __proto__: { polluted: true } } })
+			parseStateEvent({ v: 2, state: { ...validState, __proto__: { polluted: true } } })
 		).toEqual({ ok: false, code: 'invalid_payload' });
 	});
 });
@@ -49,7 +50,7 @@ describe('parsePresenceMeta and parseChatEvent', () => {
 	it('validates presence and chat payloads', () => {
 		expect(
 			parsePresenceMeta({
-				v: 1,
+				v: 2,
 				nickname: 'Аня',
 				joinedAtMs: 1,
 				fileStatus: 'none',
@@ -58,7 +59,7 @@ describe('parsePresenceMeta and parseChatEvent', () => {
 		).toBe(true);
 		expect(
 			parseChatEvent({
-				v: 1,
+				v: 2,
 				id: '00000000-0000-4000-8000-000000000003',
 				nickname: 'Аня',
 				text: 'привет',
@@ -79,14 +80,14 @@ describe('parsePresenceMeta and parseChatEvent', () => {
 		).toEqual({ ok: false, code: 'unknown_version' });
 		expect(
 			parseChatEvent({
-				v: 2,
+				v: 1,
 				id: '00000000-0000-4000-8000-000000000003',
 				nickname: 'Аня',
 				text: 'привет',
 				ts: 1
 			})
 		).toEqual({ ok: false, code: 'unknown_version' });
-		expect(parseChatEvent({ v: 1, text: 'no id' })).toEqual({
+		expect(parseChatEvent({ v: 2, text: 'no id' })).toEqual({
 			ok: false,
 			code: 'invalid_payload'
 		});

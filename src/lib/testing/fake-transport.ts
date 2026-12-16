@@ -3,7 +3,8 @@ import type { Transport, TransportStatus, Unsubscribe } from '../ports/transport
 import {
 	MAX_PARTICIPANTS_DEFAULT,
 	POSITION_MAX_SEC,
-	PROTOCOL_VERSION
+	PROTOCOL_VERSION,
+	QUEUE_MAX_LEN
 } from '../protocol/constants';
 import {
 	roomCommandSchema,
@@ -47,7 +48,11 @@ function cloneSource(source: RoomState['source']): RoomState['source'] {
 }
 
 function cloneState(state: RoomState): RoomState {
-	return { ...state, source: cloneSource(state.source) };
+	return {
+		...state,
+		source: cloneSource(state.source),
+		queue: state.queue.map((item) => ({ ...item }))
+	};
 }
 
 function cloneEvent(event: StateEvent): StateEvent {
@@ -105,7 +110,8 @@ export class FakeTransportServer {
 				anchorPosition: 0,
 				anchorAtMs: now,
 				rate: 1,
-				updatedAtMs: now
+				updatedAtMs: now,
+				queue: []
 			}
 		};
 		this.rooms.set(id, room);
@@ -164,6 +170,40 @@ export class FakeTransportServer {
 				if (!room.members.has(command.userId)) return this.failure('invalid_command', room);
 				room.hostId = command.userId;
 				state.hostId = command.userId;
+				state.version += 1;
+				state.updatedAtMs = now;
+				break;
+			}
+			case 'queue_add': {
+				if (state.queue.length >= QUEUE_MAX_LEN) return this.failure('invalid_command', room);
+				state.queue = [...state.queue, { ...command.source }];
+				state.version += 1;
+				state.updatedAtMs = now;
+				break;
+			}
+			case 'queue_remove': {
+				if (
+					!Number.isInteger(command.index) ||
+					command.index < 0 ||
+					command.index >= state.queue.length
+				) {
+					return this.failure('invalid_command', room);
+				}
+				state.queue = state.queue.filter((_, index) => index !== command.index);
+				state.version += 1;
+				state.updatedAtMs = now;
+				break;
+			}
+			case 'queue_play_next': {
+				const index = command.index ?? 0;
+				if (!Number.isInteger(index) || index < 0 || index >= state.queue.length) {
+					return this.failure('invalid_command', room);
+				}
+				state.source = { ...state.queue[index]! };
+				state.queue = state.queue.filter((_, itemIndex) => itemIndex !== index);
+				state.status = 'playing';
+				state.anchorPosition = 0;
+				state.anchorAtMs = now;
 				state.version += 1;
 				state.updatedAtMs = now;
 				break;

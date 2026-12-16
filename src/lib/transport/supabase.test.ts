@@ -152,7 +152,8 @@ function state(version: number): RoomState {
 		anchorPosition: 0,
 		anchorAtMs: 0,
 		rate: 1,
-		updatedAtMs: 0
+		updatedAtMs: 0,
+		queue: []
 	};
 }
 

@@ -50,15 +50,6 @@
 	let roomFull = $state(false);
 	let menuOpen = $state(false);
 	let activePanel = $state<'queue' | 'participants' | null>(null);
-	/** A previous source of this room; `file` keeps the local MP4 on this device. */
-	interface QueueItem {
-		id: string;
-		title: string;
-		thumbnail: string | null;
-		source: VideoSource | null;
-		file: File | null;
-	}
-	let queueItems = $state.raw<QueueItem[]>([]);
 	let queueSource = $state<'youtube' | 'vk' | 'file' | null>(null);
 	let queueUrl = $state('');
 	let queueError = $state<string | null>(null);
@@ -92,34 +83,50 @@
 		if (source.type === 'vk') return ru.room.sourceNames.vk;
 		return ru.room.sourceNames.localMp4;
 	});
-	const youtubeVideoId = $derived.by(() => {
-		const source = session?.roomState?.source;
-		return source?.type === 'youtube' ? source.videoId : null;
-	});
+	const queue = $derived(session?.roomState?.queue ?? []);
 	/** Empty until oEmbed answers; the header shows the source name meanwhile. */
-	let youtubeTitle = $state<string | null>(null);
+	let youtubeTitles = $state<Record<string, string>>({});
+	const requestedYoutubeTitles: string[] = [];
+	const youtubeIds = $derived.by(() => {
+		const ids: string[] = [];
+		const source = session?.roomState?.source;
+		if (source?.type === 'youtube') ids.push(source.videoId);
+		for (const item of session?.roomState?.queue ?? []) {
+			if (item.type === 'youtube' && !ids.includes(item.videoId)) ids.push(item.videoId);
+		}
+		return ids;
+	});
 
 	$effect(() => {
-		const videoId = youtubeVideoId;
-		youtubeTitle = null;
-		if (videoId === null) return;
-		let active = true;
-		void fetchYouTubeTitle(videoId).then((title) => {
-			if (active) youtubeTitle = title;
-		});
-		return () => {
-			active = false;
-		};
+		for (const videoId of youtubeIds) {
+			if (requestedYoutubeTitles.includes(videoId)) continue;
+			requestedYoutubeTitles.push(videoId);
+			void fetchYouTubeTitle(videoId).then((title) => {
+				// The page may already be gone: never touch state after unmount.
+				if (disposed || title === null) return;
+				youtubeTitles = { ...youtubeTitles, [videoId]: title };
+			});
+		}
 	});
 
-	const roomTitle = $derived.by(() => {
-		const source = session?.roomState?.source;
-		if (!source) return ru.room.roomFallbackTitle;
+	function sourceTitle(source: VideoSource): string {
 		if (source.type === 'local_mp4') {
 			return source.name.trim() === '' ? ru.room.sourceNames.localMp4 : source.name;
 		}
 		if (source.type === 'vk') return ru.room.sourceNames.vk;
-		return youtubeTitle ?? ru.room.sourceNames.youtube;
+		return youtubeTitles[source.videoId] ?? ru.room.sourceNames.youtube;
+	}
+
+	function sourceThumbnail(source: VideoSource): string | null {
+		return source.type === 'youtube'
+			? `https://i.ytimg.com/vi/${source.videoId}/hqdefault.jpg`
+			: null;
+	}
+
+	const roomTitle = $derived.by(() => {
+		const source = session?.roomState?.source;
+		if (!source) return ru.room.roomFallbackTitle;
+		return sourceTitle(source);
 	});
 	/** Display-only room code; entry is by full link only (design.md §4). */
 	const roomCode = $derived(token.slice(0, 8).toUpperCase());
@@ -252,30 +259,30 @@
 		}
 	}
 
-	/** Publishing is a room command; a failure is reported right in the panel. */
-	async function publishQueueSource(source: VideoSource): Promise<void> {
-		const controller = mediaController;
-		if (controller === null) {
+	/** Adds the source to the authoritative shared queue; failures stay in the panel. */
+	async function addQueueSource(source: VideoSource): Promise<boolean> {
+		const current = session;
+		if (current === null) {
 			queueError = ru.room.queuePanel.publishFailed;
-			return;
+			return false;
 		}
 		queueError = null;
-		if (!(await controller.setSource(source))) {
+		const result = await current.sendCommand({ type: 'queue_add', source });
+		if (!result.ok) {
 			queueError = ru.room.queuePanel.publishFailed;
-			return;
+			return false;
 		}
-		// The player sits behind the panel backdrop: get out of the way once it is published.
-		activePanel = null;
+		return true;
 	}
 
-	async function selectQueueFile(file: File): Promise<void> {
+	async function selectOwnMp4(file: File): Promise<void> {
 		const controller = mediaController;
 		if (controller === null) {
 			queueError = ru.room.queuePanel.publishFailed;
 			return;
 		}
 		queueError = null;
-		// `LocalFileFlow` itself decides whether this browser may publish the file.
+		// `LocalFileFlow` itself decides whether this browser may use the file.
 		await controller.localFile.select(file);
 		const code = controller.localFile.errorCode;
 		if (code !== null) {
@@ -285,14 +292,23 @@
 		activePanel = null;
 	}
 
-	/** Queue items live on this page only: playing one means publishing that source again. */
-	function playQueueItem(item: QueueItem): void {
-		if (!host) return;
-		if (item.file !== null) {
-			void selectQueueFile(item.file);
+	async function playQueueItem(index: number): Promise<void> {
+		if (!host || !session) return;
+		queueError = null;
+		const result = await session.sendCommand({ type: 'queue_play_next', index });
+		if (!result.ok) {
+			queueError = ru.room.queuePanel.publishFailed;
 			return;
 		}
-		if (item.source !== null) void publishQueueSource(item.source);
+		// The player sits behind the panel backdrop: get out of the way once it starts.
+		activePanel = null;
+	}
+
+	async function removeQueueItem(index: number): Promise<void> {
+		if (!host || !session) return;
+		queueError = null;
+		const result = await session.sendCommand({ type: 'queue_remove', index });
+		if (!result.ok) queueError = ru.room.queuePanel.publishFailed;
 	}
 
 	async function addQueueLink(kind: 'youtube' | 'vk'): Promise<void> {
@@ -301,31 +317,10 @@
 			queueError = ru.player.urlInvalid;
 			return;
 		}
-		const videoId = source.type === 'youtube' ? source.videoId : null;
-
-		const id = crypto.randomUUID();
-		queueItems = [
-			...queueItems,
-			{
-				id,
-				title: ru.room.sourceNames[kind],
-				thumbnail: videoId === null ? null : `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-				source,
-				file: null
-			}
-		];
-		queueSource = null;
-		queueUrl = '';
-		if (videoId !== null) {
-			void fetchYouTubeTitle(videoId).then((resolved) => {
-				// The page may already be gone: never touch state after unmount.
-				if (disposed || !resolved) return;
-				queueItems = queueItems.map((item) =>
-					item.id === id ? { ...item, title: resolved } : item
-				);
-			});
+		if (await addQueueSource(source)) {
+			queueSource = null;
+			queueUrl = '';
 		}
-		await publishQueueSource(source);
 	}
 
 	async function handleQueueFile(event: Event): Promise<void> {
@@ -337,12 +332,26 @@
 			queueSource = null;
 			return;
 		}
-		queueItems = [
-			...queueItems,
-			{ id: crypto.randomUUID(), title: file.name, thumbnail: null, source: null, file }
-		];
 		queueSource = null;
-		await selectQueueFile(file);
+		// In a local-MP4 room a participant picks their own copy of the current source.
+		if (session?.roomState?.source?.type === 'local_mp4') {
+			await selectOwnMp4(file);
+			return;
+		}
+		const controller = mediaController;
+		if (controller === null) {
+			queueError = ru.room.queuePanel.publishFailed;
+			return;
+		}
+		const source = await controller.localFile.prepareSource(file);
+		if (source === null) {
+			queueError =
+				controller.localFile.errorCode === 'publish_failed'
+					? ru.player.publishFailed
+					: ru.player.fileReadError;
+			return;
+		}
+		await addQueueSource(source);
 	}
 
 	onMount(() => {
@@ -790,24 +799,26 @@
 					<p class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
 						{ru.room.queueNext}
 					</p>
-					{#if queueItems.length === 0}
+					{#if queue.length === 0}
 						<p class="text-base text-muted-foreground">{ru.room.queueEmpty}</p>
 					{:else}
 						<ul class="space-y-2">
-							{#each queueItems as item (item.id)}
+							{#each queue as item, index (index)}
 								<li
 									class="flex min-h-[80px] items-center gap-3 rounded-[20px] border border-border bg-secondary p-3"
+									data-testid="queue-item"
 								>
 									<button
 										type="button"
 										class="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-50"
-										aria-label={`${ru.room.queuePanel.play}: ${item.title}`}
+										aria-label={`${ru.room.queuePanel.play}: ${sourceTitle(item)}`}
 										disabled={!host}
-										onclick={() => playQueueItem(item)}
+										onclick={() => void playQueueItem(index)}
+										data-testid="queue-play"
 									>
-										{#if item.thumbnail}
+										{#if sourceThumbnail(item)}
 											<img
-												src={item.thumbnail}
+												src={sourceThumbnail(item)}
 												alt=""
 												class="size-[96px] shrink-0 rounded-xl object-cover"
 											/>
@@ -818,21 +829,22 @@
 												<BrandMark class="size-10" />
 											</div>
 										{/if}
-										<p class="line-clamp-2 min-w-0 flex-1 text-sm font-bold">{item.title}</p>
+										<p class="line-clamp-2 min-w-0 flex-1 text-sm font-bold">
+											{sourceTitle(item)}
+										</p>
 									</button>
-									{#if host}
-										<Button
-											type="button"
-											size="icon-lg"
-											variant="ghost"
-											class="rounded-full"
-											aria-label={ru.room.queueRemove}
-											onclick={() =>
-												(queueItems = queueItems.filter((entry) => entry.id !== item.id))}
-										>
-											<X />
-										</Button>
-									{/if}
+									<Button
+										type="button"
+										size="icon-lg"
+										variant="ghost"
+										class="rounded-full"
+										aria-label={ru.room.queueRemove}
+										disabled={!host}
+										onclick={() => void removeQueueItem(index)}
+										data-testid="queue-remove"
+									>
+										<X />
+									</Button>
 								</li>
 							{/each}
 						</ul>

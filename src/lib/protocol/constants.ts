@@ -1,6 +1,10 @@
 /** Normative values from docs/02-protocol.md §1 and docs/03-data-and-security.md §5. */
 
-export const PROTOCOL_VERSION = 1 as const;
+/** v2 adds the shared `queue` field to RoomState (ADR-0007). */
+export const PROTOCOL_VERSION = 2 as const;
+
+/** Shared queue cap: the authoritative state stays small and validation bounded. */
+export const QUEUE_MAX_LEN = 20;
 
 /** The app is for exactly two people (owner decision 13.12.2026, design/roadmap.md §2). */
 export const MAX_PARTICIPANTS_DEFAULT = 2;

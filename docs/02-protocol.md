@@ -6,7 +6,8 @@
 
 | Имя | Значение | Где |
 |---|---|---|
-| `PROTOCOL_VERSION` | `1` | `protocol/constants.ts`; в каждом событии поле `v` |
+| `PROTOCOL_VERSION` | `2` | `protocol/constants.ts`; в каждом событии поле `v` |
+| `QUEUE_MAX_LEN` | `20` | `protocol/constants.ts`; максимум элементов общей очереди |
 | `MAX_PARTICIPANTS_DEFAULT` | `2` | `protocol/constants.ts` (комната ровно на двоих) |
 | `TICK_INTERVAL_MS` | `500` | период цикла коррекции |
 | `SNAPSHOT_POLL_MS` | `30000` | опрос снимка (страховка + `last_seen`/`last_active`) |
@@ -60,6 +61,7 @@ type RoomState = {
   anchorAtMs: number;       // epoch-миллисекунды по СЕРВЕРНЫМ часам
   rate: number;             // в MVP всегда 1
   updatedAtMs: number;
+  queue: VideoSource[];     // общая очередь следующих видео, ≤ QUEUE_MAX_LEN
 };
 
 type RoomCommand =
@@ -67,7 +69,10 @@ type RoomCommand =
   | { type: 'pause'; position: number }
   | { type: 'seek';  position: number }            // статус сохраняется
   | { type: 'set_source'; source: VideoSource }    // → status 'paused', anchorPosition 0
-  | { type: 'transfer_host'; userId: string };
+  | { type: 'transfer_host'; userId: string }
+  | { type: 'queue_add'; source: VideoSource }     // в конец очереди
+  | { type: 'queue_remove'; index: number }        // 0 ≤ index < queue.length
+  | { type: 'queue_play_next'; index?: number };   // по умолчанию 0; элемент становится source
 ```
 
 Позиция в любой момент:
@@ -86,13 +91,13 @@ positionAt(state, serverNowMs) =
 
 **`:state` → событие `state`**
 ```ts
-{ v: 1, state: RoomState }
+{ v: 2, state: RoomState }
 ```
 
 **`:live` → presence** (`track()` только при смене значимых полей, не чаще `PRESENCE_MIN_INTERVAL_MS`, с объединением обновлений)
 ```ts
 type PresenceMeta = {
-  v: 1;
+  v: 2;
   nickname: string;                         // ≤ 32 символов
   joinedAtMs: number;
   fileStatus: 'n/a' | 'none' | 'hashing' | 'mismatch' | 'loading' | 'ready' | 'error';
@@ -103,7 +108,7 @@ type PresenceMeta = {
 
 **`:live` → broadcast `chat`**
 ```ts
-{ v: 1, id: string /* uuid */, nickname: string, text: string /* ≤ 500 */, ts: number /* локальное время отправителя, только для отображения */ }
+{ v: 2, id: string /* uuid */, nickname: string, text: string /* ≤ 500 */, ts: number /* локальное время отправителя, только для отображения */ }
 ```
 Идентичность отправителя в payload **не проверяется** (ограничение модели угроз, см. `03-data-and-security.md` §7). Получатель: рендерит только как текст; отбрасывает сообщения длиннее лимита; держит общий лимит: не больше `CHAT_FLOOD_MAX × MAX_PARTICIPANTS_DEFAULT` (10 × 2 = 20) принятых сообщений за `CHAT_FLOOD_WINDOW_MS`. Лимит общий, а не по нику: ник в payload не аутентифицирован, и per-ник позволил бы подделать чужой ник и заглушить выбранного участника.
 
@@ -119,14 +124,14 @@ type PresenceMeta = {
 | `claim_host(roomId)` | — | как `apply_room_command` | `not_eligible`, `room_not_found`, `not_member` |
 | `leave_room(roomId)` | — | `{ ok: true }` | — |
 
-Каждый ответ с `serverNowMs` — это ещё и замер для `ClockSync`. `get_room_snapshot`, `join_room`, `apply_room_command` обновляют `rooms.last_active_at` и `room_members.last_seen_at`. Если ответ содержит `state`, это полный `RoomState`: `source` присутствует всегда и равен `null`, когда источник не выбран (клиентские Zod-схемы strict и не допускают отсутствующий ключ).
+Каждый ответ с `serverNowMs` — это ещё и замер для `ClockSync`. `get_room_snapshot`, `join_room`, `apply_room_command` обновляют `rooms.last_active_at` и `room_members.last_seen_at`. Если ответ содержит `state`, это полный `RoomState`: `source` присутствует всегда и равен `null`, когда источник не выбран; `queue` присутствует всегда и в пустой очереди равен `[]` (клиентские Zod-схемы strict и не допускают отсутствующий ключ).
 
 ## 6. Правила применения и коррекции (SyncEngine)
 
 ### 6.1 Принятие состояния
 - Локальное состояние заменяется, только если `incoming.version > local.version`. Дубликаты и «старые» события игнорируются.
 - Если после снимка/переподключения `incoming.version > local.version + 1` для события — это нормально (события могли потеряться): просто применяем последнее, снимок уже сверен.
-- При смене `source` (по `version`) плеер пересоздаётся/перезагружается; последующие правила действуют после статуса `ready`.
+- При смене `source` (по `version`) плеер пересоздаётся/перезагружается; последующие правила действуют после статуса `ready`. Неподтверждённые команды `play`/`pause`/`seek`/`queue_play_next` отбрасываются, а `set_source`, `queue_add`, `queue_remove` и `transfer_host` сохраняются.
 
 ### 6.2 Часы (ClockSync)
 - Замер: `t0 = clock.mono()` перед RPC, `t1` после, `s = serverNowMs` из ответа; `offset = s − (t0 + t1)/2`, `rtt = t1 − t0`.
@@ -162,7 +167,7 @@ type PresenceMeta = {
 - **не хост:** действие откатывается (повторное применение состояния), показывается подсказка «Управляет хост». Для плееров без возможности скрыть нативные контролы (VK) это основной механизм. VK не даёт события перемотки: `VkPlayer` сам определяет нативный seek по скачку `timeupdate` от ожидаемой позиции и эмитит `seeked`; дальше действует та же схема — у хоста команда `seek`, у гостя откат.
 
 ### 6.5.1 Конец видео
-Если у хоста плеер перешёл в `ended` — хост отправляет `pause(duration)` (при сбое транспорта команда повторяется из тика). Не-хосты при `ended` сверяют позицию с ожидаемой (с учётом `ignoreBelow` и cooldown) и, если комната `playing` и ожидаемая позиция ещё не на конце, вызывают `play()`; на самом конце они ждут команды.
+Если у хоста плеер перешёл в `ended` и очередь не пуста — хост один раз отправляет `queue_play_next` (ADR-0007); при пустой очереди — `pause(duration)`. Повторная отправка защищена флагом `endedNotified`, повтором после `version_conflict` не более одного раза при всё ещё `playing` состоянии сервера (с актуальной очередью из ответа) и повтором из тика при сбое транспорта. Не-хосты при `ended` сверяют позицию с ожидаемой (с учётом `ignoreBelow` и cooldown) и, если комната `playing` и ожидаемая позиция ещё не на конце, вызывают `play()`; на самом конце они ждут команды.
 
 ### 6.6 Вход и повторный вход
 Порядок строго как в `01-architecture.md` §5.2: подписка → буфер → снимок → применение → буфер с `version` > снимка.
@@ -174,4 +179,4 @@ type PresenceMeta = {
 Heartbeat-рассылки; передача таймкода через Presence; синхронизация скорости, громкости, полноэкранного режима, субтитров (всё локально у каждого).
 
 ## 8. Совместимость и эволюция
-Клиенты разных версий сосуществуют после деплоя. Правила: схемы объектов протокола строгие (`strict`), поэтому добавление поля в существующий объект — несовместимое изменение и требует `PROTOCOL_VERSION + 1`; новые типы событий старые клиенты игнорируют (поэтому новое необязательное поведение вводится новым типом события, а не полем существующего); несовместимое изменение → `PROTOCOL_VERSION + 1` и период поддержки двух версий; миграции БД — только «расширить → мигрировать → сжать» (см. `06-deployment.md`).
+Клиенты разных версий сосуществуют после деплоя. Правила: схемы объектов протокола строгие (`strict`), поэтому добавление поля в существующий объект — несовместимое изменение и требует `PROTOCOL_VERSION + 1`; новые типы событий старые клиенты игнорируют (поэтому новое необязательное поведение вводится новым типом события, а не полем существующего); несовместимое изменение → `PROTOCOL_VERSION + 1` и период поддержки двух версий (v2 добавила `queue` в `RoomState` и команды очереди, ADR-0007); миграции БД — только «расширить → мигрировать → сжать» (см. `06-deployment.md`).

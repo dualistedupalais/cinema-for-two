@@ -130,7 +130,8 @@ export class SyncEngine {
 	private softCorrectionActive = false;
 	private endedNotified = false;
 	private endedConflictRetried = false;
-	private endedPauseFailed = false;
+	/** A failed ended pause/queue_play_next is retried from `tick` with a cooldown. */
+	private endedRetryFailed = false;
 	private hostAbsentSinceMs: number | null = null;
 	private lastClaimAttemptMs: number | null = null;
 	private claimHostInFlight = false;
@@ -251,9 +252,13 @@ export class SyncEngine {
 			this.pendingSeekPosition = 0;
 			this.echoGuard.clear();
 			// Commands tied to the old source are stale after a confirmed source change; a queued
-			// set_source (the newer intent) and a host transfer still apply.
+			// set_source (the newer intent), queue edits and a host transfer still apply.
 			this.pending = this.pending.filter(
-				(item) => item.type === 'transfer_host' || item.type === 'set_source'
+				(item) =>
+					item.type === 'transfer_host' ||
+					item.type === 'set_source' ||
+					item.type === 'queue_add' ||
+					item.type === 'queue_remove'
 			);
 		}
 
@@ -261,14 +266,15 @@ export class SyncEngine {
 		// The authoritative position just moved: a cooldown from this client's own previous
 		// correction must not postpone catching up to the confirmed state (docs/02-protocol.md §6.4).
 		// Corrections between states are still rate-limited by the seek paths below.
-		// A failed ended-pause keeps its retry cooldown: clearing it would let the retry re-enter
+		// A failed ended-command keeps its retry cooldown: clearing it would let the retry re-enter
 		// the running pump from inside `tick()` and await itself forever.
-		if (!this.endedPauseFailed) this.cooldownUntilMs = 0;
+		if (!this.endedRetryFailed) this.cooldownUntilMs = 0;
 		if (sourceChanged) {
 			this.cooldownUntilMs = 0;
 			this.softCorrectionActive = false; // `resetRate()` above restored player rate to 1.
 			this.endedNotified = false;
 			this.endedConflictRetried = false;
+			this.endedRetryFailed = false;
 		}
 		// A confirmed "playing" while the player is still ended means our pause was lost
 		// elsewhere, not that the player can end again: keep the notified flag so the
@@ -351,10 +357,10 @@ export class SyncEngine {
 				const duration = this.durationSec(state);
 				const atEnd = duration !== null && expected >= duration - END_TOLERANCE_SEC;
 				if (this.isHost()) {
-					// The ended pause failed in transport: retry it instead of staying "playing".
-					if (this.endedPauseFailed) {
+					// The ended command failed in transport: retry it instead of staying "playing".
+					if (this.endedRetryFailed) {
 						if (inCooldown) return;
-						this.endedPauseFailed = false;
+						this.endedRetryFailed = false;
 					}
 					// Deliberately not awaited: `handleEnded` pumps the command queue, and this
 					// tick can run inside that same queue (sendCommand -> applyState -> tick),
@@ -468,12 +474,22 @@ export class SyncEngine {
 			return;
 		this.endedNotified = true;
 		this.endedConflictRetried = false;
+		// ADR-0007: a non-empty queue auto-advances exactly once; otherwise pause at the end.
+		if (this.state.queue.length > 0) {
+			await this.enqueueImmediate({ type: 'queue_play_next' });
+			return;
+		}
+		await this.enqueueImmediate({
+			type: 'pause',
+			position: this.clampPosition(this.endedPosition())
+		});
+	}
+
+	private endedPosition(): number {
 		const reportedDuration = this.player.getDuration();
-		const duration =
-			reportedDuration !== null && Number.isFinite(reportedDuration) && reportedDuration > 0
-				? reportedDuration
-				: this.currentPosition();
-		await this.enqueueImmediate({ type: 'pause', position: this.clampPosition(duration) });
+		return reportedDuration !== null && Number.isFinite(reportedDuration) && reportedDuration > 0
+			? reportedDuration
+			: this.currentPosition();
 	}
 
 	private async handlePlay(): Promise<void> {
@@ -539,6 +555,14 @@ export class SyncEngine {
 					item.type !== 'pause' &&
 					item.type !== 'seek'
 			);
+		} else if (command.type === 'queue_play_next') {
+			this.pending = this.pending.filter(
+				(item) =>
+					item.type !== 'queue_play_next' &&
+					item.type !== 'play' &&
+					item.type !== 'pause' &&
+					item.type !== 'seek'
+			);
 		}
 		this.pending.push(command);
 	}
@@ -562,14 +586,17 @@ export class SyncEngine {
 	private async sendCommand(command: SyncCommand): Promise<CommandResult | null> {
 		if (this.destroyed) return null;
 		const expectedVersion = this.version;
-		const wasEndedPause =
-			command.type === 'pause' && this.endedNotified && this.player.getStatus() === 'ended';
+		const wasEndedCommand =
+			this.endedNotified &&
+			this.player.getStatus() === 'ended' &&
+			((command.type === 'pause' && this.state?.status === 'playing') ||
+				(command.type === 'queue_play_next' && this.state?.status === 'playing'));
 		const t0 = this.clock.mono();
 		let raw: unknown;
 		try {
 			raw = await this.transport.applyCommand(this.roomId, expectedVersion, command);
 		} catch {
-			this.failEndedPause(wasEndedPause);
+			this.failEndedCommand(wasEndedCommand);
 			this.emitNotice('command_failed');
 			return null;
 		}
@@ -577,7 +604,7 @@ export class SyncEngine {
 		const t1 = this.clock.mono();
 		const parsed = commandResultSchema.safeParse(raw);
 		if (!parsed.success) {
-			this.failEndedPause(wasEndedPause);
+			this.failEndedCommand(wasEndedCommand);
 			this.emitNotice('command_failed');
 			return null;
 		}
@@ -589,32 +616,31 @@ export class SyncEngine {
 
 		if (!result.ok && result.code === 'version_conflict') {
 			this.emitNotice('version_conflict');
-			if (wasEndedPause && !this.endedConflictRetried) {
+			if (wasEndedCommand && !this.endedConflictRetried) {
 				if (result.state?.status === 'playing' && this.player.getStatus() === 'ended') {
 					this.endedConflictRetried = true;
-					const reportedDuration = this.player.getDuration();
-					const duration =
-						reportedDuration !== null && Number.isFinite(reportedDuration) && reportedDuration > 0
-							? reportedDuration
-							: this.currentPosition();
-					this.mergePending({ type: 'pause', position: this.clampPosition(duration) });
+					this.mergePending(
+						result.state.queue.length > 0
+							? { type: 'queue_play_next' }
+							: { type: 'pause', position: this.clampPosition(this.endedPosition()) }
+					);
 				}
 			}
 		} else if (!result.ok && result.code === 'not_host') {
 			this.emitNotice('not_host');
 			this.pending = [];
 		} else if (!result.ok) {
-			this.failEndedPause(wasEndedPause);
+			this.failEndedCommand(wasEndedCommand);
 			this.emitNotice('command_failed');
 		}
 		return result;
 	}
 
-	/** A lost ended-pause must be retried by `tick`, not forgotten until the next play. */
-	private failEndedPause(wasEndedPause: boolean): void {
-		if (!wasEndedPause) return;
+	/** A lost ended command must be retried by `tick`, not forgotten until the next play. */
+	private failEndedCommand(wasEndedCommand: boolean): void {
+		if (!wasEndedCommand) return;
 		this.endedNotified = false;
-		this.endedPauseFailed = true;
+		this.endedRetryFailed = true;
 		this.cooldownUntilMs = this.clock.mono() + SEEK_COOLDOWN_MS;
 	}
 

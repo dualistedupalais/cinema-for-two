@@ -10,7 +10,8 @@ const state: RoomState = {
 	anchorPosition: 12,
 	anchorAtMs: 1000,
 	rate: 1,
-	updatedAtMs: 1000
+	updatedAtMs: 1000,
+	queue: []
 };
 
 describe('protocol guards', () => {
