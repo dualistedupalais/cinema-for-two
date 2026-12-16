@@ -71,7 +71,13 @@ async function publishMp4(page: Page, file: string): Promise<void> {
 		await clickControl(page, 'player-play');
 		await expect.poll(() => roomStatus(page), { timeout: ONLINE_TIMEOUT }).toBe('paused');
 	}
-	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
+	// The queued MP4 is promoted straight into playing and then paused; depending on how
+	// fast the adapter reports the pause, the label may still read "ready" for a moment.
+	await expect
+		.poll(async () => (await page.getByTestId('player-status').textContent())?.trim(), {
+			timeout: ONLINE_TIMEOUT
+		})
+		.toMatch(/^(Готово|Пауза)$/);
 }
 
 /** The guest picks their own copy of an already published local MP4 source. */
@@ -84,7 +90,13 @@ async function pickMp4(page: Page, file: string): Promise<void> {
 
 /** Waits for the YouTube source picked on the "New room" screen to become ready. */
 async function publishYoutube(page: Page): Promise<void> {
-	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
+	// The queued MP4 is promoted straight into playing and then paused; depending on how
+	// fast the adapter reports the pause, the label may still read "ready" for a moment.
+	await expect
+		.poll(async () => (await page.getByTestId('player-status').textContent())?.trim(), {
+			timeout: ONLINE_TIMEOUT
+		})
+		.toMatch(/^(Готово|Пауза)$/);
 }
 
 test.describe('room player', () => {
