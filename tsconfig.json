@@ -9,6 +9,7 @@
 		},
 		"noUncheckedIndexedAccess": true
 	},
+	"exclude": ["src/service-worker"],
 	"include": [
 		"src",
 		"tests",
