@@ -179,6 +179,7 @@ export const ru = {
 		play: 'Воспроизвести',
 		pause: 'Пауза',
 		seek: 'Позиция',
+		progress: 'Прогресс просмотра',
 		seekBack: 'Назад на 10 секунд',
 		seekForward: 'Вперёд на 10 секунд',
 		volume: 'Громкость',
