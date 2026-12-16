@@ -3,6 +3,7 @@
 	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { NICKNAME_MAX_LEN } from '#lib/protocol/constants';
+	import { readDevicePreferences, saveDevicePreferences } from '#lib/rooms/device-preferences';
 	import { validateNickname } from '#lib/rooms/entry';
 
 	interface Props {
@@ -13,7 +14,7 @@
 
 	let { busy = false, errorMessage = null, onJoin }: Props = $props();
 
-	let nickname = $state('');
+	let nickname = $state(readDevicePreferences().nickname);
 	let nicknameError = $state<string | null>(null);
 	let nicknameInput = $state<HTMLInputElement | null>(null);
 
@@ -33,6 +34,7 @@
 					? ru.room.errors.nicknameTooLong
 					: ru.room.errors.nicknameInvalid;
 		if (!result.ok) return;
+		saveDevicePreferences({ nickname: result.value });
 		onJoin(result.value);
 	}
 </script>

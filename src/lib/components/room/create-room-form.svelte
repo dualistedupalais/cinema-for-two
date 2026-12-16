@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { NICKNAME_MAX_LEN } from '#lib/protocol/constants';
+	import { readDevicePreferences, saveDevicePreferences } from '#lib/rooms/device-preferences';
 	import {
 		validateNickname,
 		type CreateRoomFormValue,
@@ -32,6 +34,11 @@
 	let file = $state.raw<File | null>(null);
 	let fileInput: HTMLInputElement | null = $state(null);
 
+	onMount(() => {
+		// A default only: the route may already carry a name from another screen.
+		if (nickname === '') nickname = readDevicePreferences().nickname;
+	});
+
 	function handleFile(event: Event): void {
 		const input = event.currentTarget as HTMLInputElement;
 		file = input.files?.[0] ?? null;
@@ -50,6 +57,7 @@
 					? ru.room.errors.nicknameTooLong
 					: ru.room.errors.nicknameInvalid;
 		if (!result.ok) return;
+		saveDevicePreferences({ nickname: result.value });
 		onCreate({ nickname: result.value, file });
 	}
 </script>
