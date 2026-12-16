@@ -283,14 +283,14 @@ describe('SupabaseTransport', () => {
 		liveChannel.broadcast('chat', envelope('chat', { ...event, id: event.id }));
 		expect(received).toEqual([event]);
 
-		liveChannel.broadcast('chat', envelope('chat', { v: 2, text: 'bad' }));
+		liveChannel.broadcast('chat', envelope('chat', { v: PROTOCOL_VERSION + 1, text: 'bad' }));
 		expect(received).toHaveLength(1);
 		expect(drops).toEqual(['unknown_version']);
 
 		await transport.sendChat(event);
 		expect(liveChannel.sent).toEqual([{ type: 'broadcast', event: 'chat', payload: event }]);
 
-		await transport.sendChat({ ...event, v: 2 } as unknown as ChatEvent);
+		await transport.sendChat({ ...event, v: PROTOCOL_VERSION + 1 } as unknown as ChatEvent);
 		expect(liveChannel.sent).toHaveLength(1);
 	});
 
