@@ -1,9 +1,11 @@
 import { PROTOCOL_VERSION } from './constants';
 import {
 	chatEventSchema,
+	closedEventSchema,
 	presenceMetaSchema,
 	stateEventSchema,
 	type ChatEvent,
+	type ClosedEvent,
 	type PresenceMeta,
 	type StateEvent
 } from './schemas';
@@ -40,6 +42,10 @@ function parseVersioned<T>(
 
 export function parseStateEvent(input: unknown): ParseResult<StateEvent> {
 	return parseVersioned(input, stateEventSchema);
+}
+
+export function parseClosedEvent(input: unknown): ParseResult<ClosedEvent> {
+	return parseVersioned(input, closedEventSchema);
 }
 
 export function parsePresenceMeta(input: unknown): ParseResult<PresenceMeta> {

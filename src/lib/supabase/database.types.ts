@@ -136,6 +136,7 @@ export type Database = {
 				Returns: Json;
 			};
 			claim_host: { Args: { roomId: string }; Returns: Json };
+			close_room: { Args: { roomId: string }; Returns: Json };
 			create_room: { Args: { nickname: string }; Returns: Json };
 			get_room_snapshot: { Args: { roomId: string }; Returns: Json };
 			is_room_member: { Args: { p_room_id: string }; Returns: boolean };

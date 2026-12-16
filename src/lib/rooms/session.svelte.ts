@@ -12,6 +12,7 @@ import {
 } from '../protocol/constants';
 import {
 	snapshotResultSchema,
+	type CloseRoomResult,
 	type CreateRoomInput,
 	type CreateRoomResult,
 	type JoinRoomInput,
@@ -328,6 +329,15 @@ export class RoomSession {
 		void this.#transport.leaveRoom(roomId).catch(() => {});
 	}
 
+	/** Host-only: ends the room for both participants (cascades server-side). */
+	async closeRoom(): Promise<CloseRoomResult> {
+		const roomId = this.roomId;
+		if (!roomId || this.#destroyed || this.status === 'closed') {
+			return { ok: false, code: 'room_not_found', serverNowMs: 0 };
+		}
+		return this.#transport.closeRoom(roomId);
+	}
+
 	async sendCommand(command: RoomCommand): Promise<CommandDispatch> {
 		try {
 			const existing = this.#engine;
@@ -492,6 +502,13 @@ export class RoomSession {
 		this.#unsubscribers.push(
 			this.#transport.onState((event) => {
 				void this.#handleStateEvent(event, generation);
+			})
+		);
+		this.#unsubscribers.push(
+			this.#transport.onClosed(() => {
+				if (this.#destroyed || generation !== this.#connectGeneration) return;
+				if (this.status === 'closed') return;
+				this.#goClosed('room_closed');
 			})
 		);
 		this.#unsubscribers.push(
