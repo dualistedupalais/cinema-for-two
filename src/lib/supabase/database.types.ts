@@ -60,6 +60,7 @@ export type Database = {
 				Row: {
 					anchor_at: string;
 					anchor_position: number;
+					queue: NonNullable<Json>;
 					rate: number;
 					room_id: string;
 					source: Json | null;
@@ -71,6 +72,7 @@ export type Database = {
 				Insert: {
 					anchor_at?: string;
 					anchor_position?: number;
+					queue?: NonNullable<Json>;
 					rate?: number;
 					room_id: string;
 					source?: Json | null;
@@ -81,6 +83,7 @@ export type Database = {
 				Update: {
 					anchor_at?: string;
 					anchor_position?: number;
+					queue?: NonNullable<Json>;
 					rate?: number;
 					room_id?: string;
 					source?: Json | null;

@@ -123,7 +123,7 @@ describe('ChatStore', () => {
 	it('drops malformed payloads and unknown protocol versions', () => {
 		const { store } = makeStore();
 
-		expect(store.receive({ ...event(), v: 2 })).toBe(false);
+		expect(store.receive({ ...event(), v: PROTOCOL_VERSION + 1 })).toBe(false);
 		expect(store.receive({ ...event(), text: 'x'.repeat(CHAT_MAX_LEN + 1) })).toBe(false);
 		expect(store.receive({ ...event(), text: '' })).toBe(false);
 		expect(store.receive(null)).toBe(false);

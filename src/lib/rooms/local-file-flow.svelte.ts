@@ -79,6 +79,8 @@ export class LocalFileFlow {
 	#forcedSourceFingerprint: string | null = null;
 	/** Source the flow was last synchronised with; repeated broadcasts must not reload. */
 	#syncedKey: string | null = null;
+	/** Files this tab already hashed for queued MP4s, reused when one becomes current. */
+	readonly #knownFiles: LocalFileSelection[] = [];
 
 	constructor(options: LocalFileFlowOptions) {
 		this.#options = options;
@@ -128,6 +130,55 @@ export class LocalFileFlow {
 		// Re-read the source here: it may have changed while hashing was in flight.
 		this.#apply(selection);
 	}
+	/**
+	 * Validates and hashes a file so the host can add it to the shared queue without
+	 * publishing it yet. The selection is not applied; the file is picked again when the
+	 * queued MP4 actually becomes the room source.
+	 */
+	async prepareSource(file: File): Promise<VideoSource | null> {
+		this.errorCode = null;
+		const invalid = validate(file);
+		if (invalid !== null) {
+			this.errorCode = invalid;
+			return null;
+		}
+		const generation = ++this.#generation;
+		const [hashed, duration] = await Promise.allSettled([
+			(this.#options.computeFingerprint ?? computeFingerprint)(
+				file,
+				() => generation !== this.#generation
+			),
+			(this.#options.readDuration ?? readMediaDuration)(file)
+		]);
+		if (generation !== this.#generation) return null;
+		if (hashed.status === 'rejected' || duration.status === 'rejected') {
+			this.errorCode = durationErrorCode(duration) ?? 'hash_failed';
+			return null;
+		}
+		const source: VideoSource = {
+			type: 'local_mp4',
+			fingerprint: hashed.value,
+			name: file.name,
+			size: file.size,
+			durationSec: duration.value
+		};
+		const parsed = videoSourceSchema.safeParse(source);
+		if (!parsed.success) {
+			this.errorCode = sourceErrorCode(parsed.error.issues);
+			return null;
+		}
+		if (parsed.data.type === 'local_mp4') {
+			this.#knownFiles.push({
+				file,
+				fingerprint: parsed.data.fingerprint,
+				durationSec: duration.value,
+				name: parsed.data.name,
+				size: parsed.data.size
+			});
+		}
+		return parsed.data;
+	}
+
 	/** Mismatch → load the own copy anyway; sync correctness is then on the user. */
 	useAnyway(): void {
 		if (this.status !== 'mismatch' || this.selection === null) return;
@@ -142,7 +193,17 @@ export class LocalFileFlow {
 	syncWithSource(source: VideoSource | null): void {
 		// Hashing owns the status; `select` re-checks the source when it finishes.
 		if (this.status === 'hashing') return;
-		const selection = this.selection;
+		let selection = this.selection;
+		if (selection === null && source?.type === 'local_mp4') {
+			// The host queued an MP4 from this tab: reuse that file when it becomes current.
+			for (const known of this.#knownFiles) {
+				if (matchFingerprint(source, known.fingerprint, known.durationSec)) {
+					this.selection = known;
+					selection = known;
+					break;
+				}
+			}
+		}
 		if (selection === null) return;
 
 		const matches =

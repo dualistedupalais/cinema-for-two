@@ -45,7 +45,11 @@ create table public.room_state (
   anchor_position double precision not null default 0 check (anchor_position >= 0),
   anchor_at       timestamptz not null default now(),
   rate            real not null default 1,
-  updated_at      timestamptz not null default now()
+  updated_at      timestamptz not null default now(),
+  queue           jsonb not null default '[]'::jsonb,          -- массив VideoSource, ≤ 20
+  constraint room_state_queue_bounded check (
+    jsonb_typeof(queue) = 'array' and jsonb_array_length(queue) <= 20
+  )
 );
 
 alter table public.rooms        enable row level security;
@@ -134,9 +138,9 @@ create policy "room members write live" on realtime.messages
 3. `rooms.host_id = auth.uid()` → иначе `not_host`.
 4. `expectedVersion = room_state.version` → иначе `{ ok:false, code:'version_conflict', state }`.
 5. Валидация команды (§5). Некорректно → `invalid_command`.
-6. Применение: `play/pause/seek` → `anchor_position := position`, `anchor_at := clock_timestamp()`, `status` по команде (для `seek` — прежний); `set_source` → валидный `source`, `status := 'paused'`, `anchor_position := 0`; `transfer_host` → целевой пользователь должен быть участником, `host_id := target`.
+6. Применение: `play/pause/seek` → `anchor_position := position`, `anchor_at := clock_timestamp()`, `status` по команде (для `seek` — прежний); `set_source` → валидный `source`, `status := 'paused'`, `anchor_position := 0`; `transfer_host` → целевой пользователь должен быть участником, `host_id := target`; `queue_add` → валидный `source` в конец `queue` (не больше 20); `queue_remove` → удалить элемент по индексу `0 ≤ index < length`; `queue_play_next` → элемент (по умолчанию первый) становится `source`, удаляется из очереди, `status := 'playing'`, `anchor_position := 0`.
 7. `version := version + 1`, `updated_at := now()`; обновить `rooms.last_active_at`.
-8. `perform public.publish_room_state(room_id)` (внутри — `realtime.send` с `{v:1,state}` в `room:<id>:state`, private); вернуть `{ ok:true, state, serverNowMs }`.
+8. `perform public.publish_room_state(room_id)` (внутри — `realtime.send` с `{v:2,state}` в `room:<id>:state`, private); вернуть `{ ok:true, state, serverNowMs }`.
 
 Формат JSON состояния (camelCase, `anchorAtMs` = миллисекунды epoch от `anchor_at`) строится одной функцией `public.room_state_json(room_id)`, чтобы RPC-ответ и Broadcast были идентичны.
 
@@ -155,6 +159,8 @@ create policy "room members write live" on realtime.messages
 | `local_mp4.size` | целое, `0 < size ≤ 2^40` |
 | `local_mp4.durationSec` | `0 < d ≤ 43200` (12 ч; тот же потолок, что у `position` — иначе seek в конец файла был бы невозможен) |
 | `source` целиком | только поля из схемы; лишние ключи отбрасываются; размер JSON ≤ 1 КБ |
+| `queue` | массив `VideoSource`, ≤ 20 элементов; каждый элемент проходит `sanitized_video_source` |
+| `queue_remove.index` / `queue_play_next.index` | целое, `0 ≤ index < jsonb_array_length(queue)` |
 
 ## 6. Фоновые задачи (`pg_cron`)
 
@@ -214,7 +220,7 @@ $$;
 | Sentry / external telemetry keys | **нет** | Не использовать | никто |
 
 ## 9. Тесты безопасности (pgTAP, см. T1.2)
-Минимальный набор: не-участник не читает `rooms/room_members/room_state`; клиент не может `insert/update/delete` напрямую; не-хост получает `not_host`; устаревшая версия → `version_conflict`; невалидные `source`/`position` → `invalid_command`; `room_full` при превышении; не-участник не может подписаться на топик (политика `realtime.messages`); клиент не может писать в `:state`; `prune_stale` удаляет простаивающие комнаты и не трогает активные; `claim_host` выдаёт управление только допустимому участнику; `close_room` доступен только хосту и удаляет комнату каскадом.
+Минимальный набор: не-участник не читает `rooms/room_members/room_state`; клиент не может `insert/update/delete` напрямую; не-хост получает `not_host`; устаревшая версия → `version_conflict`; невалидные `source`/`position` → `invalid_command`; `room_full` при превышении; не-участник не может подписаться на топик (политика `realtime.messages`); клиент не может писать в `:state`; `prune_stale` удаляет простаивающие комнаты и не трогает активные; `claim_host` выдаёт управление только допустимому участнику; `close_room` доступен только хосту и удаляет комнату каскадом; очередь: добавление/удаление/`queue_play_next` только хостом, лимит 20, невалидный source → `invalid_command`, очередь возвращается в снимке.
 
 ## 10. Матрица «угроза → тест» (аудит T5.4)
 
@@ -226,7 +232,7 @@ $$;
 | Захват управления | `not_host` в `apply_room_command`; `claim_host` — только после 3 минут молчания и только самому раннему участнику | pgTAP + unit движка |
 | Подделка состояния | политика `realtime.messages` запрещает `INSERT` в `:state`; клиент применяет только версии выше текущей | pgTAP + integration |
 | Посторонний в private-канале | подписка не-члена не получает ни одного сообщения; чужой топик отклоняется | integration |
-| Инъекция в `source` | серверная и клиентская Zod-валидация, sanitize и белый список ID/доменов | pgTAP + unit |
+| Инъекция в `source` | серверная и клиентская Zod-валидация, sanitize и белый список ID/доменов; элементы очереди проверяются той же функцией и ограничены 20 | pgTAP + unit |
 | XSS в чате/никах | нет `{@html}`; чат и ники рендерятся текстовыми узлами; e2e с `<script>` | e2e |
 | Утечка room token | нет логирования токена, нет внешней телеметрии, `console.warn` пишет только код ошибки | ручной аудит + `check:bundle` |
 | Утечка секретов | в репозитории нет `service_role`/пароля БД; `.env.*` в `.gitignore`; `git ls-files` проверен | ручной аудит |

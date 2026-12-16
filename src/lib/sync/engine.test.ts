@@ -28,6 +28,7 @@ function makeState(overrides: Partial<RoomState> = {}): RoomState {
 		anchorAtMs: 0,
 		rate: 1,
 		updatedAtMs: 0,
+		queue: [],
 		...overrides
 	};
 }
@@ -361,6 +362,34 @@ describe('SyncEngine echo and host actions', () => {
 		await flush();
 		const pauses = commands.filter((command) => command.type === 'pause');
 		expect(pauses).toEqual([{ type: 'pause', position: 60 }]);
+	});
+
+	it('ended on host with a non-empty queue sends queue_play_next once, not pause', async () => {
+		const clock = new FakeClock();
+		const player = new FakePlayer(clock, { durationSec: 60 });
+		const { engine, transport } = makeEngine({ clock, player });
+		const commands: RoomCommand[] = [];
+		vi.spyOn(transport, 'applyCommand').mockImplementation((_roomId, _version, command) => {
+			commands.push(command);
+			return Promise.resolve(conflict());
+		});
+		await engine.applyState(
+			makeState({
+				version: 1,
+				status: 'playing',
+				anchorAtMs: clock.mono(),
+				queue: [{ type: 'youtube', videoId: 'aaaaaaaaaaa' }]
+			})
+		);
+
+		player.simulateEnded();
+		await flush();
+		player.simulateEnded();
+		await flush();
+		expect(commands.filter((command) => command.type === 'queue_play_next')).toEqual([
+			{ type: 'queue_play_next' }
+		]);
+		expect(commands.some((command) => command.type === 'pause')).toBe(false);
 	});
 
 	it('seek storm debounces to one seek with the latest accurate position', async () => {
@@ -727,6 +756,50 @@ describe('Review regressions', () => {
 
 		expect(pauseAttempts).toBe(2);
 		expect(engine.roomState?.status).toBe('paused');
+	});
+
+	it('ended + version_conflict retries queue_play_next once with the returned queue', async () => {
+		const clock = new FakeClock();
+		const player = new FakePlayer(clock, { durationSec: 60 });
+		const { engine, transport } = makeEngine({ clock, player });
+		let playNextAttempts = 0;
+		const queued: VideoSource = { type: 'youtube', videoId: 'aaaaaaaaaaa' };
+		vi.spyOn(transport, 'applyCommand').mockImplementation((_roomId, _version, command) => {
+			if (command.type !== 'queue_play_next') return Promise.resolve(conflict());
+			playNextAttempts += 1;
+			if (playNextAttempts === 1) {
+				return Promise.resolve({
+					ok: false,
+					code: 'version_conflict',
+					state: makeState({
+						version: 2,
+						status: 'playing',
+						anchorAtMs: clock.mono(),
+						queue: [queued]
+					}),
+					serverNowMs: clock.mono()
+				});
+			}
+			return Promise.resolve({
+				ok: true,
+				state: makeState({
+					version: 3,
+					source: queued,
+					status: 'playing',
+					anchorAtMs: clock.mono(),
+					queue: []
+				}),
+				serverNowMs: clock.mono()
+			});
+		});
+		await engine.applyState(
+			makeState({ version: 1, status: 'playing', anchorAtMs: clock.mono(), queue: [queued] })
+		);
+		player.simulateEnded();
+		await flush();
+
+		expect(playNextAttempts).toBe(2);
+		expect(engine.roomState?.source).toEqual(queued);
 	});
 
 	it('ended + version_conflict returned paused is a successful no-op', async () => {

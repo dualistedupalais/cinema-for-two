@@ -49,13 +49,35 @@ async function clickControl(page: Page, testId: string): Promise<void> {
 	await page.getByTestId(testId).click();
 }
 
-/** The host publishes a local MP4 source through the queue's file card. */
+async function roomStatus(page: Page): Promise<string | null> {
+	return page.evaluate(() => {
+		const hooks = (window as unknown as { __cft?: { roomState: () => { status?: string } | null } })
+			.__cft;
+		return hooks?.roomState()?.status ?? null;
+	});
+}
+
+/** The host queues a local MP4 and plays it now; playback is left paused for the scenario. */
 async function publishMp4(page: Page, file: string): Promise<void> {
 	await page.getByTestId('room-menu').click();
 	await page.getByTestId('room-queue').click();
 	await page.getByTestId('queue-source-file-input').setInputFiles(file);
-	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
-	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('queue-item')).toHaveCount(1, { timeout: ONLINE_TIMEOUT });
+	await page.getByTestId('queue-play').click();
+	await expect(page.getByTestId('player-mount').locator('video-player video')).toHaveCount(1, {
+		timeout: ONLINE_TIMEOUT
+	});
+	if ((await roomStatus(page)) === 'playing') {
+		await clickControl(page, 'player-play');
+		await expect.poll(() => roomStatus(page), { timeout: ONLINE_TIMEOUT }).toBe('paused');
+	}
+	// The queued MP4 is promoted straight into playing and then paused; depending on how
+	// fast the adapter reports the pause, the label may still read "ready" for a moment.
+	await expect
+		.poll(async () => (await page.getByTestId('player-status').textContent())?.trim(), {
+			timeout: ONLINE_TIMEOUT
+		})
+		.toMatch(/^(Готово|Пауза)$/);
 }
 
 /** The guest picks their own copy of an already published local MP4 source. */
@@ -66,13 +88,15 @@ async function pickMp4(page: Page, file: string): Promise<void> {
 	});
 }
 
+/** Waits for the YouTube source picked on the "New room" screen to become ready. */
 async function publishYoutube(page: Page): Promise<void> {
-	await page.getByTestId('room-menu').click();
-	await page.getByTestId('room-queue').click();
-	await page.getByTestId('queue-source-youtube').click();
-	await page.getByTestId('queue-source-url').fill(YOUTUBE_URL);
-	await page.getByTestId('queue-source-submit').click();
-	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
+	// The queued MP4 is promoted straight into playing and then paused; depending on how
+	// fast the adapter reports the pause, the label may still read "ready" for a moment.
+	await expect
+		.poll(async () => (await page.getByTestId('player-status').textContent())?.trim(), {
+			timeout: ONLINE_TIMEOUT
+		})
+		.toMatch(/^(Готово|Пауза)$/);
 }
 
 test.describe('room player', () => {

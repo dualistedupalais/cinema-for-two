@@ -7,7 +7,8 @@ import {
 	LOCAL_MP4_SIZE_MAX_BYTES,
 	NICKNAME_MAX_LEN,
 	POSITION_MAX_SEC,
-	PROTOCOL_VERSION
+	PROTOCOL_VERSION,
+	QUEUE_MAX_LEN
 } from './constants';
 
 function hasControlCharacters(value: string): boolean {
@@ -85,7 +86,9 @@ export const roomStateSchema = z.strictObject({
 	anchorPosition: positionSchema,
 	anchorAtMs: z.number().int().nonnegative(),
 	rate: z.number().positive(),
-	updatedAtMs: z.number().int().nonnegative()
+	updatedAtMs: z.number().int().nonnegative(),
+	/** Shared upcoming sources, host-managed; the current source is `source`. */
+	queue: z.array(videoSourceSchema).max(QUEUE_MAX_LEN)
 });
 
 export const roomCommandSchema = z.discriminatedUnion('type', [
@@ -93,7 +96,26 @@ export const roomCommandSchema = z.discriminatedUnion('type', [
 	z.strictObject({ type: z.literal('pause'), position: positionSchema }),
 	z.strictObject({ type: z.literal('seek'), position: positionSchema }),
 	z.strictObject({ type: z.literal('set_source'), source: videoSourceSchema }),
-	z.strictObject({ type: z.literal('transfer_host'), userId: z.uuid() })
+	z.strictObject({ type: z.literal('transfer_host'), userId: z.uuid() }),
+	z.strictObject({ type: z.literal('queue_add'), source: videoSourceSchema }),
+	z.strictObject({
+		type: z.literal('queue_remove'),
+		index: z
+			.number()
+			.int()
+			.min(0)
+			.max(QUEUE_MAX_LEN - 1)
+	}),
+	z.strictObject({
+		type: z.literal('queue_play_next'),
+		/** Default 0; an explicit index plays ("включить") that queue element. */
+		index: z
+			.number()
+			.int()
+			.min(0)
+			.max(QUEUE_MAX_LEN - 1)
+			.optional()
+	})
 ]);
 
 export const fileStatusSchema = z.enum([

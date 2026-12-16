@@ -131,3 +131,4 @@ UI хоста ─► SyncEngine.enqueue(cmd) ─► Transport.rpc apply_room_com
 | [0004](decisions/0004-access-model.md) | Токен в URL, членство через RPC, private-каналы |
 | [0005](decisions/0005-control-model-host.md) | Управляет хост; автопередача |
 | [0006](decisions/0006-mvp-scope-and-no-wait.md) | Границы MVP, «не ждём», эфемерный чат, TTL |
+| [0007](decisions/0007-shared-queue.md) | Общая очередь в `room_state.queue`, команды хоста, автопереход по `ended` |

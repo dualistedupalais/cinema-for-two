@@ -72,12 +72,8 @@ async function openUser(
 	return { context, page };
 }
 
+/** Waits for the YouTube source picked on the "New room" screen to become ready. */
 async function publishYoutube(page: Page): Promise<void> {
-	await page.getByTestId('room-menu').click();
-	await page.getByTestId('room-queue').click();
-	await page.getByTestId('queue-source-youtube').click();
-	await page.getByTestId('queue-source-url').fill(YOUTUBE_URL);
-	await page.getByTestId('queue-source-submit').click();
 	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
 }
 

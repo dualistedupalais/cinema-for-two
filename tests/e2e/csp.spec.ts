@@ -31,12 +31,15 @@ test('the landing page and the room flow run under CSP without violations', asyn
 		timeout: 20_000
 	});
 
+	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: 20_000 });
+
 	await page.getByTestId('room-menu').click();
 	await page.getByTestId('room-queue').click();
 	await page.getByTestId('queue-source-youtube').click();
-	await page.getByTestId('queue-source-url').fill('https://youtu.be/dQw4w9WgXcQ');
+	await page.getByTestId('queue-source-url').fill('https://youtu.be/aaaaaaaaaaa');
 	await page.getByTestId('queue-source-submit').click();
-	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: 20_000 });
+	await expect(page.getByTestId('queue-item')).toHaveCount(1, { timeout: 20_000 });
+	await page.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click();
 	await page.getByTestId('player-play').click();
 	await expect(page.getByTestId('player-status')).toHaveText('Воспроизведение', {
 		timeout: 20_000

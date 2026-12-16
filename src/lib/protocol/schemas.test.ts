@@ -25,7 +25,8 @@ const validState = {
 	anchorPosition: 12.5,
 	anchorAtMs: 1_700_000_000_000,
 	rate: 1,
-	updatedAtMs: 1_700_000_000_000
+	updatedAtMs: 1_700_000_000_000,
+	queue: []
 };
 
 describe('videoSourceSchema', () => {
@@ -229,8 +230,24 @@ describe('roomStateSchema', () => {
 		expect(roomStateSchema.safeParse({ ...validState, rate: 0 }).success).toBe(false);
 		expect(roomStateSchema.safeParse({ ...validState, anchorAtMs: 1.5 }).success).toBe(false);
 		expect(roomStateSchema.safeParse({ ...validState, extra: true }).success).toBe(false);
-		expect(stateEventSchema.safeParse({ v: 1, state: validState }).success).toBe(true);
-		expect(stateEventSchema.safeParse({ v: 1, state: validState, extra: true }).success).toBe(
+		expect(
+			roomStateSchema.safeParse({
+				...validState,
+				queue: Array.from({ length: 20 }, () => validState.source)
+			}).success
+		).toBe(true);
+		expect(
+			roomStateSchema.safeParse({
+				...validState,
+				queue: Array.from({ length: 21 }, () => validState.source)
+			}).success
+		).toBe(false);
+		expect(
+			roomStateSchema.safeParse({ ...validState, queue: [{ type: 'youtube', videoId: 'bad' }] })
+				.success
+		).toBe(false);
+		expect(stateEventSchema.safeParse({ v: 2, state: validState }).success).toBe(true);
+		expect(stateEventSchema.safeParse({ v: 2, state: validState, extra: true }).success).toBe(
 			false
 		);
 	});
@@ -243,7 +260,11 @@ describe('roomCommandSchema', () => {
 			{ type: 'pause', position: 43_200 },
 			{ type: 'seek', position: 12.25 },
 			{ type: 'set_source', source: { type: 'youtube', videoId: 'dQw4w9WgXcQ' } },
-			{ type: 'transfer_host', userId: '00000000-0000-4000-8000-000000000002' }
+			{ type: 'transfer_host', userId: '00000000-0000-4000-8000-000000000002' },
+			{ type: 'queue_add', source: { type: 'youtube', videoId: 'dQw4w9WgXcQ' } },
+			{ type: 'queue_remove', index: 0 },
+			{ type: 'queue_play_next' },
+			{ type: 'queue_play_next', index: 19 }
 		];
 		for (const command of commands) {
 			expect(roomCommandSchema.safeParse(command).success).toBe(true);
@@ -260,13 +281,22 @@ describe('roomCommandSchema', () => {
 		expect(roomCommandSchema.safeParse({ type: 'transfer_host', userId: 'nope' }).success).toBe(
 			false
 		);
+		expect(roomCommandSchema.safeParse({ type: 'queue_remove', index: -1 }).success).toBe(false);
+		expect(roomCommandSchema.safeParse({ type: 'queue_remove', index: 20 }).success).toBe(false);
+		expect(roomCommandSchema.safeParse({ type: 'queue_play_next', index: 20 }).success).toBe(false);
+		expect(
+			roomCommandSchema.safeParse({
+				type: 'queue_add',
+				source: { type: 'youtube', videoId: 'bad' }
+			}).success
+		).toBe(false);
 	});
 });
 
 describe('presenceMetaSchema and chatEventSchema', () => {
 	it('accepts presence metadata and rejects oversized or control-character nicknames', () => {
 		const presence = {
-			v: 1,
+			v: 2,
 			nickname: 'Аня',
 			joinedAtMs: 1_700_000_000_000,
 			fileStatus: 'ready',
@@ -302,7 +332,7 @@ describe('presenceMetaSchema and chatEventSchema', () => {
 
 	it('enforces chat length and structure', () => {
 		const chat = {
-			v: 1,
+			v: 2,
 			id: '00000000-0000-4000-8000-000000000003',
 			nickname: 'Аня',
 			text: 'x'.repeat(500),
@@ -313,7 +343,7 @@ describe('presenceMetaSchema and chatEventSchema', () => {
 		expect(chatEventSchema.safeParse({ ...chat, text: '' }).success).toBe(false);
 		expect(chatEventSchema.safeParse({ ...chat, id: 'not-a-uuid' }).success).toBe(false);
 		expect(chatEventSchema.safeParse({ ...chat, nickname: 'a\nb' }).success).toBe(false);
-		expect(chatEventSchema.safeParse({ ...chat, v: 2 }).success).toBe(false);
+		expect(chatEventSchema.safeParse({ ...chat, v: 1 }).success).toBe(false);
 	});
 });
 

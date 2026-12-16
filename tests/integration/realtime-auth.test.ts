@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, describe, expect, it } from 'vitest';
+import { PROTOCOL_VERSION } from '../../src/lib/protocol/constants';
 import type { Database } from '../../src/lib/supabase/database.types';
 
 function readLocalEnv(): Record<string, string> {
@@ -154,7 +155,7 @@ if (!available) {
 			await memberState.send({
 				type: 'broadcast',
 				event: 'state',
-				payload: { v: 1, state: { version: 999 } }
+				payload: { v: PROTOCOL_VERSION, state: { version: 999 } }
 			});
 
 			// Live channel works for ordinary member broadcast.
@@ -180,7 +181,7 @@ if (!available) {
 			const lastServerState = memberStateEvents.at(-1) as {
 				payload?: { v?: number; state?: { version?: number } };
 			};
-			expect(lastServerState.payload?.v).toBe(1);
+			expect(lastServerState.payload?.v).toBe(PROTOCOL_VERSION);
 			expect(lastServerState.payload?.state?.version).toBe(created.state.version + 1);
 			const spoofedStateReceived = memberStateEvents.some((event) => {
 				const message = event as { payload?: { state?: { version?: number } } };
