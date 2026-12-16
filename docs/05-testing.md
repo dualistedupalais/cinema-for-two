@@ -60,6 +60,7 @@
 - `LocalFileFlow`: `none → hashing → mismatch | loading → ready | error`, несовпадение → `useAnyway`, `contextFor` отдаёт `File` только для своего `local_mp4` и только при совпадении отпечатка, устаревший хэш не меняет состояние;
 - `readMediaDuration`: реальная MP4-фикстура, битый файл и аудио-only → `invalid_media`, blob URL освобождается;
 - `FullscreenController`: CSS-fallback включает/снимает класс и блокировку прокрутки, Escape выходит, `detach` снимает слушатели; native fullscreen на узком экране блокирует `screen.orientation.lock('landscape')`, снимает при выходе и не делает этого в pseudo/на широком экране, гонка lock/unlock и отклонённый lock не оставляют ориентацию залоченной.
+- `WakeLockController`: держит `screen` при воспроизведении, отпускает на паузу/скрытие/`destroy`, перезапрашивает на `visibilitychange` в `visible`, no-op без API и при скрытой вкладке, глотает `NotAllowedError`, отпускает лок с поздним resolve.
 - `PlayerStage`: на паузе панель не скрывается; при `roomPlaying` скрывается через 5 с (`CONTROLS_HIDE_DELAY_MS`), кроме фокуса внутри панели.
 
 **Настройки устройства (U1.4):** `readDevicePreferences`/`saveDevicePreferences` (`src/lib/rooms/device-preferences.ts`) — дефолты при пустом хранилище, частичное сохранение одного поля, кламп громкости в 0…1, битый JSON и значения неверного типа игнорируются, недоступный или отсутствующий `localStorage` не бросает исключение; формы создания/входа подставляют сохранённый ник и сохраняют введённый, `RoomMediaController` применяет сохранённые громкость/mute к новому адаптеру.

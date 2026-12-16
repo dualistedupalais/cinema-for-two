@@ -9,6 +9,14 @@
 	import { page } from '$app/state';
 	import Badge from '#lib/components/ui/badge/badge.svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
+	import {
+		Dialog,
+		DialogContent,
+		DialogDescription,
+		DialogFooter,
+		DialogHeader,
+		DialogTitle
+	} from '#lib/components/ui/dialog/index.js';
 	import DebugPanel from '#lib/components/debug/debug-panel.svelte';
 	import JoinRoomForm from '#lib/components/room/join-room-form.svelte';
 	import ChatPanel from '#lib/components/room/chat-panel.svelte';
@@ -52,6 +60,7 @@
 	let closed = $state(false);
 	let roomFull = $state(false);
 	let menuOpen = $state(false);
+	let closeDialogOpen = $state(false);
 	let activePanel = $state<'queue' | 'participants' | null>(null);
 	/** A previous source of this room; `file` keeps the local MP4 on this device. */
 	interface QueueItem {
@@ -250,6 +259,22 @@
 	/** Asks the tab that holds the lock to yield; the join form appears once it does. */
 	async function continueHere(): Promise<void> {
 		await tabLock?.takeOver();
+	}
+
+	async function closeRoom(): Promise<void> {
+		closeDialogOpen = false;
+		const current = session;
+		if (!current) return;
+		try {
+			const result = await current.closeRoom();
+			if (result.ok) {
+				await leave();
+				return;
+			}
+		} catch {
+			// Reported below; the room stays open for a retry.
+		}
+		toast(ru.room.closeRoomFailed);
 	}
 
 	function openQueueSource(kind: 'youtube' | 'vk' | 'file'): void {
@@ -707,11 +732,45 @@
 				>
 					{ru.room.participants}
 				</button>
+				{#if host}
+					<button
+						type="button"
+						class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold text-destructive hover:bg-destructive/15"
+						onclick={() => {
+							menuOpen = false;
+							closeDialogOpen = true;
+						}}
+						data-testid="room-close"
+					>
+						{ru.room.closeRoom}
+					</button>
+				{/if}
 				{#if copyFailed}
 					<p class="px-3 py-2 text-sm text-destructive" role="alert">{ru.room.copyFailed}</p>
 				{/if}
 			</div>
 		{/if}
+
+		<Dialog bind:open={closeDialogOpen}>
+			<DialogContent>
+				<DialogHeader>
+					<DialogTitle>{ru.room.closeRoomTitle}</DialogTitle>
+					<DialogDescription>{ru.room.closeRoomConfirm}</DialogDescription>
+				</DialogHeader>
+				<DialogFooter>
+					<Button variant="outline" onclick={() => (closeDialogOpen = false)}>
+						{ru.room.cancel}
+					</Button>
+					<Button
+						variant="destructive"
+						data-testid="close-room-confirm"
+						onclick={() => void closeRoom()}
+					>
+						{ru.room.closeRoom}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
 
 		{#if activePanel !== null}
 			<button

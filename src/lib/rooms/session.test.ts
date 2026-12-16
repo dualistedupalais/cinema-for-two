@@ -243,6 +243,60 @@ describe('RoomSession (FakeTransport)', () => {
 		expect(samples).not.toHaveBeenCalled();
 	});
 
+	it('closes the guest session on the closed broadcast', async () => {
+		const { clock, server, hostRoom, guestTransport, session } = await joinedGuestSession();
+		const notices: string[] = [];
+		session.setNoticeHandler((notice) => notices.push(notice));
+		const snapshotSpy = vi.spyOn(guestTransport, 'getSnapshot');
+		server.publishClosed(hostRoom.roomId, { v: PROTOCOL_VERSION });
+		await flushMicrotasks();
+
+		expect(session.status).toBe('closed');
+		expect(session.errorCode).toBe('room_closed');
+		expect(notices).toEqual(['room_closed']);
+
+		// Stop polling: advancing the snapshot timer must not do any more work.
+		clock.advance(SNAPSHOT_POLL_MS);
+		await flushMicrotasks();
+		expect(snapshotSpy).not.toHaveBeenCalled();
+	});
+
+	it('lets only the host close the room through closeRoom', async () => {
+		const clock = new FakeClock();
+		const server = new FakeTransportServer(clock);
+		const hostTransport = new FakeTransport(clock, { server, userId: HOST_ID });
+		const hostSession = new RoomSession({
+			transport: hostTransport,
+			clock,
+			player: new FakePlayer(clock),
+			userId: HOST_ID,
+			nickname: 'Host'
+		});
+		const hostRoom = await hostSession.createRoom({});
+		if (!('roomId' in hostRoom)) throw new Error('create failed');
+
+		const guestTransport = new FakeTransport(clock, { server, userId: GUEST_ID });
+		const guestSession = new RoomSession({
+			transport: guestTransport,
+			clock,
+			player: new FakePlayer(clock),
+			userId: GUEST_ID,
+			nickname: 'Guest'
+		});
+		await guestSession.joinByToken({ token: hostRoom.joinToken });
+
+		await expect(guestSession.closeRoom()).resolves.toMatchObject({
+			ok: false,
+			code: 'not_host'
+		});
+		expect(server.rooms.has(hostRoom.roomId)).toBe(true);
+
+		await expect(hostSession.closeRoom()).resolves.toEqual({ ok: true });
+		await flushMicrotasks();
+		expect(server.rooms.has(hostRoom.roomId)).toBe(false);
+		expect(guestSession.status).toBe('closed');
+	});
+
 	it('closes the session when the snapshot poll reports room_not_found', async () => {
 		const { clock, server, hostRoom, session } = await joinedGuestSession();
 

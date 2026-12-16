@@ -1,5 +1,7 @@
 import type {
 	ChatEvent,
+	CloseRoomResult,
+	ClosedEvent,
 	CommandResult,
 	CreateRoomInput,
 	CreateRoomResult,
@@ -32,6 +34,7 @@ export interface Transport {
 	onStatusChange(listener: (status: TransportStatus) => void): Unsubscribe;
 
 	onState(listener: (event: StateEvent) => void): Unsubscribe;
+	onClosed(listener: (event: ClosedEvent) => void): Unsubscribe;
 	onPresence(listener: (members: Readonly<Record<string, PresenceMeta>>) => void): Unsubscribe;
 	onChat(listener: (event: ChatEvent) => void): Unsubscribe;
 
@@ -49,4 +52,5 @@ export interface Transport {
 	): Promise<CommandResult>;
 	claimHost(roomId: string): Promise<CommandResult>;
 	leaveRoom(roomId: string): Promise<LeaveRoomResult>;
+	closeRoom(roomId: string): Promise<CloseRoomResult>;
 }
