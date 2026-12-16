@@ -53,6 +53,59 @@ if (!existsSync(indexHtmlPath)) {
 		}
 	}
 	if (e2eEnabled.test(html)) fail(`${indexHtmlPath}: E2E build (PUBLIC_E2E=1)`);
+	if (!html.includes('rel="manifest" href="/manifest.webmanifest"')) {
+		fail(`${indexHtmlPath}: PWA manifest link is missing`);
+	}
+}
+
+// (a2) PWA: manifest is valid JSON with icons on disk, and the service worker ships.
+const manifestPath = join(buildDirectory, 'manifest.webmanifest');
+if (!existsSync(manifestPath)) {
+	fail('build/manifest.webmanifest is missing');
+} else {
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+	} catch (error) {
+		fail(`build/manifest.webmanifest is not valid JSON: ${error.message}`);
+	}
+	if (manifest) {
+		for (const key of ['name', 'short_name', 'description', 'start_url', 'scope', 'display']) {
+			if (typeof manifest[key] !== 'string' || manifest[key] === '') {
+				fail(`manifest.webmanifest has no ${key}`);
+			}
+		}
+		if (manifest.start_url !== '/' || manifest.display !== 'standalone') {
+			fail('manifest.webmanifest must use start_url "/" and display "standalone"');
+		}
+		const icons = Array.isArray(manifest.icons) ? manifest.icons : [];
+		for (const icon of icons) {
+			if (typeof icon?.src !== 'string' || !icon.src.startsWith('/')) {
+				fail(`manifest.webmanifest has an invalid icon src: ${JSON.stringify(icon)}`);
+				continue;
+			}
+			if (!existsSync(join(buildDirectory, icon.src.slice(1)))) {
+				fail(`manifest.webmanifest icon is missing from build: ${icon.src}`);
+			}
+		}
+		for (const size of ['192x192', '512x512']) {
+			for (const purpose of ['any', 'maskable']) {
+				const found = icons.some(
+					(icon) => icon?.sizes === size && (icon.purpose ?? 'any').split(' ').includes(purpose)
+				);
+				if (!found) fail(`manifest.webmanifest has no ${purpose} ${size} icon`);
+			}
+		}
+	}
+}
+const serviceWorkerPath = join(buildDirectory, 'service-worker.js');
+if (!existsSync(serviceWorkerPath)) {
+	fail('build/service-worker.js is missing');
+} else {
+	const worker = readFileSync(serviceWorkerPath, 'utf8');
+	if (!worker.includes('/index.html')) {
+		fail('service-worker.js has no offline shell fallback for /index.html');
+	}
 }
 
 // (b) No test doubles and no enabled E2E seam in the shipped JavaScript.
@@ -108,5 +161,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-	'Production bundle check passed: no test doubles, CSP meta present, vercel.json valid and deployable.'
+	'Production bundle check passed: no test doubles, CSP meta present, PWA shell present, vercel.json valid and deployable.'
 );
