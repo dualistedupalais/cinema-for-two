@@ -59,10 +59,17 @@ export const ru = {
 				tooLong: 'Сообщение длиннее 500 символов.',
 				rateLimited: 'Слишком часто. Подождите пару секунд.',
 				sendFailed: 'Не удалось отправить сообщение. Попробуйте ещё раз.'
+			},
+			/** Local notices derived from presence/host changes; never sent over the wire. */
+			system: {
+				joined: (nickname: string) => `${nickname} вошёл в комнату`,
+				left: (nickname: string) => `${nickname} вышел из комнаты`,
+				hostChanged: (nickname: string) => `Управление передано: ${nickname}`
 			}
 		},
 		copyLink: 'Копировать ссылку',
 		copiedLink: 'Ссылка скопирована',
+		roomCode: 'Код комнаты',
 		copyFailed: 'Не удалось скопировать ссылку. Выделите её вручную.',
 		leave: 'Выйти из комнаты',
 		roomMenu: 'Меню комнаты',
