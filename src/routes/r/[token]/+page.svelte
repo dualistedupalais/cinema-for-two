@@ -16,15 +16,15 @@
 	import TransferHostDialog from '#lib/components/room/transfer-host-dialog.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { isJoinToken } from '#lib/rooms/entry';
-	import type { ParticipantRow } from '#lib/rooms/participants';
+	import { lastSeenAgo, type ParticipantRow } from '#lib/rooms/participants';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { claimHandedOffSession } from '#lib/rooms/pending-session';
 	import type { RoomSession, RoomSessionStatus } from '#lib/rooms/session.svelte';
 	import { isAnonymousDisabledError, isRateLimitError } from '#lib/supabase/client';
 	import { isVkEnabled } from '#lib/players/flags';
 	import { toVideoSource } from '#lib/players/parse-url';
+	import { fetchYouTubeTitle } from '#lib/players/youtube-title';
 	import type { VideoSource } from '#lib/protocol/schemas';
-	import { z } from 'zod';
 	import { entryErrorMessage, noticeMessage } from '../../room-errors';
 	import { openRoomSession } from '../../room-session';
 	import { onDestroy, onMount } from 'svelte';
@@ -92,9 +92,37 @@
 		if (source.type === 'vk') return ru.room.sourceNames.vk;
 		return ru.room.sourceNames.localMp4;
 	});
-	const roomTitle = $derived(
-		sourceLabel === ru.player.noSource ? ru.room.roomFallbackTitle : sourceLabel
-	);
+	const youtubeVideoId = $derived.by(() => {
+		const source = session?.roomState?.source;
+		return source?.type === 'youtube' ? source.videoId : null;
+	});
+	/** Empty until oEmbed answers; the header shows the source name meanwhile. */
+	let youtubeTitle = $state<string | null>(null);
+
+	$effect(() => {
+		const videoId = youtubeVideoId;
+		youtubeTitle = null;
+		if (videoId === null) return;
+		let active = true;
+		void fetchYouTubeTitle(videoId).then((title) => {
+			if (active) youtubeTitle = title;
+		});
+		return () => {
+			active = false;
+		};
+	});
+
+	const roomTitle = $derived.by(() => {
+		const source = session?.roomState?.source;
+		if (!source) return ru.room.roomFallbackTitle;
+		if (source.type === 'local_mp4') {
+			return source.name.trim() === '' ? ru.room.sourceNames.localMp4 : source.name;
+		}
+		if (source.type === 'vk') return ru.room.sourceNames.vk;
+		return youtubeTitle ?? ru.room.sourceNames.youtube;
+	});
+	/** Display-only room code; entry is by full link only (design.md §4). */
+	const roomCode = $derived(token.slice(0, 8).toUpperCase());
 
 	function handleNotice(event: Parameters<typeof noticeMessage>[0]): void {
 		// The player stage already offers the single "press to continue" affordance.
@@ -162,6 +190,20 @@
 		void session?.sendCommand({ type: 'transfer_host', userId });
 	}
 
+	/** Online rows show the player state; offline rows only the last heartbeat (D5). */
+	function memberStatus(member: ParticipantRow): string {
+		if (member.online) {
+			// `idle` means "waiting for the second participant" (a room status), not a player state.
+			return member.playerStatus === null || member.playerStatus === 'idle'
+				? ru.room.online
+				: `${ru.room.online} · ${ru.player.status[member.playerStatus]}`;
+		}
+		const now = session?.clockSync.hasEstimate() ? session.clockSync.serverNow() : null;
+		if (member.lastSeenAtMs === null || now === null) return ru.room.offline;
+		const ago = lastSeenAgo(member.lastSeenAtMs, now);
+		return ru.room.lastSeen[ago.unit].replace('{n}', String(ago.value));
+	}
+
 	async function copyLink(): Promise<void> {
 		try {
 			await navigator.clipboard.writeText(inviteUrl);
@@ -207,27 +249,6 @@
 		queueUrl = '';
 		if (kind === 'file') {
 			localFileInput?.click();
-		}
-	}
-
-	const youtubeOEmbedSchema = z.object({
-		title: z.string().min(1).optional()
-	});
-
-	/** The title is a nicety; a hanging oEmbed request must not outlive the page. */
-	const OEMBED_TIMEOUT_MS = 5000;
-
-	async function fetchYouTubeTitle(videoId: string): Promise<string | null> {
-		try {
-			const response = await fetch(
-				`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&format=json`,
-				{ signal: AbortSignal.timeout(OEMBED_TIMEOUT_MS) }
-			);
-			if (!response.ok) return null;
-			const parsed = youtubeOEmbedSchema.safeParse(await response.json());
-			return parsed.success ? (parsed.data.title ?? null) : null;
-		} catch {
-			return null;
 		}
 	}
 
@@ -422,9 +443,23 @@
 				>
 					{roomTitle}
 				</h1>
-				<p class="mt-0.5 truncate text-xs text-muted-foreground sm:text-sm">
-					{roomCount}
-					{ru.room.inRoom} •
+				<p
+					class="mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 text-xs text-muted-foreground sm:text-sm"
+				>
+					<button
+						type="button"
+						class="inline-flex items-center gap-1 rounded-md px-1 py-0.5 font-semibold text-brand-tint transition-colors hover:bg-primary/15"
+						aria-label={`${ru.room.roomCode} ${roomCode} — ${ru.room.copyLink}`}
+						onclick={copyLink}
+						data-testid="room-code"
+					>
+						<Link2 class="size-3.5" aria-hidden="true" />
+						{ru.room.roomCode}
+						{roomCode}
+					</button>
+					<span aria-hidden="true">·</span>
+					<span>{roomCount} {ru.room.inRoom}</span>
+					<span aria-hidden="true">•</span>
 					<span data-testid="room-status" role="status" aria-live="polite">
 						{ru.room.status[status]}
 					</span>
@@ -532,7 +567,7 @@
 							status,
 							playerStatus: mediaController?.playerStatus ?? 'idle',
 							positionSec: mediaController?.positionSec ?? 0,
-							members: session.members.length
+							members: participants.length
 						}}
 					/>
 				{/if}
@@ -811,7 +846,7 @@
 								<div class="min-w-0">
 									<p class="truncate font-bold">{member.nickname}</p>
 									<p class="text-xs text-muted-foreground">
-										{member.online ? ru.room.online : ru.room.offline}
+										{memberStatus(member)}
 										{#if member.fileStatus === 'mismatch'}
 											· {ru.player.fileStatus.mismatch}
 										{/if}

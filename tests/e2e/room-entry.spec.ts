@@ -38,6 +38,8 @@ async function openUser(
 
 test.describe('room entry', () => {
 	test('creates a room, shows the host role and the invite link', async ({ page }) => {
+		// The header asks YouTube oEmbed for the video title; keep the heading deterministic.
+		await page.route('https://www.youtube.com/oembed**', (route) => route.abort());
 		await createRoom(page, 'Хозяин');
 
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('YouTube');
