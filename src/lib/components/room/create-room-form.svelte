@@ -1,43 +1,21 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
-	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
-	import { NICKNAME_MAX_LEN } from '#lib/protocol/constants';
-	import { readDevicePreferences, saveDevicePreferences } from '#lib/rooms/device-preferences';
-	import {
-		validateNickname,
-		type CreateRoomFormValue,
-		type LinkSourceKind
-	} from '#lib/rooms/entry';
+	import type { CreateRoomFormValue, LinkSourceKind } from '#lib/rooms/entry';
 
 	interface Props {
 		busy?: boolean;
 		errorMessage?: string | null;
-		/** Owned by the route so the name survives the hop to the link screen and back. */
-		nickname?: string;
 		onCreate: (value: CreateRoomFormValue) => void;
-		/** YouTube and VK continue on the link screen; the name stays on this screen's owner. */
+		/** YouTube and VK continue on the link screen. */
 		onPickLink: (kind: LinkSourceKind) => void;
 	}
 
-	let {
-		busy = false,
-		errorMessage = null,
-		nickname = $bindable(''),
-		onCreate,
-		onPickLink
-	}: Props = $props();
+	let { busy = false, errorMessage = null, onCreate, onPickLink }: Props = $props();
 
-	let nicknameError = $state<string | null>(null);
 	// A File is a class instance: deep proxies cannot wrap it (AGENTS.md §4).
 	let file = $state.raw<File | null>(null);
 	let fileInput: HTMLInputElement | null = $state(null);
-
-	onMount(() => {
-		// A default only: the route may already carry a name from another screen.
-		if (nickname === '') nickname = readDevicePreferences().nickname;
-	});
 
 	function handleFile(event: Event): void {
 		const input = event.currentTarget as HTMLInputElement;
@@ -48,48 +26,11 @@
 	function handleSubmit(event: SubmitEvent): void {
 		event.preventDefault();
 		if (busy || file === null) return;
-		const result = validateNickname(nickname);
-		nicknameError = result.ok
-			? null
-			: result.code === 'nickname_empty'
-				? ru.room.errors.nicknameEmpty
-				: result.code === 'nickname_too_long'
-					? ru.room.errors.nicknameTooLong
-					: ru.room.errors.nicknameInvalid;
-		if (!result.ok) return;
-		saveDevicePreferences({ nickname: result.value });
-		onCreate({ nickname: result.value, file });
+		onCreate({ file });
 	}
 </script>
 
 <form class="flex flex-1 flex-col gap-6" novalidate onsubmit={handleSubmit}>
-	<div class="space-y-1.5 sm:w-[420px]">
-		<Input
-			id="nickname"
-			data-testid="nickname-input"
-			aria-label={ru.room.nicknamePlaceholder}
-			placeholder={ru.room.nicknamePlaceholder}
-			class="h-14 rounded-2xl text-base"
-			bind:value={nickname}
-			oninput={() => (nickname = nickname.slice(0, NICKNAME_MAX_LEN))}
-			autocomplete="nickname"
-			maxlength={NICKNAME_MAX_LEN}
-			required
-			aria-invalid={nicknameError !== null}
-			aria-describedby={nicknameError ? 'nickname-error' : undefined}
-		/>
-		{#if nicknameError}
-			<p
-				id="nickname-error"
-				data-testid="nickname-error"
-				class="text-sm text-destructive"
-				role="alert"
-			>
-				{nicknameError}
-			</p>
-		{/if}
-	</div>
-
 	<h2 class="text-3xl font-extrabold tracking-[-0.03em] sm:text-4xl">{ru.room.sourceSection}</h2>
 
 	<div class="grid gap-3 sm:h-[220px] sm:grid-cols-3 sm:gap-6">

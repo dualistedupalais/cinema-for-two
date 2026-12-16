@@ -1,15 +1,28 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { onMount } from 'svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Plus from '@lucide/svelte/icons/plus';
 	import BrandMark from '#lib/components/brand-mark.svelte';
-	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
+	import { NICKNAME_MAX_LEN } from '#lib/protocol/constants';
+	import { readDevicePreferences, saveDevicePreferences } from '#lib/rooms/device-preferences';
 	import { parseJoinLink } from '#lib/rooms/entry';
 
+	let nickname = $state('');
 	let joinValue = $state('');
 	let joinError = $state<string | null>(null);
+
+	onMount(() => {
+		nickname = readDevicePreferences().nickname;
+	});
+
+	function handleNicknameInput(): void {
+		nickname = nickname.slice(0, NICKNAME_MAX_LEN);
+		saveDevicePreferences({ nickname });
+	}
 
 	function handleJoin(event: SubmitEvent): void {
 		event.preventDefault();
@@ -21,6 +34,10 @@
 		joinError = null;
 		// The room page asks for the name and joins from there.
 		void goto(resolve('/r/[token]', { token }));
+	}
+
+	function goToNew(): void {
+		void goto(resolve('/new/[[source]]', { source: undefined }));
 	}
 </script>
 
@@ -44,56 +61,65 @@
 			{ru.appName}
 		</h1>
 
-		<form
-			class="flex w-full flex-col gap-3.5"
-			novalidate
-			onsubmit={handleJoin}
-			data-testid="join-form"
-		>
-			<div class="space-y-1.5">
-				<label class="block text-left text-sm font-medium" for="join-link">
-					{ru.home.joinFieldLabel}
-				</label>
-				<div class="relative">
-					<Input
-						id="join-link"
-						data-testid="join-link-input"
-						class="h-14 rounded-2xl pr-16 text-base"
-						bind:value={joinValue}
-						autocomplete="off"
-						inputmode="url"
-						placeholder={ru.home.joinFieldLabel}
-						aria-invalid={joinError !== null}
-						aria-describedby={joinError ? 'join-link-error' : undefined}
-					/>
-					<button
-						type="submit"
-						data-testid="join-link-submit"
-						aria-label={ru.home.joinFieldAction}
-						class="cft-cta absolute top-1.5 right-1.5 flex size-11 min-h-0 items-center justify-center text-white"
-					>
-						<ArrowRight class="size-5" />
-					</button>
-				</div>
-			</div>
-			{#if joinError}
-				<p
-					id="join-link-error"
-					data-testid="join-link-error"
-					class="text-sm text-destructive"
-					role="alert"
+		<div class="flex w-full flex-col gap-3.5">
+			<Input
+				id="home-nickname"
+				data-testid="home-nickname-input"
+				class="h-14 rounded-2xl text-base"
+				bind:value={nickname}
+				oninput={handleNicknameInput}
+				autocomplete="nickname"
+				maxlength={NICKNAME_MAX_LEN}
+				placeholder={ru.room.nicknamePlaceholder}
+				aria-label={ru.room.nicknamePlaceholder}
+			/>
+
+			<div class="flex items-start gap-3">
+				<form class="min-w-0 flex-1" novalidate onsubmit={handleJoin} data-testid="join-form">
+					<div class="relative">
+						<Input
+							id="join-link"
+							data-testid="join-link-input"
+							class="h-14 rounded-2xl pr-16 text-base"
+							bind:value={joinValue}
+							autocomplete="off"
+							inputmode="url"
+							placeholder={ru.home.joinFieldLabel}
+							aria-label={ru.home.joinFieldLabel}
+							aria-invalid={joinError !== null}
+							aria-describedby={joinError ? 'join-link-error' : undefined}
+						/>
+						<button
+							type="submit"
+							data-testid="join-link-submit"
+							aria-label={ru.home.joinFieldAction}
+							class="cft-cta absolute top-1.5 right-1.5 flex size-11 min-h-0 items-center justify-center text-white"
+						>
+							<ArrowRight class="size-5" />
+						</button>
+					</div>
+					{#if joinError}
+						<p
+							id="join-link-error"
+							data-testid="join-link-error"
+							class="mt-1.5 text-sm text-destructive"
+							role="alert"
+						>
+							{joinError}
+						</p>
+					{/if}
+				</form>
+
+				<button
+					type="button"
+					data-testid="new-room"
+					aria-label={ru.createRoom}
+					class="cft-cta flex size-14 shrink-0 items-center justify-center text-white"
+					onclick={goToNew}
 				>
-					{joinError}
-				</p>
-			{/if}
-			<Button
-				type="button"
-				data-testid="new-room"
-				class="cft-cta h-14 w-full text-base font-bold"
-				onclick={() => void goto(resolve('/new/[[source]]', { source: undefined }))}
-			>
-				{ru.createRoom}
-			</Button>
-		</form>
+					<Plus class="size-6" />
+				</button>
+			</div>
+		</div>
 	</div>
 </main>

@@ -4,7 +4,6 @@ import { nicknameSchema } from '../protocol/schemas';
 export type NicknameError = 'nickname_empty' | 'nickname_too_long' | 'nickname_invalid';
 
 export interface CreateRoomFormValue {
-	nickname: string;
 	/** The creator's MP4 chosen on the "New room" screen; published once the room is live. */
 	file: File | null;
 }
