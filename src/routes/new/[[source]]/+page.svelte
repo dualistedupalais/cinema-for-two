@@ -12,6 +12,7 @@
 	import { ru } from '#lib/i18n/ru';
 	import { isVkEnabled } from '#lib/players/flags';
 	import { toVideoSource } from '#lib/players/parse-url';
+	import { readDevicePreferences } from '#lib/rooms/device-preferences';
 	import {
 		validateNickname,
 		type CreateRoomFormValue,
@@ -32,7 +33,6 @@
 
 	let busy = $state(false);
 	let errorMessage = $state<string | null>(null);
-	let nickname = $state('');
 	let url = $state('');
 	let urlError = $state<string | null>(null);
 	let ownedSession = $state.raw<RoomSession | null>(null);
@@ -94,10 +94,17 @@
 		}
 	}
 
+	/** Name comes from home (saved in prefs); missing/invalid falls back like before. */
+	function nameOrFallback(): string {
+		const result = validateNickname(readDevicePreferences().nickname);
+		if (result.ok) return result.value;
+		return `${ru.room.guestFallback} ${Math.floor(100 + Math.random() * 900)}`;
+	}
+
 	function handleCreate(value: CreateRoomFormValue): void {
 		const file = value.file;
 		if (file === null) return;
-		void createRoom(value.nickname, () => stageNewRoomSource({ kind: 'file', file }));
+		void createRoom(nameOrFallback(), () => stageNewRoomSource({ kind: 'file', file }));
 	}
 
 	function handlePickLink(kind: LinkSourceKind): void {
@@ -106,13 +113,6 @@
 			return;
 		}
 		void goto(resolve('/new/[[source]]', { source: kind }));
-	}
-
-	/** The design lets the name be skipped; the room still needs one to show the host. */
-	function nameOrFallback(): string {
-		const result = validateNickname(nickname);
-		if (result.ok) return result.value;
-		return `${ru.room.guestFallback} ${Math.floor(100 + Math.random() * 900)}`;
 	}
 
 	function handleLink(event: SubmitEvent): void {
@@ -124,8 +124,7 @@
 			return;
 		}
 		urlError = null;
-		const name = nameOrFallback();
-		void createRoom(name, () => stageNewRoomSource({ kind: 'link', source }));
+		void createRoom(nameOrFallback(), () => stageNewRoomSource({ kind: 'link', source }));
 	}
 </script>
 
@@ -160,13 +159,7 @@
 		</header>
 
 		{#if linkKind === null}
-			<CreateRoomForm
-				bind:nickname
-				{busy}
-				{errorMessage}
-				onCreate={handleCreate}
-				onPickLink={handlePickLink}
-			/>
+			<CreateRoomForm {busy} {errorMessage} onCreate={handleCreate} onPickLink={handlePickLink} />
 		{:else}
 			<form
 				class="sm:cft-panel flex flex-1 flex-col gap-6 sm:mx-auto sm:w-[640px] sm:flex-none sm:rounded-[28px] sm:border sm:border-border sm:p-10"
