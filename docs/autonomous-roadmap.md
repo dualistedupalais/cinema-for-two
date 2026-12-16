@@ -682,8 +682,8 @@ Review protocol/schema changes against docs/02-protocol.md + docs/03-data-and-se
 | T5.2 Soak, точность, производительность | ✅ | — | `tests/soak/sync-soak.test.ts` + `vitest.soak.config.ts`; p50≈0, p95≈0.002 с, p99 ≤1 с |
 | T5.3 Устойчивость, переподключение | ✅ | — | soak с потерями/перестановкой/дублями, e2e офлайна и visibility, интеграционный обрыв канала, сброс cooldown на новом состоянии |
 | T5.4 Аудит безопасности и протокола | ✅ | — | матрица «угроза → тест» в `docs/03-data-and-security.md` §10; `supabase db lint` чистый; pgTAP 80/80 |
-| T6.1 Production, CSP, наблюдаемость | ✅ | — | CSP через `sveltekit({ csp })` (enforced, e2e `csp.spec.ts`), `vercel.json` с SPA-rewrite и заголовками, `check:bundle` проверяет CSP/фейки/`vercel.json`, локальная наблюдаемость `?debug=1` без сети; осталось развернуть prod-проект (нужен Supabase access token — эскалация §10) |
-| T6.2 Матрица браузеров, чек-лист запуска | ✅ | — | Playwright `chromium`/`firefox`/`webkit` (108 e2e-тестов, все зелёные), CI ставит три браузера; чек-лист `docs/06` §9; R-5 на физических устройствах остаётся за владельцем |
+| T6.1 Production, CSP, наблюдаемость | ✅ | — | CSP через `sveltekit({ csp })` (enforced, e2e `csp.spec.ts`), `vercel.json` с SPA-rewrite и заголовками, `check:bundle` проверяет CSP/фейки/`vercel.json`, локальная наблюдаемость `?debug=1` без сети; prod-проект Supabase и Vercel развёрнуты, миграции `close_room`/`shared_queue` применены, prod smoke 2 вкладок пройден |
+| T6.2 Матрица браузеров, чек-лист запуска | ✅ | — | Playwright `chromium`/`firefox`/`webkit` (141 e2e-тест, все зелёные), CI ставит три браузера; чек-лист `docs/06` §9 закрыт, кроме физической матрицы R-5 (residual risk); prod smoke пройден |
 
 **Синхронизация статуса:** каждый merge обновляет эту таблицу, статус модуля в `README.md` и затронутые документы. У Medium/Low замечаний ревью, перенесённых на потом, получатель — «Примечание» зависимой следующей задачи.
 
