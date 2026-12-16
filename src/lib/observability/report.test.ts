@@ -47,6 +47,10 @@ describe('sanitizeForLog', () => {
 		expect(line).toBe('room_full');
 		expect(line).not.toContain('Аня');
 	});
+
+	it('does not produce an empty line for an event with an empty message', () => {
+		expect(sanitizeForLog({ code: 1006, message: '' })).toBe('[object Object]');
+	});
 });
 
 describe('reportClientError', () => {
