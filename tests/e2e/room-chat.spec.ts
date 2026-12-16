@@ -144,6 +144,32 @@ test.describe('room chat and presence', () => {
 		}
 	});
 
+	test('shows a local system notice when the partner joins and leaves', async ({ browser }) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await joinRoom(guest.page, path, 'Гость');
+
+			await expect(host.page.getByTestId('chat-system')).toHaveText('Гость вошёл в комнату', {
+				timeout: ONLINE_TIMEOUT
+			});
+
+			await guest.page.getByTestId('leave-room').click();
+			await expect(host.page.getByTestId('chat-system')).toHaveCount(2, {
+				timeout: ONLINE_TIMEOUT
+			});
+			await expect(host.page.getByTestId('chat-system').last()).toHaveText(
+				'Гость вышел из комнаты'
+			);
+			// The notices are local: no wire messages, no chat bubbles.
+			await expect(host.page.getByTestId('chat-message')).toHaveCount(0);
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+
 	test('shows the host and the online status of participants', async ({ browser }) => {
 		const host = await openUser(browser);
 		const guest = await openUser(browser);

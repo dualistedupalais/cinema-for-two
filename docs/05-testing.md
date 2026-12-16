@@ -47,6 +47,8 @@
 
 **Парсеры URL:** YouTube (все формы), VK (все формы, с `hash`), враждебные строки (`javascript:`, чужие домены, подмена хоста `youtube.com.evil.test`, юникод-омографы, слишком длинные).
 
+**Название YouTube (`players/youtube-title`):** кэш по `videoId` — один сетевой запрос на id (повторный id и параллельный вызов берут кэш/общий запрос), сеть, таймаут или не-2xx → `null`; шапка комнаты в этом случае показывает «YouTube».
+
 **Отпечаток:** детерминированность; чувствительность к размеру и изменению в начале/середине/конце; малые файлы (≤ 8 МиБ — целиком); корректность на пустом/малом файле.
 
 **Адаптеры `Player`:** общий контрактный набор `src/lib/testing/player-contract.ts` (capabilities, idle → loading → ready, duration, play/pause/seek события, rate/volume/mute, отписка). Он гоняется для `FakePlayer` в node-проекте Vitest и для `VideoJsLocalPlayer` в browser-проекте на встроенной 1-секундной MP4-фикстуре; полный пользовательский сценарий с `sample.mp4` проверяет `tests/e2e/mp4-adapter.spec.ts`.
@@ -60,7 +62,7 @@
 - `FullscreenController`: CSS-fallback включает/снимает класс и блокировку прокрутки, Escape выходит, `detach` снимает слушатели; native fullscreen на узком экране блокирует `screen.orientation.lock('landscape')`, снимает при выходе и не делает этого в pseudo/на широком экране, гонка lock/unlock и отклонённый lock не оставляют ориентацию залоченной.
 - `PlayerStage`: на паузе панель не скрывается; при `roomPlaying` скрывается через 5 с (`CONTROLS_HIDE_DELAY_MS`), кроме фокуса внутри панели.
 
-**Чат:** лимит длины, лимит частоты отправки, игнор флудера, рендер как текст (нет HTML). Реализовано `ChatStore` (`src/lib/chat`): `send` возвращает типизированную ошибку (`empty`/`too_long`/`rate_limited`/`send_failed`) и не добавляет сообщение при сбое транспорта; `receive` валидирует payload, отбрасывает дубликаты по `id`, флудера (> `CHAT_FLOOD_MAX` за `CHAT_FLOOD_WINDOW_MS`) и ограничивает буфер `CHAT_BUFFER_MAX`; `reset()` очищает буфер при смене комнаты. Слияние снимка и presence для списка участников — `mergeParticipants` (`src/lib/rooms/participants.ts`, хост первым, `catching_up` пробрасывается в UI).
+**Чат:** лимит длины, лимит частоты отправки, игнор флудера, рендер как текст (нет HTML). Реализовано `ChatStore` (`src/lib/chat`): `send` возвращает типизированную ошибку (`empty`/`too_long`/`rate_limited`/`send_failed`) и не добавляет сообщение при сбое транспорта; `receive` валидирует payload, отбрасывает дубликаты по `id`, флудера (> `CHAT_FLOOD_MAX` за `CHAT_FLOOD_WINDOW_MS`) и ограничивает буфер `CHAT_BUFFER_MAX`; `reset()` очищает буфер при смене комнаты. `isOwn` сравнивает id отправленных сообщений (`#ownIds` ограничен буфером), поэтому одинаковые ники у двух участников не путают «мои»/«чужие»; `noteSystem` добавляет локальные плашки (`joined`/`left`/`host_changed`) мимо `chatEventSchema`, без сети и лимитов флуда — `RoomSession` дедуплицирует их по переходам presence-ростера и `hostId` и молча засевает базу после входа/переподключения (`session.test.ts`, `chat-store.test.ts`, `chat-panel.svelte.test.ts`). Слияние снимка и presence для списка участников — `mergeParticipants` (`src/lib/rooms/participants.ts`, хост первым, `catching_up` пробрасывается в UI).
 
 ## 4. Тесты БД (pgTAP)
 Список — `03-data-and-security.md` §9. Каждый тест создаёт пользователей через `auth.users`/`set_config('request.jwt.claims', …)` и вызывает RPC от их имени; проверяется как успешный путь, так и отказ.

@@ -95,4 +95,52 @@ describe('ChatPanel', () => {
 			.element(screen.getByTestId('chat-error'))
 			.toHaveTextContent(ru.room.chat.errors.empty);
 	});
+
+	it('renders system notices in the flow with the shared panel', async () => {
+		const chat = makeChat();
+		chat.noteSystem('joined', 'Хозяин');
+		chat.noteSystem('host_changed', 'Гость');
+		chat.noteSystem('left', 'Хозяин');
+		const screen = await render(ChatPanel, { chat });
+
+		await expect.element(screen.getByTestId('chat-system').first()).toBeVisible();
+		const texts = screen
+			.getByTestId('chat-system')
+			.elements()
+			.map((element) => element.textContent?.trim());
+		expect(texts).toEqual([
+			'Хозяин вошёл в комнату',
+			'Управление передано: Гость',
+			'Хозяин вышел из комнаты'
+		]);
+		// Notices do not turn into chat bubbles or messages on the wire.
+		expect(screen.getByTestId('chat-message').query()).toBeNull();
+		expect(chat.messages).toHaveLength(0);
+		expect(screen.getByTestId('chat-empty').query()).toBeNull();
+	});
+
+	it('aligns a message by sender id, not by nickname', async () => {
+		const chat = makeChat();
+		chat.receive({
+			v: PROTOCOL_VERSION,
+			id: '00000000-0000-4000-8000-0000000000f2',
+			// Same nickname as the local user: it must still be someone else's message.
+			nickname: 'Гость',
+			text: 'Чужое',
+			ts: 1_000
+		});
+		const screen = await render(ChatPanel, { chat });
+		const foreign = screen.getByTestId('chat-message').element();
+
+		await screen.getByTestId('chat-input').fill('Моё');
+		await screen.getByTestId('chat-send').click();
+		await expect.element(screen.getByTestId('chat-message').first()).toBeVisible();
+
+		const bubbles = Array.from(
+			document.querySelectorAll<HTMLElement>('[data-testid="chat-message"]')
+		);
+		expect(bubbles).toHaveLength(2);
+		expect(foreign.className).toContain('items-start');
+		expect(bubbles.at(-1)?.className).toContain('items-end');
+	});
 });
