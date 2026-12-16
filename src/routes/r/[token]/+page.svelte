@@ -26,8 +26,9 @@
 	import { isJoinToken } from '#lib/rooms/entry';
 	import { lastSeenAgo, type ParticipantRow } from '#lib/rooms/participants';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
-	import { claimHandedOffSession } from '#lib/rooms/pending-session';
+	import { claimHandedOffSession, discardHandedOffSession } from '#lib/rooms/pending-session';
 	import type { RoomSession, RoomSessionStatus } from '#lib/rooms/session.svelte';
+	import { TabLock, type TabLockState } from '#lib/rooms/tab-lock';
 	import { isAnonymousDisabledError, isRateLimitError } from '#lib/supabase/client';
 	import { isVkEnabled } from '#lib/players/flags';
 	import { toVideoSource } from '#lib/players/parse-url';
@@ -53,6 +54,8 @@
 	let copyFailed = $state(false);
 	let copyFlashTimer: ReturnType<typeof setTimeout> | null = null;
 	let busy = $state(false);
+	let lockState = $state<TabLockState>('claiming');
+	let tabLock = $state.raw<TabLock | null>(null);
 	let joinError = $state<string | null>(null);
 	let closed = $state(false);
 	let roomFull = $state(false);
@@ -147,7 +150,7 @@
 	}
 
 	async function handleJoin(nickname: string): Promise<void> {
-		if (!tokenValid || busy) return;
+		if (!tokenValid || busy || lockState !== 'held') return;
 		busy = true;
 		joinError = null;
 		let created: RoomSession | null = null;
@@ -245,11 +248,17 @@
 	}
 
 	async function leave(): Promise<void> {
+		tabLock?.release();
 		ownedSession = false;
 		const current = session;
 		session = null;
 		await current?.disconnect();
 		await goto(resolve('/'));
+	}
+
+	/** Asks the tab that holds the lock to yield; the join form appears once it does. */
+	async function continueHere(): Promise<void> {
+		await tabLock?.takeOver();
 	}
 
 	async function closeRoom(): Promise<void> {
@@ -370,13 +379,41 @@
 		await selectQueueFile(file);
 	}
 
-	onMount(() => {
-		if (!tokenValid) return;
-		const handedOff = claimHandedOffSession(token);
-		if (!handedOff) return;
-		handedOff.setNoticeHandler(handleNotice);
-		session = handedOff;
-		ownedSession = true;
+	// One tab per room: the lock is claimed before any session or RPC runs. A tab that
+	// loses to another gets the blocked screen; the holder that yields gets `transferred`.
+	$effect(() => {
+		const roomToken = token;
+		if (!tokenValid || typeof window === 'undefined') return;
+		let active = true;
+		const lock = new TabLock({
+			token: roomToken,
+			onChange: (state) => {
+				if (!active) return;
+				lockState = state;
+				if (state === 'held') {
+					const handedOff = claimHandedOffSession(roomToken);
+					if (!handedOff) return;
+					handedOff.setNoticeHandler(handleNotice);
+					session = handedOff;
+					ownedSession = true;
+				} else if (state === 'blocked') {
+					// A duplicated creator tab has no session of its own to keep alive.
+					discardHandedOffSession();
+				} else if (state === 'transferred') {
+					ownedSession = false;
+					const current = session;
+					session = null;
+					void current?.disconnect();
+				}
+			}
+		});
+		tabLock = lock;
+		void lock.claim();
+		return () => {
+			active = false;
+			lock.release();
+			tabLock = null;
+		};
 	});
 
 	// Move focus to the room heading once the join screen is replaced.
@@ -415,7 +452,10 @@
 		const handleOnline = (): void => session?.handleOnline();
 		const handleOffline = (): void => session?.handleOffline();
 		const handleVisibility = (): void => session?.handleVisibilityChange();
-		const handlePageHide = (event: PageTransitionEvent): void => session?.handlePageHide(event);
+		const handlePageHide = (event: PageTransitionEvent): void => {
+			session?.handlePageHide(event);
+			tabLock?.release();
+		};
 		window.addEventListener('online', handleOnline);
 		window.addEventListener('offline', handleOffline);
 		document.addEventListener('visibilitychange', handleVisibility);
@@ -523,6 +563,45 @@
 				{ru.room.homeFallbackTitle}
 			</Button>
 		</section>
+	{:else if lockState === 'blocked' || lockState === 'taking-over'}
+		<section
+			class="m-auto flex max-w-md flex-col items-center rounded-[28px] border border-border bg-card p-8 text-center"
+			aria-labelledby="tab-lock-heading"
+			data-testid="tab-locked"
+		>
+			<h1 id="tab-lock-heading" class="text-2xl font-extrabold">{ru.room.tabLock.title}</h1>
+			<p class="mt-3 text-sm text-muted-foreground">{ru.room.tabLock.detail}</p>
+			<Button
+				class="cft-cta-soft mt-6 w-full"
+				onclick={continueHere}
+				disabled={lockState === 'taking-over'}
+				data-testid="tab-takeover"
+			>
+				{ru.room.tabLock.continueHere}
+			</Button>
+			<Button
+				class="mt-2 w-full"
+				variant="outline"
+				onclick={() => goto(resolve('/'))}
+				data-testid="tab-lock-back"
+			>
+				{ru.room.back}
+			</Button>
+		</section>
+	{:else if lockState === 'transferred'}
+		<section
+			class="m-auto flex max-w-md flex-col items-center rounded-[28px] border border-border bg-card p-8 text-center"
+			aria-labelledby="tab-transferred-heading"
+			data-testid="tab-transferred"
+		>
+			<h1 id="tab-transferred-heading" class="text-2xl font-extrabold">
+				{ru.room.tabLock.transferredTitle}
+			</h1>
+			<p class="mt-3 text-sm text-muted-foreground">{ru.room.tabLock.transferredDetail}</p>
+			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
+				{ru.room.homeFallbackTitle}
+			</Button>
+		</section>
 	{:else if roomFull}
 		<section
 			class="m-auto flex max-w-md flex-col items-center rounded-[28px] border border-border bg-card p-8 text-center"
@@ -548,16 +627,18 @@
 			</Button>
 		</section>
 	{:else if !session}
-		<section
-			class="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-lg shadow-black/30 sm:p-6"
-			aria-labelledby="join-heading"
-		>
-			<div class="space-y-1">
-				<h1 id="join-heading" class="text-xl font-semibold">{ru.room.joinHeading}</h1>
-				<p class="text-sm text-muted-foreground">{ru.room.joinIntro}</p>
-			</div>
-			<JoinRoomForm {busy} errorMessage={joinError} onJoin={handleJoin} />
-		</section>
+		{#if lockState === 'held'}
+			<section
+				class="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-lg shadow-black/30 sm:p-6"
+				aria-labelledby="join-heading"
+			>
+				<div class="space-y-1">
+					<h1 id="join-heading" class="text-xl font-semibold">{ru.room.joinHeading}</h1>
+					<p class="text-sm text-muted-foreground">{ru.room.joinIntro}</p>
+				</div>
+				<JoinRoomForm {busy} errorMessage={joinError} onJoin={handleJoin} />
+			</section>
+		{/if}
 	{:else}
 		<!-- Desktop fits one screen: player left, chat right. Mobile stacks the same blocks. -->
 		<div
