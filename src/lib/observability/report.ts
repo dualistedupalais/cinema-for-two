@@ -34,10 +34,11 @@ function describe(value: unknown): string {
 	if (value === null || value === undefined) return String(value);
 	if (typeof value === 'object') {
 		// Never serialize unknown objects: a nickname or a source payload may sit in there.
-		// A stable code (or message) is all a log line needs.
+		// A stable code (or message) is all a log line needs; an empty message (CloseEvent)
+		// falls through so the log line is never just the prefix.
 		const record = value as { code?: unknown; message?: unknown };
-		if (typeof record.code === 'string') return record.code;
-		if (typeof record.message === 'string') return record.message;
+		if (typeof record.code === 'string' && record.code !== '') return record.code;
+		if (typeof record.message === 'string' && record.message !== '') return record.message;
 	}
 	return Object.prototype.toString.call(value);
 }

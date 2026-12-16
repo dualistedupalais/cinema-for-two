@@ -4,7 +4,7 @@
 
 > **Статус: каркас + БД-фундамент + протокол + ядро синхронизации + транспорт и сессия комнаты + плееры MP4/YouTube/VK (флаг) + вход в комнату + плеер комнаты и чат.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, порты, `ClockSync`, `SyncEngine`, `SupabaseTransport`, `RoomSession`, `FakeClock`, `FakePlayer`, `FakeTransport`, адаптер локального MP4 (Video.js 10, отпечаток файла, фабрика), адаптер YouTube (`<youtube-video>`, парсер ссылок, контрактные тесты) и адаптер VK Видео (виджет + JS API за флагом `PUBLIC_FEATURE_VK`) реализованы; UI входа (создание комнаты, вход по ссылке, статусы и переподключение) готов, в комнате работают плеер с управлением хостом, список участников с presence, общая очередь видео с автопереходом, защита от второй вкладки, PWA-оболочка и эфемерный чат (`ChatStore`: лимиты длины/частоты, фильтр флуда, без истории, «свои» по id, локальные системные плашки входа/выхода/передачи управления). Функциональность MVP по роадмапу закрыта; публичный запуск не выполнен. Остальные документы фиксируют нормативные правила и целевое состояние. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
 
-**Публичный запуск: не выполнен.**
+**Публичный запуск: production развёрнут и проверен smoke-сценарием 2 вкладок (`https://cinema-for-two-sand.vercel.app`); ручная матрица R-5 на физических устройствах не проводилась (residual risk, не блокирует запуск).**
 
 ## Возможности MVP
 
@@ -69,7 +69,7 @@ npm run verify:full   # по запросу: + test:db (pgTAP) + test:integratio
 | Модуль | Статус |
 |---|---|
 | Каркас, CI, quality gates | ✅ SvelteKit (SPA), Tailwind 4 + shadcn-svelte, Vitest, Playwright, i18n, module boundaries, docs links; CI `verify`; защита ветки `main` |
-| БД, RPC, RLS, Realtime-политики | ✅ схема, RPC, private Realtime, `prune_stale`, pg_cron, pgTAP + integration; локальный `verify:full` зелёный; применение к prod — T6.1 |
+| БД, RPC, RLS, Realtime-политики | ✅ схема, RPC, private Realtime, `prune_stale`, pg_cron, pgTAP + integration; локальный `verify:full` зелёный; применение к prod выполнено (миграции `20261215120000_close_room`, `20261216120000_shared_queue`) |
 | `protocol` (типы, схемы, `positionAt`) | ✅ Zod-схемы источников/состояния (включая общую очередь `queue`, ≤ 20)/команд (включая `queue_add`/`queue_remove`/`queue_play_next`)/presence/чата/RPC, безопасные парсеры, `positionAt`, unit-тесты, `PROTOCOL_VERSION = 2` (ADR-0007) |
 | `ports` (Clock, Player, Transport) | ✅ контракты без реализации; `sync` общается с миром только через них |
 | `sync` (ClockSync, SyncEngine) | ✅ |

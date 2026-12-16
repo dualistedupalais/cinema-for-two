@@ -108,20 +108,23 @@ object-src 'none'; base-uri 'self'; form-action 'self';
 
 Автоматическая часть R-5 — проекты Playwright `chromium`, `firefox`, `webkit` (`playwright.config.ts`, десктопные профили) на одном `npm run build && npm run preview`; CI гоняет все три. Ограничить прогон одним браузером: `npx playwright test --project=firefox`. Матрица ниже — то, что headless-браузер в CI не проверяет: реальные устройства, iOS, VK-виджет, возврат из фона на телефоне.
 
-| Платформа | Особенности для проверки |
-|---|---|
-| Chrome (desktop) | Базовый сценарий, VK |
-| Edge (desktop) | То же |
-| Firefox (desktop) | VK-виджет может не работать → понятное сообщение; MP4, YouTube |
-| Safari (macOS) | VK-виджет; автозапуск; MP4 |
-| Safari (iOS) | `playsinline`, псевдо-fullscreen, фоновая вкладка/блокировка экрана, большой файл MP4 |
-| Chrome (Android) | Полноэкранный режим, возврат из фона |
+| Платформа | Особенности для проверки | Эмуляция Playwright (прод) |
+|---|---|---|
+| Chrome (desktop) | Базовый сценарий, VK | ✅ Chromium (гость в smoke) |
+| Edge (desktop) | То же | — (тот же движок Chromium) |
+| Firefox (desktop) | VK-виджет может не работать → понятное сообщение; MP4, YouTube | ✅ Firefox desktop |
+| Safari (macOS) | VK-виджет; автозапуск; MP4 | ✅ WebKit (iPad Pro 11 / WebKit Linux) |
+| Safari (iOS) | `playsinline`, псевдо-fullscreen, фоновая вкладка/блокировка экрана, большой файл MP4 | ✅ iPhone 13 profile (WebKit): YouTube, MP4, pseudo-fullscreen, offline 20 c, чат, очередь, close |
+| Chrome (Android) | Полноэкранный режим, возврат из фона | ✅ Pixel 7 profile (Chromium): YouTube, MP4, native fullscreen, offline 8 c, чат, очередь, close |
+
+Эмуляция R-5 выполнена 2026-12-16 на проде (`https://cinema-for-two-sand.vercel.app`) временным скриптом Playwright (в репозиторий не добавлен): 4/4 профиля (iPhone 13/WebKit, Pixel 7/Chromium, iPad Pro 11/WebKit, Firefox desktop) — создание комнаты, вход гостя, YouTube-плеер, чат, общая очередь (гость read-only), MP4 в очереди и воспроизведение, fullscreen (pseudo на WebKit, native на Chromium/Firefox), обрыв сети 20 c (iPhone) / 8 c и переподключение, чат после обрыва, закрытие комнаты с экраном `room-closed` у гостя. Остаётся вне эмуляции: реальная блокировка экрана/уход в фон iOS, нативный декодер iOS Safari, VK-виджет (антибот/геозависимость) — residual risk для реальных устройств.
 
 ## 9. Чек-лист перед публичным запуском
-- [ ] Prod-проект Supabase отдельный; Anonymous + private-only включены; CAPTCHA выключена; anti-spam rate limits проверены.
-- [ ] Миграции применены; `get_advisors` без критичных замечаний; `pg_cron` работает (`prune_stale`).
-- [x] CSP включён без нарушений (`tests/e2e/csp.spec.ts`); [ ] после деплоя убедиться, что заголовки `vercel.json` видны в ответе.
-- [x] `PUBLIC_E2E` не задаётся в Vercel (проверяется `npm run check:bundle`); [ ] `PUBLIC_FEATURE_VK` выставить осознанно в проекте.
-- [ ] Console/error scan: `/r/<token>`, room token и secrets не видны; no external telemetry.
-- [x] Критерии R-1…R-4, R-6…R-8 (`05-testing.md` §6) выполнены (R-1 soak p95 ≤ 0.002 с, R-2/R-3 e2e в трёх браузерах, R-7 `csp.spec.ts`, R-8 axe-core без нарушений); [ ] R-5 — проверить на физических устройствах или принять residual risk (не блокирует деплой).
-- [ ] Принято решение по тарифам (Hobby vs Pro, Supabase Free vs Pro).
+- [x] Prod-проект Supabase отдельный (`rlbkgtmwrgddxhagbkcv`); Anonymous Sign-In включён (`external.anonymous_users: true`), private Realtime-политики и `realtime.messages` на месте; CAPTCHA выключена (в `/auth/v1/settings` не включена); anti-spam — дефолтные лимиты hosted-проекта.
+- [x] Миграции применены (`20261215120000_close_room`, `20261216120000_shared_queue`), история `schema_migrations` совпадает с репозиторием; RLS на всех public-таблицах, `security definer` с пустым `search_path`, гранты `close_room`/`apply_room_command` проверены запросами к prod; `pg_cron` job `prune_stale` активен (`*/5 * * * *`). `get_advisors` через Supabase MCP не вызывался: текущий OAuth-скоуп без группы `debugging` (проверка выполнена вручную по каталогу security-инвариантов).
+- [x] CSP включён без нарушений (`tests/e2e/csp.spec.ts`); [x] после деплоя заголовки `vercel.json` видны в ответе (`Referrer-Policy`, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Permissions-Policy`).
+- [x] `PUBLIC_E2E` не задаётся в Vercel (проверено: переменной нет в Production; bundle-check зелёный); [x] `PUBLIC_FEATURE_VK=1` выставлен осознанно в Production и Preview.
+- [x] Console/error scan: prod smoke 2 вкладок (создание, вход, чат, очередь, закрытие комнаты) без ошибок приложения и нарушений CSP; единственные 400/404 — oEmbed/обложка тестового YouTube ID `aaaaaaaaaaa`; токены/secrets в консоль не попадают; внешней телеметрии нет.
+- [x] Критерии R-1…R-4, R-6…R-8 (`05-testing.md` §6) выполнены (R-1 soak p95 ≤ 0.002 с, R-2/R-3 e2e в трёх браузерах, R-7 `csp.spec.ts`, R-8 axe-core без нарушений); [x] R-5 — эмуляция профилей устройств Playwright на проде пройдена (iPhone 13/WebKit, Pixel 7/Chromium, iPad Pro 11/WebKit, Firefox desktop, 4/4, см. §8); физические устройства (блокировка экрана iOS, VK-виджет) — residual risk, не блокирует деплой.
+- [x] Решение по тарифам: на запуск оставлены текущие тарифы Vercel и Supabase без изменений и оплат; пересмотр — по мере роста, только через владельца (`AGENTS.md` §10).
+- [x] Production-деплой Vercel (`vercel --prod`) выполнен; Git-репозиторий `dualistedupalais/cinema-for-two` подключён к Vercel (production branch `main`), дальнейшие merge в `main` деплоятся автоматически.
