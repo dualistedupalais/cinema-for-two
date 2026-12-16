@@ -38,7 +38,7 @@
 
 | Топик | Кто пишет | Кто читает | Содержимое |
 |---|---|---|---|
-| `room:{roomId}:state` | **только сервер** (`realtime.send` внутри RPC) | члены комнаты | событие `state` |
+| `room:{roomId}:state` | **только сервер** (`realtime.send` внутри RPC) | члены комнаты | события `state` и `closed` |
 | `room:{roomId}:live` | члены комнаты (клиенты) | члены комнаты | presence + broadcast `chat` |
 
 `roomId` — внутренний UUID, известен только членам (возвращается из `join_room`). Токен из URL в топиках не используется. Клиенты **не имеют права** писать в `:state` (политика RLS), поэтому подделать состояние нельзя.
@@ -89,6 +89,12 @@ positionAt(state, serverNowMs) =
 { v: 1, state: RoomState }
 ```
 
+**`:state` → событие `closed`** (сервер шлёт перед удалением комнаты по `close_room`; старые клиенты событие игнорируют, поэтому `PROTOCOL_VERSION` не меняется)
+```ts
+{ v: 1 }
+```
+Получатель переводит комнату в закрытое состояние (`room_closed`) и прекращает опрос снимка; если событие потерялось, закрытие обнаружится по снимку (`room_not_found`) не позднее `SNAPSHOT_POLL_MS`.
+
 **`:live` → presence** (`track()` только при смене значимых полей, не чаще `PRESENCE_MIN_INTERVAL_MS`, с объединением обновлений)
 ```ts
 type PresenceMeta = {
@@ -118,6 +124,7 @@ type PresenceMeta = {
 | `apply_room_command(roomId, expectedVersion, command)` | см. §3 | `{ ok: true, state, serverNowMs }` либо `{ ok: false, code, state?, serverNowMs }` | `not_host`, `version_conflict`, `invalid_command`, `room_not_found`, `not_member` |
 | `claim_host(roomId)` | — | как `apply_room_command` | `not_eligible`, `room_not_found`, `not_member` |
 | `leave_room(roomId)` | — | `{ ok: true }` | — |
+| `close_room(roomId)` | — | `{ ok: true }` либо `{ ok: false, code, state?, serverNowMs }` | `not_host`, `not_member`, `room_not_found` |
 
 Каждый ответ с `serverNowMs` — это ещё и замер для `ClockSync`. `get_room_snapshot`, `join_room`, `apply_room_command` обновляют `rooms.last_active_at` и `room_members.last_seen_at`. Если ответ содержит `state`, это полный `RoomState`: `source` присутствует всегда и равен `null`, когда источник не выбран (клиентские Zod-схемы strict и не допускают отсутствующий ключ).
 

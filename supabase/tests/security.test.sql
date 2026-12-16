@@ -488,5 +488,95 @@ select is(
 );
 reset role;
 
+-- Host can end the room: guest is refused, cascades remove members/state, quota slot frees.
+set local role authenticated;
+create temp table close_ctx (
+  host_id uuid not null,
+  guest_id uuid not null,
+  stranger_id uuid not null,
+  room_id uuid,
+  join_token text
+);
+insert into close_ctx (host_id, guest_id, stranger_id)
+values (gen_random_uuid(), gen_random_uuid(), gen_random_uuid());
+grant all on table close_ctx to authenticated;
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', host_id, 'role', 'authenticated')::text,
+  true
+) from close_ctx;
+
+create temp table close_created as
+select public.create_room('Host') as value;
+
+update close_ctx
+set
+  room_id = (select (value->>'roomId')::uuid from close_created),
+  join_token = (select value->>'joinToken' from close_created);
+
+create temp table close_second as
+select public.create_room('Second') as value;
+
+select ok(
+  (select room_id from close_ctx) is not null
+    and (select value->>'roomId' from close_second) is not null,
+  'close_room setup: host holds two open rooms'
+);
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', guest_id, 'role', 'authenticated')::text,
+  true
+) from close_ctx;
+select public.join_room((select join_token from close_ctx), 'Guest');
+
+select is(
+  (public.close_room((select room_id from close_ctx)) ->> 'code'),
+  'not_host',
+  'guest cannot close the room'
+);
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', stranger_id, 'role', 'authenticated')::text,
+  true
+) from close_ctx;
+select is(
+  (public.close_room((select room_id from close_ctx)) ->> 'code'),
+  'not_member',
+  'non-member cannot close the room'
+);
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', host_id, 'role', 'authenticated')::text,
+  true
+) from close_ctx;
+select is(
+  (public.close_room((select room_id from close_ctx)) ->> 'ok'),
+  'true',
+  'host closes the room'
+);
+select ok(
+  not exists (select 1 from public.rooms where id = (select room_id from close_ctx)),
+  'closed room row is deleted'
+);
+select ok(
+  not exists (
+    select 1 from public.room_members where room_id = (select room_id from close_ctx)
+  ),
+  'closed room members cascade'
+);
+select ok(
+  not exists (select 1 from public.room_state where room_id = (select room_id from close_ctx)),
+  'closed room state cascades'
+);
+select ok(
+  (public.create_room('Third') ->> 'roomId') is not null,
+  'closing a room frees a quota slot'
+);
+reset role;
+
 select * from finish();
 rollback;
