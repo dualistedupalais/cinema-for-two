@@ -5,6 +5,7 @@ import { positionAt } from '../protocol/position';
 import type { FileStatus, PresencePlayerStatus, VideoSource } from '../protocol/schemas';
 import type { LoadContextResolver } from '../sync/engine';
 import { BrowserClock } from './browser-clock';
+import { readDevicePreferences, saveDevicePreferences } from './device-preferences';
 import { IdlePlayer } from './idle-player';
 import { LocalFileFlow } from './local-file-flow.svelte';
 import { POSITION_TICK_MS } from './media-config';
@@ -60,6 +61,11 @@ export class RoomMediaController {
 	constructor(session: RoomSession, options: MediaControllerOptions = {}) {
 		this.#session = session;
 		this.#clock = options.clock ?? new BrowserClock();
+		// Volume and mute belong to this device, not to the room: restore them before the
+		// adapter exists so `#createFor` applies them on the first load.
+		const preferences = readDevicePreferences();
+		this.volume = preferences.volume;
+		this.muted = preferences.muted;
 		this.#createAdapter =
 			options.createAdapter ??
 			(async (source, host) => {
@@ -222,11 +228,13 @@ export class RoomMediaController {
 			this.muted = false;
 			this.#adapter?.setMuted(false);
 		}
+		saveDevicePreferences({ volume: this.volume, muted: this.muted });
 	}
 
 	toggleMuted(): void {
 		this.muted = !this.muted;
 		this.#adapter?.setMuted(this.muted);
+		saveDevicePreferences({ muted: this.muted });
 	}
 
 	async retryPlayback(): Promise<void> {
