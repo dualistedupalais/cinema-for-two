@@ -54,7 +54,7 @@ export const ru = {
 			heading: 'Чат',
 			empty: 'Сообщений пока нет',
 			inputLabel: 'Сообщение',
-			placeholder: 'До 500 символов',
+			placeholder: 'Сообщение',
 			send: 'Отправить',
 			errors: {
 				empty: 'Введите сообщение.',
