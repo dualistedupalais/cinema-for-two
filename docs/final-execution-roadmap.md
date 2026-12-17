@@ -46,7 +46,7 @@
 | U5.4 | `agent/u5-4-queue-ui-thumbnails` | Убрать `youtu.be`-placeholder; превью/типографика «СЕЙЧАС» и очереди | U5.3 | DONE (PR #49) |
 | U5.5 | `agent/u5-5-fullscreen-chat-overlay` | Fullscreen mobile/landscape: чат поверх видео, ничего не сдвигает | U5.4 | DONE (PR #50) |
 | U5.6 | `agent/u5-6-chat-copy` | Чат: убрать текст «500 символов» | U5.4 | DONE (PR #51) |
-| U5.7 | `agent/u5-7-room-header-source` | Шапка комнаты: название видео + код комнаты | U5.3 | TODO |
+| U5.7 | `agent/u5-7-room-header-source` | Шапка комнаты: название видео + код комнаты | U5.3 | DONE (PR #52) |
 | IOS-1 | `agent/ios-1-fullscreen-pip-contract` | iOS fullscreen/PiP: capability layer + platform contract | U5.5 | TODO |
 | IOS-2 | `agent/ios-2-local-video-pip` | iOS local HTMLVideo: native fullscreen + PiP/custom controls | IOS-1 | TODO |
 | IOS-3 | `agent/ios-3-youtube-embed-fallback` | iOS YouTube: embed fallback + честный UX fullscreen/PiP | IOS-1 | TODO |
