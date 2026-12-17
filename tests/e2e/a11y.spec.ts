@@ -5,8 +5,9 @@ const ONLINE_TIMEOUT = 20_000;
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
 async function createRoom(page: Page, nickname: string): Promise<void> {
-	await page.goto('/new');
-	await page.getByTestId('nickname-input').fill(nickname);
+	await page.goto('/');
+	await page.getByTestId('home-nickname-input').fill(nickname);
+	await page.getByTestId('new-room').click();
 	await page.getByTestId('source-youtube').click();
 	await page.getByTestId('video-url-input').fill('https://youtu.be/dQw4w9WgXcQ');
 	await page.getByTestId('create-submit').click();
@@ -64,16 +65,26 @@ test.describe('accessibility', () => {
 		await expect(page.locator('#main')).toBeFocused();
 	});
 
-	test('the create form is reachable with the keyboard alone', async ({ page }) => {
-		await page.goto('/new');
-		await page.getByTestId('nickname-input').focus();
+	test('the home screen accepts a name and the controls are keyboard reachable', async ({
+		page
+	}) => {
+		await page.goto('/');
+		await expect(page.getByTestId('new-room')).toBeVisible();
+		await page.getByTestId('home-nickname-input').focus();
 
 		await page.keyboard.type('Хозяин');
-		await expect(page.getByTestId('nickname-input')).toHaveValue('Хозяин');
+		await expect(page.getByTestId('home-nickname-input')).toHaveValue('Хозяин');
+		await page.reload();
+		await expect(page.getByTestId('home-nickname-input')).toHaveValue('Хозяин');
 
-		// Tab order follows the visual order of the form.
+		// Tab order: name -> join link -> join arrow -> create (+).
+		await page.getByTestId('home-nickname-input').focus();
 		await page.keyboard.press('Tab');
-		await expect(page.getByTestId('source-youtube')).toBeFocused();
+		await expect(page.getByTestId('join-link-input')).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(page.getByTestId('join-link-submit')).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(page.getByTestId('new-room')).toBeFocused();
 	});
 
 	test('the player stage is a keyboard stop with visible focus', async ({ page }) => {

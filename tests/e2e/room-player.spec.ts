@@ -7,8 +7,9 @@ const OTHER_MP4 = resolve(process.cwd(), 'tests/e2e/fixtures/other.mp4');
 const YOUTUBE_URL = 'https://youtu.be/dQw4w9WgXcQ';
 
 async function createRoom(page: Page, nickname: string): Promise<string> {
-	await page.goto('/new');
-	await page.getByTestId('nickname-input').fill(nickname);
+	await page.goto('/');
+	await page.getByTestId('home-nickname-input').fill(nickname);
+	await page.getByTestId('new-room').click();
 	await page.getByTestId('source-youtube').click();
 	await page.getByTestId('video-url-input').fill(YOUTUBE_URL);
 	await page.getByTestId('create-submit').click();
