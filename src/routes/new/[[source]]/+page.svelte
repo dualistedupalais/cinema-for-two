@@ -20,6 +20,7 @@
 	} from '#lib/rooms/entry';
 	import { discardNewRoomSource, stageNewRoomSource } from '#lib/rooms/new-room-source';
 	import { discardHandedOffSession, handOffSession } from '#lib/rooms/pending-session';
+	import { rememberRecentRoom } from '#lib/rooms/recent-rooms';
 	import type { RoomSession } from '#lib/rooms/session.svelte';
 	import { isAnonymousDisabledError, isRateLimitError } from '#lib/supabase/client';
 	import { entryErrorMessage } from '../../room-errors';
@@ -70,6 +71,7 @@
 				return;
 			}
 			afterCreate(result.joinToken);
+			rememberRecentRoom({ token: result.joinToken });
 			handOffSession(result.joinToken, session);
 			handedOff = true;
 			await goto(resolve('/r/[token]', { token: result.joinToken }));

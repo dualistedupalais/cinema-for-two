@@ -5,7 +5,9 @@ export const ru = {
 	joinRoom: 'Присоединиться к комнате',
 	home: {
 		joinFieldLabel: 'Код или ссылка комнаты',
-		joinFieldAction: 'Войти в комнату'
+		joinFieldAction: 'Войти в комнату',
+		recentRooms: 'Ваши комнаты',
+		recentRoom: 'Комната'
 	},
 	room: {
 		newHeading: 'Новая комната',
