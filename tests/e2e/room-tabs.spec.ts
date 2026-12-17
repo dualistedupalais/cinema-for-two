@@ -44,14 +44,16 @@ test.describe('room tabs', () => {
 		await expect(page.getByTestId('room-status')).toHaveCount(0);
 
 		// Same context has saved name: auto-join should complete; if it fails, fall back to manual join.
-		await expect(
-			second.getByTestId('room-status').or(second.getByTestId('join-nickname-input'))
-		).toBeVisible({ timeout: ONLINE_TIMEOUT });
-		if (await second.getByTestId('join-nickname-input').isVisible()) {
-			await second.getByTestId('join-nickname-input').fill('Гость');
+		const joinInput = second.getByTestId('join-nickname-input');
+		const status = second.getByTestId('room-status');
+		await expect(joinInput.or(status).or(second.getByTestId('room-autojoin'))).toBeVisible({
+			timeout: ONLINE_TIMEOUT
+		});
+		if (await joinInput.isVisible()) {
+			await joinInput.fill('Гость');
 			await second.getByTestId('join-submit').click();
 		}
-		await expect(second.getByTestId('room-status')).toHaveText('В сети', {
+		await expect(status).toHaveText('В сети', {
 			timeout: ONLINE_TIMEOUT
 		});
 		await expect(second.getByTestId('room-view')).toBeVisible();
