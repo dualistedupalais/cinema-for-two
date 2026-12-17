@@ -237,6 +237,6 @@ $$;
 | Утечка room token | нет логирования токена, нет внешней телеметрии, `console.warn` пишет только код ошибки | ручной аудит + `check:bundle` |
 | Утечка секретов | в репозитории нет `service_role`/пароля БД; `.env.*` в `.gitignore`; `git ls-files` проверен | ручной аудит |
 | Спам комнатами/аккаунтами | внешние лимиты Supabase; принятый риск зафиксирован выше | — (принятый риск) |
-| CSP / clickjacking | заголовки появятся в T6.1; до этого принятый риск | — (принятый риск) |
+| CSP / clickjacking | CSP `<meta>` из `sveltekit({ csp })`, `X-Frame-Options: DENY` и security-заголовки в `vercel.json`; нарушение CSP ловит e2e | `tests/e2e/csp.spec.ts` + `scripts/check-production-bundle.mjs` |
 
 Результат аудита T5.4: `npx supabase db lint` — без замечаний; pgTAP 80/80, integration 3/3; ни одной таблицы без RLS; `security definer`-функции, исполняемые `anon`, — только `server_time_ms`; грантов на запись у `anon`/`authenticated` нет; `{@html}` и внешняя телеметрия в `src/` отсутствуют; секретов в индексе нет.
