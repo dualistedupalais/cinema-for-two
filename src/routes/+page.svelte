@@ -10,13 +10,16 @@
 	import { NICKNAME_MAX_LEN } from '#lib/protocol/constants';
 	import { readDevicePreferences, saveDevicePreferences } from '#lib/rooms/device-preferences';
 	import { parseJoinLink } from '#lib/rooms/entry';
+	import { formatRecentRoomCode, readRecentRooms, type RecentRoom } from '#lib/rooms/recent-rooms';
 
 	let nickname = $state('');
 	let joinValue = $state('');
 	let joinError = $state<string | null>(null);
+	let recentRooms = $state<RecentRoom[]>([]);
 
 	onMount(() => {
 		nickname = readDevicePreferences().nickname;
+		recentRooms = readRecentRooms();
 	});
 
 	function handleNicknameInput(): void {
@@ -120,6 +123,35 @@
 					<Plus class="size-6" />
 				</button>
 			</div>
+
+			{#if recentRooms.length > 0}
+				<section
+					class="w-full pt-2"
+					aria-labelledby="recent-rooms-heading"
+					data-testid="recent-rooms"
+				>
+					<h2 id="recent-rooms-heading" class="mb-2 text-sm font-semibold text-muted-foreground">
+						{ru.home.recentRooms}
+					</h2>
+					<div class="flex flex-col gap-2">
+						{#each recentRooms as room (room.token)}
+							<a
+								class="cft-surface flex min-h-12 items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm transition hover:bg-white/[0.04]"
+								href={resolve('/r/[token]', { token: room.token })}
+								data-testid="recent-room-item"
+							>
+								<span class="min-w-0 truncate font-medium">
+									{room.lastSourceTitle ??
+										`${ru.home.recentRoom} ${formatRecentRoomCode(room.token)}`}
+								</span>
+								<span class="shrink-0 text-xs text-muted-foreground">
+									{formatRecentRoomCode(room.token)}
+								</span>
+							</a>
+						{/each}
+					</div>
+				</section>
+			{/if}
 		</div>
 	</div>
 </main>

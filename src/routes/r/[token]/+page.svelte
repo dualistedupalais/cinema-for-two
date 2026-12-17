@@ -28,6 +28,7 @@
 	import { lastSeenAgo, type ParticipantRow } from '#lib/rooms/participants';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { claimHandedOffSession, discardHandedOffSession } from '#lib/rooms/pending-session';
+	import { forgetRecentRoom, rememberRecentRoom } from '#lib/rooms/recent-rooms';
 	import type { RoomSession, RoomSessionStatus } from '#lib/rooms/session.svelte';
 	import { TabLock, type TabLockState } from '#lib/rooms/tab-lock';
 	import { isAnonymousDisabledError, isRateLimitError } from '#lib/supabase/client';
@@ -120,7 +121,7 @@
 			requestedYoutubeTitles.push(videoId);
 			void fetchYouTubeTitle(videoId).then((title) => {
 				// The page may already be gone: never touch state after unmount.
-				if (disposed || title === null) return;
+				if (disposed || closed || title === null) return;
 				youtubeTitles = { ...youtubeTitles, [videoId]: title };
 			});
 		}
@@ -155,6 +156,7 @@
 		toast(noticeMessage(event));
 		if (event === 'room_closed' || event === 'room_not_found') {
 			closed = true;
+			forgetRecentRoom(token);
 			// Stop the channel and the snapshot poll; the closed screen replaces the room.
 			ownedSession = false;
 			void session?.disconnect();
@@ -182,6 +184,7 @@
 			if (!('roomId' in result)) {
 				if (result.code === 'room_not_found' || result.code === 'not_member') {
 					closed = true;
+					forgetRecentRoom(token);
 				} else if (result.code === 'room_full') {
 					roomFull = true;
 				} else {
@@ -198,6 +201,11 @@
 			}
 			session = created;
 			ownedSession = true;
+			const source = created.roomState?.source;
+			rememberRecentRoom({
+				token,
+				...(source ? { lastSourceTitle: sourceTitle(source) } : {})
+			});
 		} catch (error) {
 			joinError = isAnonymousDisabledError(error)
 				? ru.room.errors.authDisabled
@@ -280,6 +288,7 @@
 		try {
 			const result = await current.closeRoom();
 			if (result.ok) {
+				forgetRecentRoom(token);
 				await leave();
 				return;
 			}
@@ -431,6 +440,11 @@
 						handedOff.setNoticeHandler(handleNotice);
 						session = handedOff;
 						ownedSession = true;
+						const source = handedOff.roomState?.source;
+						rememberRecentRoom({
+							token: roomToken,
+							...(source ? { lastSourceTitle: sourceTitle(source) } : {})
+						});
 					}
 					lockState = state;
 					return;
@@ -459,6 +473,18 @@
 	// Move focus to the room heading once the join screen is replaced.
 	$effect(() => {
 		if (session && roomHeading) roomHeading.focus();
+	});
+
+	// Keep the local "recent rooms" entry fresh (title may appear after YouTube oEmbed).
+	$effect(() => {
+		const source = session?.roomState?.source;
+		if (closed || !session || !tokenValid || !source) return;
+		rememberRecentRoom({ token, lastSourceTitle: sourceTitle(source) });
+	});
+
+	// Closed/unknown room should not remain in the local return list.
+	$effect(() => {
+		if (closed && tokenValid) forgetRecentRoom(token);
 	});
 
 	// The panel makes the background inert, so focus must not stay behind it: open on the

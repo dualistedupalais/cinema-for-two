@@ -97,6 +97,7 @@
 13. «Завершить комнату» (U2.1): pgTAP `security.test.sql` — только хост, `not_host` гостю, каскадное удаление и освобождение квоты, `closed` в Realtime; unit `session.test.ts`/`supabase.test.ts` — `closeRoom` и переход в `room_closed`; e2e `room-entry.spec.ts` — хост закрывает, гость видит экран «Комната закрыта», у гостя пункта меню нет.
 14. Вторая вкладка (U2.2): unit `tab-lock.test.ts` — захват/проба, heartbeat, takeover с `yielded`, фолбэк localStorage, независимость по токену; e2e `room-tabs.spec.ts` — блокировка второй вкладки, передача сессии, освобождение после закрытия, «Назад», разные комнаты не блокируют друг друга.
 15. PWA (U2.3): unit `src/lib/pwa/*.test.ts` — манифест (имена, standalone, start_url/scope, цвета, иконки 192/512 any+maskable, ссылка в `app.html`) и политика кэширования (обход Supabase/auth/realtime/functions/storage, Range, blob, чужих origin, не-GET); `check:bundle` проверяет манифест, иконки и `build/service-worker.js` в прод-сборке.
+16. Недавние комнаты (U5.3): unit `recent-rooms.test.ts` — пустое хранилище, валидный/невалидный токен, дедуп и перенос в начало, лимит 5, forget, битый JSON, storage бросает, неизвестные поля игнорируются; e2e `recent-rooms.spec.ts` — созданная комната видна на главной после выхода и reload, возврат в 1 клик без запроса имени (хост и гость), завершённая/неизвестная комната исчезает из списка.
 
 ## 6. Критерии готовности релиза (измеримые)
 

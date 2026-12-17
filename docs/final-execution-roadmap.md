@@ -40,9 +40,9 @@
 
 | ID | Ветка | Суть | Зависит | Статус |
 |---|---|---|---|---|
-| U5.1 | `agent/u5-1-home-name-entry` | Главная: постоянное имя, компактный `+`, без дубля подписи; убрать имя из `/new` | — | TODO |
-| U5.2 | `agent/u5-2-autojoin-saved-name` | Автовход в `/r/[token]` по сохранённому имени | U5.1 | TODO |
-| U5.3 | `agent/u5-3-recent-rooms` | Недавние комнаты (`cft:recent-rooms`) + список на главной | U5.1, U5.2 | TODO |
+| U5.1 | `agent/u5-1-home-name-entry` | Главная: постоянное имя, компактный `+`, без дубля подписи; убрать имя из `/new` | — | DONE (#44) |
+| U5.2 | `agent/u5-2-autojoin-saved-name` | Автовход в `/r/[token]` по сохранённому имени | U5.1 | DONE (#46) |
+| U5.3 | `agent/u5-3-recent-rooms` | Недавние комнаты (`cft:recent-rooms`) + список на главной | U5.1, U5.2 | DONE (этот PR) |
 | U5.4 | `agent/u5-4-queue-ui-thumbnails` | Убрать `youtu.be`-placeholder; превью/типографика «СЕЙЧАС» и очереди | U5.3 | TODO |
 | U5.5 | `agent/u5-5-fullscreen-chat-overlay` | Fullscreen mobile/landscape: чат поверх видео, ничего не сдвигает | U5.4 | TODO |
 | U5.6 | `agent/u5-6-chat-copy` | Чат: убрать текст «500 символов» | U5.4 | TODO |
