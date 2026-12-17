@@ -19,14 +19,6 @@ async function createRoom(page: Page, nickname: string): Promise<string> {
 	return new URL(page.url()).pathname;
 }
 
-async function joinFromForm(page: Page, nickname: string): Promise<void> {
-	await page.getByTestId('join-nickname-input').fill(nickname);
-	await page.getByTestId('join-submit').click();
-	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
-		timeout: ONLINE_TIMEOUT
-	});
-}
-
 test.describe('room tabs', () => {
 	test('a second tab is locked out and takes over the session on request', async ({
 		context,
@@ -51,8 +43,12 @@ test.describe('room tabs', () => {
 		await expect(page.getByText('Сессия перенесена в другую вкладку')).toBeVisible();
 		await expect(page.getByTestId('room-status')).toHaveCount(0);
 
-		await joinFromForm(second, 'Второй');
+		// Saved name from the first tab is available in the same context: auto-join.
+		await expect(second.getByTestId('room-status')).toHaveText('В сети', {
+			timeout: ONLINE_TIMEOUT
+		});
 		await expect(second.getByTestId('room-view')).toBeVisible();
+		await expect(second.getByTestId('join-nickname-input')).toHaveCount(0);
 		expect(joinCalls).toBe(1);
 	});
 
@@ -65,11 +61,12 @@ test.describe('room tabs', () => {
 		await page.close();
 		await second.getByTestId('tab-takeover').click();
 
-		await expect(second.getByTestId('join-nickname-input')).toBeVisible({
+		// The name was saved in this context earlier, so takeover rejoins automatically.
+		await expect(second.getByTestId('room-status')).toHaveText('В сети', {
 			timeout: ONLINE_TIMEOUT
 		});
-		await joinFromForm(second, 'Гость');
 		await expect(second.getByTestId('room-view')).toBeVisible();
+		await expect(second.getByTestId('join-nickname-input')).toHaveCount(0);
 
 		// A fresh tab now sees the second tab as the holder.
 		const third = await context.newPage();

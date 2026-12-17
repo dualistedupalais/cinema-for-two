@@ -158,6 +158,58 @@ test.describe('room entry', () => {
 		await expect(page.getByTestId('room-closed')).toBeVisible({ timeout: ONLINE_TIMEOUT });
 	});
 
+	test('first link visit asks for name once, then reload auto-joins', async ({ browser }) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+
+			// New context with no saved name: join form is shown.
+			await guest.page.goto(path);
+			await expect(guest.page.getByTestId('join-nickname-input')).toBeVisible({
+				timeout: ONLINE_TIMEOUT
+			});
+			await guest.page.getByTestId('join-nickname-input').fill('Гость');
+			await guest.page.getByTestId('join-submit').click();
+			await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {
+				timeout: ONLINE_TIMEOUT
+			});
+
+			// Same context now has a saved name: reload auto-joins without the form.
+			await guest.page.reload();
+			await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {
+				timeout: ONLINE_TIMEOUT
+			});
+			await expect(guest.page.getByTestId('join-nickname-input')).toHaveCount(0);
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+
+	test('leaving and returning to the room link does not ask for the name again', async ({
+		browser
+	}) => {
+		const host = await openUser(browser);
+		const guest = await openUser(browser);
+		try {
+			const path = await createRoom(host.page, 'Хозяин');
+			await joinRoom(guest.page, path, 'Гость');
+
+			await guest.page.goto('/');
+			await expect(guest.page.getByTestId('new-room')).toBeVisible();
+			await guest.page.goto(path);
+
+			await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {
+				timeout: ONLINE_TIMEOUT
+			});
+			await expect(guest.page.getByTestId('join-nickname-input')).toHaveCount(0);
+		} finally {
+			await host.context.close();
+			await guest.context.close();
+		}
+	});
+
 	test('a participant reconnects after losing the network', async ({ browser }) => {
 		const host = await openUser(browser);
 		const guest = await openUser(browser);

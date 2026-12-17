@@ -299,13 +299,11 @@ test.describe('room player', () => {
 			);
 
 			await guest.page.reload();
-			// The anonymous auth survives the reload, the room session does not: the join form
-			// is shown again and the same nickname re-enters the room.
-			await guest.page.getByTestId('join-nickname-input').fill('Гость');
-			await guest.page.getByTestId('join-submit').click();
+			// The saved name auto-joins on reload (no join form).
 			await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {
 				timeout: ONLINE_TIMEOUT
 			});
+			await expect(guest.page.getByTestId('join-nickname-input')).toHaveCount(0);
 
 			await expect(guest.page.getByTestId('mp4-status')).toHaveText('Файл не выбран.', {
 				timeout: ONLINE_TIMEOUT
