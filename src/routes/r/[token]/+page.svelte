@@ -141,13 +141,13 @@
 			: null;
 	}
 
-	const roomTitle = $derived.by(() => {
+	const roomCode = $derived(token.slice(0, 8).toUpperCase());
+	const currentSourceTitle = $derived.by(() => {
 		const source = session?.roomState?.source;
-		if (!source) return ru.room.roomFallbackTitle;
+		if (!source) return null;
 		return sourceTitle(source);
 	});
-	/** Display-only room code; entry is by full link only (design.md §4). */
-	const roomCode = $derived(token.slice(0, 8).toUpperCase());
+	const roomTitle = $derived(currentSourceTitle ?? `${ru.room.roomFallbackTitle} ${roomCode}`);
 
 	function handleNotice(event: Parameters<typeof noticeMessage>[0]): void {
 		// The player stage already offers the single "press to continue" affordance.
@@ -573,6 +573,7 @@
 					class="truncate text-lg font-bold tracking-tight sm:text-xl"
 					tabindex="-1"
 					bind:this={roomHeading}
+					data-testid="room-title"
 				>
 					{roomTitle}
 				</h1>
@@ -590,6 +591,10 @@
 						{ru.room.roomCode}
 						{roomCode}
 					</button>
+					{#if currentSourceTitle}
+						<span aria-hidden="true">·</span>
+						<span class="max-w-[40vw] truncate" data-testid="room-source-name">{sourceLabel}</span>
+					{/if}
 					<span aria-hidden="true">·</span>
 					<span>{roomCount} {ru.room.inRoom}</span>
 					<span aria-hidden="true">•</span>
