@@ -201,7 +201,6 @@ export const ru = {
 		fullscreen: 'На весь экран',
 		exitFullscreen: 'Выйти из полноэкранного режима',
 		durationUnknown: '—:—',
-		urlPlaceholder: 'https://youtu.be/…',
 		urlInvalid: 'Не удалось распознать ссылку. Поддерживаются YouTube и VK Видео.',
 		chooseLocalFile: 'Выбрать MP4-файл',
 		chooseLocalFileToPublish: 'Выберите MP4-файл, чтобы включить его в комнате.',
