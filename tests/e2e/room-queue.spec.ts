@@ -95,6 +95,17 @@ test.describe('shared room queue', () => {
 			await expect(guest.page.getByTestId('queue-item')).toHaveCount(2, {
 				timeout: ONLINE_TIMEOUT
 			});
+			await expect(
+				guest.page
+					.getByTestId('queue-current')
+					.locator('img[src*="i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"]')
+			).toHaveCount(1);
+			await expect(
+				guest.page
+					.getByTestId('queue-item')
+					.first()
+					.locator('img[src*="i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg"]')
+			).toHaveCount(1);
 			for (const play of await guest.page.getByTestId('queue-play').all()) {
 				await expect(play).toBeDisabled();
 			}

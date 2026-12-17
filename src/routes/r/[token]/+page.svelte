@@ -891,14 +891,27 @@
 					<p class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
 						{ru.room.queueNow}
 					</p>
-					<div class="flex items-center gap-3 rounded-[20px] border border-border bg-secondary p-3">
-						<div
-							class="flex size-24 shrink-0 items-center justify-center rounded-xl bg-brand-deep sm:size-[120px] sm:h-[68px]"
-						>
-							<BrandMark class="size-10" />
-						</div>
+					{@const currentSource = session?.roomState?.source ?? null}
+					{@const currentThumb = currentSource ? sourceThumbnail(currentSource) : null}
+					<div
+						class="flex items-center gap-3 rounded-[20px] border border-border bg-secondary p-3"
+						data-testid="queue-current"
+					>
+						{#if currentThumb}
+							<img
+								src={currentThumb}
+								alt=""
+								class="h-14 w-24 shrink-0 rounded-xl object-cover sm:h-[68px] sm:w-[120px]"
+							/>
+						{:else}
+							<div
+								class="flex h-14 w-24 shrink-0 items-center justify-center rounded-xl bg-brand-deep sm:h-[68px] sm:w-[120px]"
+							>
+								<BrandMark class="size-10" />
+							</div>
+						{/if}
 						<div class="min-w-0">
-							<p class="truncate text-[17px] font-bold">{roomTitle}</p>
+							<p class="line-clamp-2 text-[15px] leading-snug font-bold">{roomTitle}</p>
 							<p class="mt-1 text-sm text-brand-tint">{sourceLabel}</p>
 						</div>
 					</div>
@@ -987,7 +1000,6 @@
 								data-testid="queue-source-url"
 								class="h-14 w-full rounded-2xl border border-border bg-secondary px-4 text-base"
 								bind:value={queueUrl}
-								placeholder={ru.player.urlPlaceholder}
 								aria-invalid={queueError !== null}
 								aria-describedby={queueError === null ? undefined : 'queue-source-error'}
 							/>
@@ -1030,16 +1042,16 @@
 											<img
 												src={sourceThumbnail(item)}
 												alt=""
-												class="size-[96px] shrink-0 rounded-xl object-cover"
+												class="h-14 w-24 shrink-0 rounded-xl object-cover"
 											/>
 										{:else}
 											<div
-												class="flex size-[96px] shrink-0 items-center justify-center rounded-xl bg-brand-deep"
+												class="flex h-14 w-24 shrink-0 items-center justify-center rounded-xl bg-brand-deep"
 											>
 												<BrandMark class="size-10" />
 											</div>
 										{/if}
-										<p class="line-clamp-2 min-w-0 flex-1 text-sm font-bold">
+										<p class="line-clamp-3 min-w-0 flex-1 text-[13px] leading-snug font-bold">
 											{sourceTitle(item)}
 										</p>
 									</button>
