@@ -11,6 +11,9 @@ bun.lockb
 # External design exports and reference mockups.
 /design/
 
+# Tool-generated local artifacts.
+/.impeccable/
+
 # Hand-written project documentation and generated assets.
 # They are reviewed as prose, not reformatted by Prettier.
 AGENTS.md
