@@ -175,6 +175,7 @@
 	data-testid="player-stage"
 	data-fullscreen={fullscreen.active}
 	data-chat-open={chatOpen}
+	data-docked={docked}
 	class="relative flex w-full flex-col overflow-hidden rounded-[20px] border border-border bg-black lg:rounded-[28px]"
 	class:aspect-video={!docked}
 	class:cft-pseudo-fullscreen={fullscreen.pseudo}
@@ -295,7 +296,7 @@
 			<div
 				bind:this={controlsShell}
 				data-testid="player-controls-shell"
-				class="cft-player-controls-shell absolute inset-x-0 bottom-0 z-10 transition-opacity duration-200"
+				class="cft-player-controls-shell absolute inset-x-0 bottom-0 z-30 transition-opacity duration-200"
 				class:opacity-0={!controlsVisible}
 				class:pointer-events-none={!controlsVisible}
 				onfocusin={showControls}
@@ -304,21 +305,17 @@
 				{@render controls()}
 			</div>
 		{/if}
-	</div>
 
-	{#if fullscreen.active && chatOpen}
-		<aside class="cft-fullscreen-chat absolute z-20">
-			<ChatPanel {chat} count={participantCount} />
-		</aside>
-	{/if}
+		{#if fullscreen.active && chatOpen}
+			<aside class="cft-fullscreen-chat absolute z-20" data-testid="fullscreen-chat-panel">
+				<ChatPanel {chat} count={participantCount} />
+			</aside>
+		{/if}
+	</div>
 
 	{#if docked}
 		<!-- Always visible: VK's native controls stay behind it, not under our auto-hiding bar. -->
-		<div
-			class="cft-player-controls-shell z-10 shrink-0 pt-3 {fullscreen.active && chatOpen
-				? 'cft-docked-chat-offset'
-				: ''}"
-		>
+		<div class="cft-player-controls-shell z-10 shrink-0 pt-3">
 			{@render controls()}
 		</div>
 	{/if}
