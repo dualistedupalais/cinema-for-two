@@ -23,7 +23,8 @@
 	import RoomMedia from '#lib/components/room/room-media.svelte';
 	import TransferHostDialog from '#lib/components/room/transfer-host-dialog.svelte';
 	import { ru } from '#lib/i18n/ru';
-	import { isJoinToken } from '#lib/rooms/entry';
+	import { readDevicePreferences } from '#lib/rooms/device-preferences';
+	import { isJoinToken, validateNickname } from '#lib/rooms/entry';
 	import { lastSeenAgo, type ParticipantRow } from '#lib/rooms/participants';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { claimHandedOffSession, discardHandedOffSession } from '#lib/rooms/pending-session';
@@ -57,6 +58,10 @@
 	let lockState = $state<TabLockState>('claiming');
 	let tabLock = $state.raw<TabLock | null>(null);
 	let joinError = $state<string | null>(null);
+	// undefined = not read yet (SSR/prerender), null = no saved name, string = saved name.
+	let autoJoinName = $state<string | null | undefined>(undefined);
+	let autoJoinAttempted = $state(false);
+	let autoJoining = $state(false);
 	let closed = $state(false);
 	let roomFull = $state(false);
 	let menuOpen = $state(false);
@@ -388,6 +393,27 @@
 		await addQueueSource(source);
 	}
 
+	// Saved name means the user already identified themselves (home or previous join).
+	// Auto-join once per held-lock cycle to avoid loops on errors.
+	$effect(() => {
+		if (
+			!tokenValid ||
+			lockState !== 'held' ||
+			session !== null ||
+			busy ||
+			autoJoinAttempted ||
+			typeof autoJoinName !== 'string'
+		) {
+			return;
+		}
+		const name = autoJoinName;
+		autoJoinAttempted = true;
+		autoJoining = true;
+		void handleJoin(name).finally(() => {
+			autoJoining = false;
+		});
+	});
+
 	// One tab per room: the lock is claimed before any session or RPC runs. A tab that
 	// loses to another gets the blocked screen; the holder that yields gets `transferred`.
 	$effect(() => {
@@ -398,14 +424,19 @@
 			token: roomToken,
 			onChange: (state) => {
 				if (!active) return;
-				lockState = state;
 				if (state === 'held') {
+					// Claim before exposing `held`: the auto-join effect must not race a handed-off session.
 					const handedOff = claimHandedOffSession(roomToken);
-					if (!handedOff) return;
-					handedOff.setNoticeHandler(handleNotice);
-					session = handedOff;
-					ownedSession = true;
-				} else if (state === 'blocked') {
+					if (handedOff) {
+						handedOff.setNoticeHandler(handleNotice);
+						session = handedOff;
+						ownedSession = true;
+					}
+					lockState = state;
+					return;
+				}
+				lockState = state;
+				if (state === 'blocked') {
 					// A duplicated creator tab has no session of its own to keep alive.
 					discardHandedOffSession();
 				} else if (state === 'transferred') {
@@ -465,6 +496,8 @@
 			session?.handlePageHide(event);
 			tabLock?.release();
 		};
+		const parsed = validateNickname(readDevicePreferences().nickname);
+		autoJoinName = parsed.ok ? parsed.value : null;
 		window.addEventListener('online', handleOnline);
 		window.addEventListener('offline', handleOffline);
 		document.addEventListener('visibilitychange', handleVisibility);
@@ -637,16 +670,27 @@
 		</section>
 	{:else if !session}
 		{#if lockState === 'held'}
-			<section
-				class="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-lg shadow-black/30 sm:p-6"
-				aria-labelledby="join-heading"
-			>
-				<div class="space-y-1">
-					<h1 id="join-heading" class="text-xl font-semibold">{ru.room.joinHeading}</h1>
-					<p class="text-sm text-muted-foreground">{ru.room.joinIntro}</p>
-				</div>
-				<JoinRoomForm {busy} errorMessage={joinError} onJoin={handleJoin} />
-			</section>
+			{#if autoJoinName === undefined || autoJoining || (typeof autoJoinName === 'string' && !autoJoinAttempted)}
+				<section
+					class="space-y-3 rounded-2xl border border-border bg-card p-5 shadow-lg shadow-black/30 sm:p-6"
+					aria-live="polite"
+					data-testid="room-autojoin"
+				>
+					<h1 class="text-xl font-semibold">{ru.room.joinHeading}</h1>
+					<p class="text-sm text-muted-foreground">{ru.room.joining}</p>
+				</section>
+			{:else}
+				<section
+					class="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-lg shadow-black/30 sm:p-6"
+					aria-labelledby="join-heading"
+				>
+					<div class="space-y-1">
+						<h1 id="join-heading" class="text-xl font-semibold">{ru.room.joinHeading}</h1>
+						<p class="text-sm text-muted-foreground">{ru.room.joinIntro}</p>
+					</div>
+					<JoinRoomForm {busy} errorMessage={joinError} onJoin={handleJoin} />
+				</section>
+			{/if}
 		{/if}
 	{:else}
 		<!-- Desktop fits one screen: player left, chat right. Mobile stacks the same blocks. -->
