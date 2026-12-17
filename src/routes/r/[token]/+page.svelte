@@ -121,7 +121,7 @@
 			requestedYoutubeTitles.push(videoId);
 			void fetchYouTubeTitle(videoId).then((title) => {
 				// The page may already be gone: never touch state after unmount.
-				if (disposed || title === null) return;
+				if (disposed || closed || title === null) return;
 				youtubeTitles = { ...youtubeTitles, [videoId]: title };
 			});
 		}
@@ -478,7 +478,7 @@
 	// Keep the local "recent rooms" entry fresh (title may appear after YouTube oEmbed).
 	$effect(() => {
 		const source = session?.roomState?.source;
-		if (!session || !tokenValid || !source) return;
+		if (closed || !session || !tokenValid || !source) return;
 		rememberRecentRoom({ token, lastSourceTitle: sourceTitle(source) });
 	});
 

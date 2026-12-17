@@ -97,7 +97,7 @@ describe('recent-rooms', () => {
 		localStorage.setItem(RECENT_ROOMS_KEY, '{broken');
 		expect(readRecentRooms()).toEqual([]);
 
-		vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+		vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
 			throw new Error('blocked');
 		});
 		expect(readRecentRooms()).toEqual([]);
