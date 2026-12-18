@@ -318,11 +318,19 @@ export class RoomMediaController {
 	}
 
 	async enterPip(): Promise<void> {
-		await this.#adapter?.enterPip?.();
+		try {
+			await this.#adapter?.enterPip?.();
+		} catch {
+			// PiP can be refused (gesture/support/state race); UI state follows onPipChange only.
+		}
 	}
 
 	async exitPip(): Promise<void> {
-		await this.#adapter?.exitPip?.();
+		try {
+			await this.#adapter?.exitPip?.();
+		} catch {
+			// Exit can fail if browser already left PiP; onPipChange resyncs state.
+		}
 	}
 
 	async togglePip(): Promise<void> {

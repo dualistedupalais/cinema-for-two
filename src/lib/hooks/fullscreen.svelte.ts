@@ -39,6 +39,7 @@ export class FullscreenController {
 	// Bumped on every unlock so a lock that settles after the exit cannot stick.
 	#orientationEpoch = 0;
 	#adapterUnsubscribe: (() => void) | null = null;
+	#boundAdapter: FullscreenAdapter | null = null;
 	#adapterActive = false;
 
 	// Bound once: `attach`/`detach` compare listener identity.
@@ -74,17 +75,29 @@ export class FullscreenController {
 
 	/** Binds native fullscreen state from an adapter (e.g. iOS video element). */
 	bindAdapter(adapter: FullscreenAdapter | null | undefined): void {
+		const next = adapter?.onFullscreenChange ? adapter : null;
+		if (next === this.#boundAdapter) return;
 		this.#adapterUnsubscribe?.();
 		this.#adapterUnsubscribe = null;
+		this.#boundAdapter = next;
+		const wasActive = this.#adapterActive;
 		this.#adapterActive = false;
-		if (!adapter?.onFullscreenChange) return;
-		this.#adapterUnsubscribe = adapter.onFullscreenChange((active) => {
+		if (wasActive) {
+			// Old adapter was destroyed/replaced without a callback; clear stale fullscreen state.
+			this.#exitPseudo();
+			this.active = false;
+			this.pseudo = false;
+			this.#unlockOrientation();
+		}
+		if (!next?.onFullscreenChange) return;
+		this.#adapterUnsubscribe = next.onFullscreenChange((active) => {
 			this.#adapterActive = active;
 			if (active) {
 				this.#exitPseudo();
 				this.active = true;
 				this.#lockOrientation();
 			} else {
+				this.#exitPseudo();
 				this.active = false;
 				this.pseudo = false;
 				this.#unlockOrientation();
@@ -100,8 +113,8 @@ export class FullscreenController {
 	async exit(): Promise<void> {
 		this.#exitPseudo();
 		const adapter = this.#getAdapter?.();
-		if (this.#adapterActive || adapter?.exitFullscreen) {
-			await Promise.resolve(adapter?.exitFullscreen?.()).catch(() => {
+		if (this.#adapterActive && adapter?.exitFullscreen) {
+			await Promise.resolve(adapter.exitFullscreen()).catch(() => {
 				// Native exit can fail if the browser already left fullscreen.
 			});
 		}
@@ -215,6 +228,7 @@ export class FullscreenController {
 		document.removeEventListener('webkitfullscreenchange', this.#onFullscreenChange);
 		this.#adapterUnsubscribe?.();
 		this.#adapterUnsubscribe = null;
+		this.#boundAdapter = null;
 		this.#exitPseudo();
 		const container = this.#container;
 		this.#container = null;
