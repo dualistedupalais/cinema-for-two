@@ -104,12 +104,13 @@ export function getPlatformCapabilities(
 		}
 		const canNativeFullscreen = canNativeVideoFullscreen(videoEl, env);
 		const canPip = canVideoPip(videoEl, env);
-		// IOS-1: expose detection only. IOS-2 wires native fullscreen/PiP for local video on iOS.
-		// Keep existing CSS stage fullscreen for local video for now (local is not an iframe embed).
+		// iOS local video must use native fullscreen (webkitEnterFullscreen / requestFullscreen),
+		// never CSS stage pseudo-fullscreen. Desktop/Android keep CSS stage fullscreen for overlays.
+		const fullscreenMode = isIOS ? (canNativeFullscreen ? 'native' : 'none') : 'css';
 		return {
 			canNativeFullscreen,
 			canPip,
-			fullscreenMode: 'css',
+			fullscreenMode,
 			pipMode: canPip ? 'native' : 'none'
 		};
 	}

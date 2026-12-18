@@ -27,7 +27,14 @@
 	const canChooseSource = $derived(controller.isHost && onChooseSource !== undefined);
 
 	// Constructing the controller does not touch `document`, so SSR/import stays safe.
-	const fullscreen = new FullscreenController();
+	const fullscreen = new FullscreenController({
+		getAdapter: () => {
+			const caps = controller.platformCapabilities;
+			const adapter = controller.adapter;
+			if (caps.fullscreenMode !== 'native' || !adapter) return null;
+			return adapter;
+		}
+	});
 	const wakeLock = new WakeLockController();
 	let container = $state<HTMLElement | null>(null);
 	let mount = $state<HTMLElement | null>(null);
@@ -90,6 +97,16 @@
 		const element = container;
 		if (element === null) return;
 		return untrack(() => fullscreen.attach(element));
+	});
+
+	$effect(() => {
+		const caps = controller.platformCapabilities;
+		const adapter = controller.adapter;
+		if (caps.fullscreenMode === 'native' && adapter?.onFullscreenChange) {
+			fullscreen.bindAdapter(adapter);
+			return () => fullscreen.bindAdapter(null);
+		}
+		fullscreen.bindAdapter(null);
 	});
 
 	// Both participants watch: the screen must not sleep while the room plays, and the

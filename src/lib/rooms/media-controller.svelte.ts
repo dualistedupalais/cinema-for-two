@@ -48,13 +48,14 @@ export class RoomMediaController {
 		fullscreenMode: 'css',
 		pipMode: 'none'
 	});
+	pipActive = $state(false);
 	readonly localFile: LocalFileFlow;
 
 	readonly #session: RoomSession;
 	readonly #clock: Clock;
 	readonly #createAdapter: NonNullable<MediaControllerOptions['createAdapter']>;
 	#host: HTMLElement | null = null;
-	#adapter: Player | null = null;
+	#adapter = $state.raw<Player | null>(null);
 	/** Source type the current adapter was built for; only a type change replaces it. */
 	#adapterType: VideoSource['type'] | null = null;
 	/** Invalidates an adapter creation that was superseded while awaiting the factory. */
@@ -109,6 +110,10 @@ export class RoomMediaController {
 		return this.#session.roomState?.status === 'playing';
 	}
 
+	get adapter(): Player | null {
+		return this.#adapter;
+	}
+
 	/** Idempotent: mounts the display ticker and picks up a source that arrived first. */
 	attach(host: HTMLElement): void {
 		if (this.#host === host) return;
@@ -146,6 +151,7 @@ export class RoomMediaController {
 		this.adapterError = null;
 		this.adapterErrorMessage = null;
 		this.playBlocked = false;
+		this.pipActive = false;
 		this.platformCapabilities = {
 			canNativeFullscreen: false,
 			canPip: false,
@@ -295,6 +301,7 @@ export class RoomMediaController {
 		this.adapterError = null;
 		this.adapterErrorMessage = null;
 		this.playBlocked = false;
+		this.pipActive = false;
 		this.platformCapabilities =
 			next.getPlatformCapabilities?.() ?? next.getCapabilities?.() ?? this.platformCapabilities;
 		// Listeners belong to the adapter being replaced, not to this controller.
@@ -310,7 +317,24 @@ export class RoomMediaController {
 		this.#adopt(next);
 	}
 
+	async enterPip(): Promise<void> {
+		await this.#adapter?.enterPip?.();
+	}
+
+	async exitPip(): Promise<void> {
+		await this.#adapter?.exitPip?.();
+	}
+
+	async togglePip(): Promise<void> {
+		if (this.pipActive) await this.exitPip();
+		else await this.enterPip();
+	}
+
 	#bind(player: Player): void {
+		const offPip = player.onPipChange?.((active) => {
+			this.pipActive = active;
+		});
+		if (offPip) this.#unsubscribers.push(offPip);
 		this.#unsubscribers.push(
 			player.on('status', (event) => {
 				this.playerStatus = event.status;

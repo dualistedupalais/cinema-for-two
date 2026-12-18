@@ -1,8 +1,16 @@
 import { ORIENTATION_LOCK_MAX_WIDTH } from '#lib/rooms/media-config';
 
+export interface FullscreenAdapter {
+	enterFullscreen?: () => Promise<void> | void;
+	exitFullscreen?: () => Promise<void> | void;
+	onFullscreenChange?: (callback: (active: boolean) => void) => () => void;
+}
+
 export interface FullscreenOptions {
 	/** Test seam: the project cannot feature-detect iOS Fullscreen API availability reliably. */
 	isNativeSupported?: () => boolean;
+	/** Optional native fullscreen adapter (used for iOS local video). */
+	getAdapter?: () => FullscreenAdapter | null | undefined;
 }
 
 const PSEUDO_CLASS = 'cft-pseudo-fullscreen';
@@ -25,14 +33,19 @@ export class FullscreenController {
 
 	#container: HTMLElement | null = null;
 	#isNativeSupported: (() => boolean) | undefined;
+	#getAdapter: (() => FullscreenAdapter | null | undefined) | undefined;
 	#previousOverflow: string | null = null;
 	#orientationLocked = false;
 	// Bumped on every unlock so a lock that settles after the exit cannot stick.
 	#orientationEpoch = 0;
+	#adapterUnsubscribe: (() => void) | null = null;
+	#adapterActive = false;
 
 	// Bound once: `attach`/`detach` compare listener identity.
 	readonly #onFullscreenChange = (): void => {
 		if (this.pseudo) return;
+		// Native adapter (iOS local video webkit fullscreen) owns fullscreen state.
+		if (this.#adapterActive || this.#getAdapter?.()?.onFullscreenChange) return;
 		const entered = this.#container !== null && document.fullscreenElement === this.#container;
 		this.active = entered;
 		if (!entered) this.#unlockOrientation();
@@ -45,6 +58,7 @@ export class FullscreenController {
 
 	constructor(options: FullscreenOptions = {}) {
 		this.#isNativeSupported = options.isNativeSupported;
+		this.#getAdapter = options.getAdapter;
 	}
 
 	/** Returns the detach function. A second `attach` detaches the previous container first. */
@@ -58,6 +72,26 @@ export class FullscreenController {
 		};
 	}
 
+	/** Binds native fullscreen state from an adapter (e.g. iOS video element). */
+	bindAdapter(adapter: FullscreenAdapter | null | undefined): void {
+		this.#adapterUnsubscribe?.();
+		this.#adapterUnsubscribe = null;
+		this.#adapterActive = false;
+		if (!adapter?.onFullscreenChange) return;
+		this.#adapterUnsubscribe = adapter.onFullscreenChange((active) => {
+			this.#adapterActive = active;
+			if (active) {
+				this.#exitPseudo();
+				this.active = true;
+				this.#lockOrientation();
+			} else {
+				this.active = false;
+				this.pseudo = false;
+				this.#unlockOrientation();
+			}
+		});
+	}
+
 	async toggle(): Promise<void> {
 		if (this.active) await this.exit();
 		else await this.#enter();
@@ -65,6 +99,12 @@ export class FullscreenController {
 
 	async exit(): Promise<void> {
 		this.#exitPseudo();
+		const adapter = this.#getAdapter?.();
+		if (this.#adapterActive || adapter?.exitFullscreen) {
+			await Promise.resolve(adapter?.exitFullscreen?.()).catch(() => {
+				// Native exit can fail if the browser already left fullscreen.
+			});
+		}
 		const container = this.#container;
 		if (container !== null && document.fullscreenElement === container) {
 			await document.exitFullscreen().catch(() => {
@@ -74,11 +114,23 @@ export class FullscreenController {
 		this.#unlockOrientation();
 		this.active = false;
 		this.pseudo = false;
+		this.#adapterActive = false;
 	}
 
 	async #enter(): Promise<void> {
 		const container = this.#container;
 		if (container === null) return;
+		const adapter = this.#getAdapter?.();
+		if (adapter?.enterFullscreen) {
+			try {
+				await adapter.enterFullscreen();
+				// Adapter state arrives via onFullscreenChange; avoid forcing a fake active state.
+			} catch {
+				// Native fullscreen unavailable/refused: do not fall back to CSS pseudo for
+				// adapter-driven sources (iOS local video must not use iframe/stage CSS fullscreen).
+			}
+			return;
+		}
 		if (!this.#supportsNative()) {
 			this.#enterPseudo();
 			return;
@@ -161,6 +213,8 @@ export class FullscreenController {
 	#detach(): void {
 		document.removeEventListener('fullscreenchange', this.#onFullscreenChange);
 		document.removeEventListener('webkitfullscreenchange', this.#onFullscreenChange);
+		this.#adapterUnsubscribe?.();
+		this.#adapterUnsubscribe = null;
 		this.#exitPseudo();
 		const container = this.#container;
 		this.#container = null;
@@ -171,5 +225,6 @@ export class FullscreenController {
 		}
 		this.#unlockOrientation();
 		this.active = false;
+		this.#adapterActive = false;
 	}
 }

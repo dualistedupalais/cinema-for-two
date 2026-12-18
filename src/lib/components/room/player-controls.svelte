@@ -30,6 +30,8 @@
 			| 'setVolume'
 			| 'toggleMuted'
 			| 'platformCapabilities'
+			| 'pipActive'
+			| 'togglePip'
 		>;
 		fullscreen: Pick<FullscreenController, 'active' | 'toggle'>;
 		chatOpen?: boolean;
@@ -179,6 +181,40 @@
 			aria-label={ru.player.volume}
 			oninput={(event) => controller.setVolume(Number(event.currentTarget.value))}
 		/>
+		{#if controller.platformCapabilities?.pipMode === 'native'}
+			<Button
+				variant="ghost"
+				size="icon-lg"
+				data-testid="player-pip"
+				aria-pressed={controller.pipActive}
+				aria-label={controller.pipActive ? ru.player.pipExit : ru.player.pip}
+				onclick={() => void controller.togglePip()}
+			>
+				<!-- simple PiP icon -->
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 24 24"
+					width="20"
+					height="20"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<rect x="2" y="3" width="20" height="14" rx="2" /><rect
+						x="12"
+						y="9"
+						width="8"
+						height="6"
+						rx="1"
+						fill="currentColor"
+						stroke="none"
+					/>
+				</svg>
+			</Button>
+		{/if}
 		{#if controller.platformCapabilities?.fullscreenMode !== 'none'}
 			<Button
 				variant="ghost"
