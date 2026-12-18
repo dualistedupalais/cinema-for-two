@@ -8,6 +8,7 @@ import type {
 import type { VideoSource } from '../protocol/schemas';
 import type { Clock, ClockCanceller } from '../ports/clock';
 import { POSITION_MAX_SEC } from '../protocol/constants';
+import { getPlatformCapabilities } from '../players/capabilities';
 
 export type FakePlayerPreset = 'mp4' | 'youtube' | 'vk';
 
@@ -190,30 +191,11 @@ export class FakePlayer implements Player {
 
 	getPlatformCapabilities(): PlayerPlatformCapabilities {
 		const type = this.source?.type ?? 'local_mp4';
-		if (type === 'local_mp4') {
-			return { canNativeFullscreen: false, canPip: false, fullscreenMode: 'css', pipMode: 'none' };
-		}
-		return {
-			canNativeFullscreen: false,
-			canPip: false,
-			fullscreenMode: 'css',
-			pipMode: 'none',
-			reason: type === 'youtube' ? 'youtube-embed' : 'vk-embed'
-		};
+		return getPlatformCapabilities(type, null);
 	}
 
 	getCapabilities(): PlayerPlatformCapabilities {
-		const type = this.source?.type ?? 'local_mp4';
-		if (type === 'local_mp4') {
-			return { canNativeFullscreen: false, canPip: false, fullscreenMode: 'css', pipMode: 'none' };
-		}
-		return {
-			canNativeFullscreen: false,
-			canPip: false,
-			fullscreenMode: 'css',
-			pipMode: 'none',
-			reason: type === 'youtube' ? 'youtube-embed' : 'vk-embed'
-		};
+		return this.getPlatformCapabilities();
 	}
 
 	getRate(): number {
