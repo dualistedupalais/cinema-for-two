@@ -264,7 +264,8 @@ describe('roomCommandSchema', () => {
 			{ type: 'queue_add', source: { type: 'youtube', videoId: 'dQw4w9WgXcQ' } },
 			{ type: 'queue_remove', index: 0 },
 			{ type: 'queue_play_next' },
-			{ type: 'queue_play_next', index: 19 }
+			{ type: 'queue_play_next', index: 19 },
+			{ type: 'queue_move', fromIndex: 0, toIndex: 1 }
 		];
 		for (const command of commands) {
 			expect(roomCommandSchema.safeParse(command).success).toBe(true);
@@ -284,6 +285,19 @@ describe('roomCommandSchema', () => {
 		expect(roomCommandSchema.safeParse({ type: 'queue_remove', index: -1 }).success).toBe(false);
 		expect(roomCommandSchema.safeParse({ type: 'queue_remove', index: 20 }).success).toBe(false);
 		expect(roomCommandSchema.safeParse({ type: 'queue_play_next', index: 20 }).success).toBe(false);
+		expect(
+			roomCommandSchema.safeParse({ type: 'queue_move', fromIndex: -1, toIndex: 0 }).success
+		).toBe(false);
+		expect(
+			roomCommandSchema.safeParse({ type: 'queue_move', fromIndex: 0, toIndex: 20 }).success
+		).toBe(false);
+		expect(
+			roomCommandSchema.safeParse({ type: 'queue_move', fromIndex: 1, toIndex: 1 }).success
+		).toBe(false);
+		expect(
+			roomCommandSchema.safeParse({ type: 'queue_move', fromIndex: 0, toIndex: 1, extra: true })
+				.success
+		).toBe(false);
 		expect(
 			roomCommandSchema.safeParse({
 				type: 'queue_add',

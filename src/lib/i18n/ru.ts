@@ -96,6 +96,7 @@ export const ru = {
 		queueNext: 'СЛЕДУЮЩЕЕ',
 		queueEmpty: 'Очередь пустая. Добавьте видео, чтобы смотреть дальше без паузы.',
 		queueRemove: 'Удалить из очереди',
+		queueMove: 'Перетащить',
 		participantsHeading: 'Участники',
 		inRoom: 'в комнате',
 		chatOpen: 'Чат',
