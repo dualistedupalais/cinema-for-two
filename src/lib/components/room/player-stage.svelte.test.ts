@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { ChatStore } from '#lib/chat/chat-store.svelte';
 import { ru } from '#lib/i18n/ru';
+import { CONTROLS_HIDE_DELAY_MOUSE_MS } from '#lib/rooms/media-config';
 import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 import PlayerStage from './player-stage.svelte';
 
@@ -70,7 +71,7 @@ describe('PlayerStage error overlay', () => {
 		}
 	});
 
-	it('hides the controls after five seconds of playing without focus', async () => {
+	it('hides the controls after the mouse inactivity delay while playing without focus', async () => {
 		vi.useFakeTimers();
 		try {
 			const screen = await render(PlayerStage, {
@@ -83,7 +84,7 @@ describe('PlayerStage error overlay', () => {
 				chat: makeChat()
 			});
 			const shell = screen.getByTestId('player-controls-shell').element();
-			await vi.advanceTimersByTimeAsync(4999);
+			await vi.advanceTimersByTimeAsync(CONTROLS_HIDE_DELAY_MOUSE_MS - 1);
 			expect(shell.classList.contains('opacity-0')).toBe(false);
 			await vi.advanceTimersByTimeAsync(2);
 			expect(shell.classList.contains('opacity-0')).toBe(true);

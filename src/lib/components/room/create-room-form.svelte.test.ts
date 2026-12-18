@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { ru } from '#lib/i18n/ru';
 import CreateRoomForm from './create-room-form.svelte';
@@ -11,6 +11,7 @@ function renderForm(overrides: Record<string, unknown> = {}) {
 
 describe('CreateRoomForm', () => {
 	beforeEach(() => localStorage.clear());
+	afterEach(() => vi.unstubAllEnvs());
 
 	it('keeps the submit disabled until a local file is picked', async () => {
 		const onCreate = vi.fn();
@@ -26,6 +27,7 @@ describe('CreateRoomForm', () => {
 	});
 
 	it('hands a link source to the route instead of submitting', async () => {
+		vi.stubEnv('PUBLIC_FEATURE_VK', '1');
 		const onPickLink = vi.fn();
 		const screen = await renderForm({ onPickLink });
 
