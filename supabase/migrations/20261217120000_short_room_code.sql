@@ -1,64 +1,59 @@
--- Short visible room codes: new rooms use 4 uppercase letters; legacy 32-hex tokens remain valid.
+-- Short visible room codes: new rooms use 4 digits; legacy 32-hex tokens remain valid.
 
 alter table public.rooms drop constraint if exists rooms_join_token_check;
 alter table public.rooms
   add constraint rooms_join_token_check
   check (join_token ~ '^(\d{4}|[0-9a-f]{32})$');
 
-create or replace function public.create_room(
-  title text,
-  nickname text,
-  max_participants int default 8
-) returns jsonb
-language plpgsql security definer set search_path = '' as $$
+-- Remove accidental overload if a previous draft of this migration was applied locally.
+drop function if exists public.create_room(text, text, int);
+
+create or replace function public.create_room(nickname text)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
 declare
   v_user_id uuid := (select auth.uid());
   v_room_id uuid;
   v_join_token text;
-  v_title text := coalesce(btrim(title), '');
   v_nickname text;
   v_attempt int := 0;
+  v_open_rooms integer;
 begin
   if v_user_id is null then
     return public.room_failure('not_member');
   end if;
 
   v_nickname := public.valid_nickname(nickname);
-
-  if title is null
-     or char_length(v_title) > 80
-     or v_nickname is null
-     or max_participants is null
-     or max_participants < 2
-     or max_participants > 20 then
+  if v_nickname is null then
     return public.room_failure('invalid_input');
   end if;
 
-  perform pg_advisory_xact_lock(hashtext('create_room:' || v_user_id::text));
+  -- Serialize quota checks per user; xact-scoped so it releases at commit.
+  perform pg_advisory_xact_lock(hashtextextended(v_user_id::text, 0));
 
-  if (
-    select count(*)
-    from public.rooms r
-    where r.host_id = v_user_id
-  ) >= 2 then
-    return jsonb_build_object(
-      'ok', false,
-      'code', 'too_many_rooms',
-      'serverNowMs', public.server_time_ms()
-    );
+  select count(*) into v_open_rooms
+  from public.rooms
+  where host_id = v_user_id
+    and last_active_at > now() - interval '1 hour';
+
+  if v_open_rooms >= 2 then
+    return public.room_failure('too_many_rooms');
   end if;
 
   loop
     v_attempt := v_attempt + 1;
-    v_join_token := lpad(floor(random() * 10000)::int::text, 4, '0');
+    v_join_token := lpad((floor(random() * 10000))::int::text, 4, '0');
     exit when not exists (select 1 from public.rooms where join_token = v_join_token);
     if v_attempt >= 20 then
       raise exception 'could not generate unique room code';
     end if;
   end loop;
 
-  insert into public.rooms (join_token, title, host_id, max_participants)
-  values (v_join_token, v_title, v_user_id, max_participants)
+  insert into public.rooms (join_token, host_id, max_participants)
+  values (v_join_token, v_user_id, 2)
   returning id into v_room_id;
 
   insert into public.room_members (room_id, user_id, nickname)
@@ -74,7 +69,7 @@ begin
     'serverNowMs', public.server_time_ms()
   );
 end;
-$$;
+$function$;
 
 create or replace function public.join_room(token text, nickname text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -149,7 +144,7 @@ begin
 end;
 $$;
 
-revoke all on function public.create_room(text, text, int) from public, anon, authenticated;
-grant execute on function public.create_room(text, text, int) to authenticated;
+revoke all on function public.create_room(text) from public, anon;
+grant execute on function public.create_room(text) to authenticated;
 revoke all on function public.join_room(text, text) from public, anon, authenticated;
 grant execute on function public.join_room(text, text) to authenticated;
