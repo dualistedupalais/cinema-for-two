@@ -41,13 +41,18 @@ interface PlayerSample {
 
 async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.goto('/');
-	await page.getByTestId('home-nickname-input').fill(nickname);
-	await page.getByTestId('new-room').click();
+	await page.evaluate((name) => {
+		localStorage.setItem(
+			'cft:device-preferences',
+			JSON.stringify({ volume: 1, muted: false, nickname: name })
+		);
+	}, nickname);
+	await page.goto('/new');
 	await page.getByTestId('source-youtube').click();
 	await page.getByTestId('video-url-input').fill(YOUTUBE_URL);
 	await page.getByTestId('create-submit').click();
 
-	await page.waitForURL((url) => /^\/r\/[0-9a-f]{32}$/.test(url.pathname), {
+	await page.waitForURL((url) => /^\/r\/(?:\d{4}|[0-9a-f]{32})$/.test(url.pathname), {
 		timeout: ONLINE_TIMEOUT
 	});
 	await expect(page.getByTestId('room-status')).toHaveText('В сети', {

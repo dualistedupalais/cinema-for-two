@@ -23,8 +23,13 @@ test('the landing page and the room flow run under CSP without violations', asyn
 	await expect(page.getByTestId('join-form')).toBeVisible();
 
 	await page.goto('/');
-	await page.getByTestId('home-nickname-input').fill('Хозяин');
-	await page.getByTestId('new-room').click();
+	await page.evaluate((name) => {
+		localStorage.setItem(
+			'cft:device-preferences',
+			JSON.stringify({ volume: 1, muted: false, nickname: name })
+		);
+	}, 'Хозяин');
+	await page.goto('/new');
 	await page.getByTestId('source-youtube').click();
 	await page.getByTestId('video-url-input').fill('https://youtu.be/dQw4w9WgXcQ');
 	await page.getByTestId('create-submit').click();

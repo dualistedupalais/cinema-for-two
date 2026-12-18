@@ -5,13 +5,18 @@ const ONLINE_TIMEOUT = 20_000;
 
 async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.goto('/');
-	await page.getByTestId('home-nickname-input').fill(nickname);
-	await page.getByTestId('new-room').click();
+	await page.evaluate((name) => {
+		localStorage.setItem(
+			'cft:device-preferences',
+			JSON.stringify({ volume: 1, muted: false, nickname: name })
+		);
+	}, nickname);
+	await page.goto('/new');
 	await page.getByTestId('source-youtube').click();
 	await page.getByTestId('video-url-input').fill('https://youtu.be/dQw4w9WgXcQ');
 	await page.getByTestId('create-submit').click();
 
-	await page.waitForURL((url) => /^\/r\/[0-9a-f]{32}$/.test(url.pathname), {
+	await page.waitForURL((url) => /^\/r\/(?:\d{4}|[0-9a-f]{32})$/.test(url.pathname), {
 		timeout: ONLINE_TIMEOUT
 	});
 	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
@@ -45,13 +50,7 @@ test.describe('room entry', () => {
 
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('YouTube');
 		await page.getByTestId('room-menu').click();
-		await page.getByTestId('room-participants').click();
 		await expect(page.getByTestId('room-members').getByRole('listitem')).toHaveCount(1);
-		await page
-			.getByRole('dialog', { name: 'Участники' })
-			.getByRole('button', { name: 'Закрыть' })
-			.click();
-		await page.getByTestId('room-menu').click();
 		await page.getByTestId('room-copy-link').click();
 		await expect(page.getByTestId('room-copy-link')).toContainText('Ссылка скопирована');
 	});
@@ -64,10 +63,8 @@ test.describe('room entry', () => {
 			await joinRoom(guest.page, path, 'Гость');
 
 			await host.page.getByTestId('room-menu').click();
-			await host.page.getByTestId('room-participants').click();
 			await expect(host.page.getByTestId('room-members').getByRole('listitem')).toHaveCount(2);
 			await guest.page.getByTestId('room-menu').click();
-			await guest.page.getByTestId('room-participants').click();
 			await expect(guest.page.getByTestId('room-members')).toContainText('Гость');
 		} finally {
 			await host.context.close();
@@ -197,7 +194,7 @@ test.describe('room entry', () => {
 			await joinRoom(guest.page, path, 'Гость');
 
 			await guest.page.goto('/');
-			await expect(guest.page.getByTestId('new-room')).toBeVisible();
+			await expect(guest.page.getByTestId('join-link-input')).toBeVisible();
 			await guest.page.goto(path);
 
 			await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {

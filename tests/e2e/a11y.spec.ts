@@ -6,8 +6,13 @@ const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
 async function createRoom(page: Page, nickname: string): Promise<void> {
 	await page.goto('/');
-	await page.getByTestId('home-nickname-input').fill(nickname);
-	await page.getByTestId('new-room').click();
+	await page.evaluate((name) => {
+		localStorage.setItem(
+			'cft:device-preferences',
+			JSON.stringify({ volume: 1, muted: false, nickname: name })
+		);
+	}, nickname);
+	await page.goto('/new');
 	await page.getByTestId('source-youtube').click();
 	await page.getByTestId('video-url-input').fill('https://youtu.be/dQw4w9WgXcQ');
 	await page.getByTestId('create-submit').click();
@@ -30,7 +35,7 @@ async function horizontalOverflow(page: Page): Promise<number> {
 test.describe('accessibility', () => {
 	test('the home screen has no WCAG A/AA violations', async ({ page }) => {
 		await page.goto('/');
-		await expect(page.getByTestId('new-room')).toBeVisible();
+		await expect(page.getByTestId('join-link-input')).toBeVisible();
 
 		const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
 		expect(
@@ -55,7 +60,7 @@ test.describe('accessibility', () => {
 	test('the skip link is the first tab stop and moves focus to the content', async ({ page }) => {
 		await page.goto('/');
 		// Wait for hydration: pressing Tab before the app is live loses focus to the re-render.
-		await expect(page.getByTestId('new-room')).toBeVisible();
+		await expect(page.getByTestId('join-link-input')).toBeVisible();
 
 		await page.keyboard.press('Tab');
 		const skipLink = page.getByRole('link', { name: 'Перейти к содержимому' });
@@ -65,26 +70,20 @@ test.describe('accessibility', () => {
 		await expect(page.locator('#main')).toBeFocused();
 	});
 
-	test('the home screen accepts a name and the controls are keyboard reachable', async ({
-		page
-	}) => {
+	test('the home screen controls are keyboard reachable', async ({ page }) => {
 		await page.goto('/');
-		await expect(page.getByTestId('new-room')).toBeVisible();
-		await page.getByTestId('home-nickname-input').focus();
+		await expect(page.getByTestId('join-link-input')).toBeVisible();
+		await page.getByTestId('join-link-input').focus();
 
-		await page.keyboard.type('Хозяин');
-		await expect(page.getByTestId('home-nickname-input')).toHaveValue('Хозяин');
-		await page.reload();
-		await expect(page.getByTestId('home-nickname-input')).toHaveValue('Хозяин');
+		await page.keyboard.type('ABCD');
+		await expect(page.getByTestId('join-link-input')).toHaveValue('ABCD');
 
-		// Tab order: name -> join link -> join arrow -> create (+).
-		await page.getByTestId('home-nickname-input').focus();
-		await page.keyboard.press('Tab');
-		await expect(page.getByTestId('join-link-input')).toBeFocused();
+		// Tab order: join link -> join arrow.
+		await page.getByTestId('join-link-input').focus();
 		await page.keyboard.press('Tab');
 		await expect(page.getByTestId('join-link-submit')).toBeFocused();
-		await page.keyboard.press('Tab');
-		await expect(page.getByTestId('new-room')).toBeFocused();
+		await page.goto('/new');
+		await expect(page).toHaveURL('/new');
 	});
 
 	test('the player stage is a keyboard stop with visible focus', async ({ page }) => {
@@ -146,7 +145,7 @@ test.describe('accessibility', () => {
 			await page.setViewportSize(viewport);
 
 			await page.goto('/');
-			await expect(page.getByTestId('new-room')).toBeVisible();
+			await expect(page.getByTestId('join-link-input')).toBeVisible();
 			expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 
 			await createRoom(page, 'Хозяин');

@@ -2,7 +2,7 @@
 
 Веб-приложение для синхронного просмотра видео: участники заходят в комнату по ссылке, и воспроизведение (пауза, перемотка, смена видео) синхронизируется у всех. Видео не загружается на сервер: источники — YouTube, VK Видео и локальный MP4-файл у каждого участника.
 
-> **Статус: каркас + БД-фундамент + протокол + ядро синхронизации + транспорт и сессия комнаты + плееры MP4/YouTube/VK (флаг) + вход в комнату + плеер комнаты и чат.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, порты, `ClockSync`, `SyncEngine`, `SupabaseTransport`, `RoomSession`, `FakeClock`, `FakePlayer`, `FakeTransport`, адаптер локального MP4 (Video.js 10, отпечаток файла, фабрика), адаптер YouTube (`<youtube-video>`, парсер ссылок, контрактные тесты) и адаптер VK Видео (виджет + JS API за флагом `PUBLIC_FEATURE_VK`) реализованы; UI входа (создание комнаты, вход по ссылке, статусы и переподключение) готов, в комнате работают плеер с управлением хостом, список участников с presence, общая очередь видео с автопереходом, защита от второй вкладки, PWA-оболочка и эфемерный чат (`ChatStore`: лимиты длины/частоты, фильтр флуда, без истории, «свои» по id, локальные системные плашки входа/выхода/передачи управления). Функциональность MVP по роадмапу закрыта; публичный запуск не выполнен. Остальные документы фиксируют нормативные правила и целевое состояние. Прогресс отслеживается в таблице «Статус реализации» ниже и в [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md).
+> **Статус: каркас + БД-фундамент + протокол + ядро синхронизации + транспорт и сессия комнаты + плееры MP4/YouTube/VK (флаг) + вход в комнату + плеер комнаты и чат.** Каркас SvelteKit (SPA), Tailwind CSS 4 + shadcn-svelte, Vitest, Playwright, ESLint/Prettier, Supabase CLI и GitHub Actions готовы, `npm run verify` зелёный. Серверная схема, RPC, RLS, Realtime-политики, TTL/cron, pgTAP- и integration-тесты готовы в локальном Supabase; `protocol`, порты, `ClockSync`, `SyncEngine`, `SupabaseTransport`, `RoomSession`, `FakeClock`, `FakePlayer`, `FakeTransport`, адаптер локального MP4 (Video.js 10, отпечаток файла, фабрика), адаптер YouTube (`<youtube-video>`, парсер ссылок, контрактные тесты) и адаптер VK Видео (виджет + JS API за флагом `PUBLIC_FEATURE_VK`) реализованы; UI входа (создание комнаты, вход по ссылке, статусы и переподключение) готов, в комнате работают плеер с управлением хостом, список участников с presence, общая очередь видео с автопереходом, защита от второй вкладки, PWA-оболочка и эфемерный чат (`ChatStore`: лимиты длины/частоты, фильтр флуда, без истории, «свои» по id, локальные системные плашки входа/выхода/передачи управления). Функциональность MVP по роадмапу закрыта; публичный запуск не выполнен. Остальные документы фиксируют нормативные правила и целевое состояние.
 
 **Публичный запуск: production развёрнут и проверен smoke-сценарием 2 вкладок (`https://cinema-for-two-sand.vercel.app`); ручная матрица R-5 на физических устройствах не проводилась (residual risk, не блокирует запуск).**
 
@@ -16,13 +16,11 @@
 - Комната живёт 1 час после последней активности и затем удаляется.
 - Анонимный вход: никаких регистраций.
 
-Что **не входит** в MVP: MKV/WebM и другие контейнеры, прямые эфиры YouTube, субтитры, история чата, постоянные аккаунты, голос/видео-звонки. Полный список — [docs/00-product.md](docs/00-product.md).
+Что **не входит** в MVP: MKV/WebM и другие контейнеры, прямые эфиры YouTube, субтитры, история чата, постоянные аккаунты, голос/видео-звонки.
 
 ## Стек
 
 SvelteKit (SPA-режим, `adapter-static`) · Svelte 5 (runes) · TypeScript strict · Tailwind CSS 4 · shadcn-svelte · Video.js 10 · Supabase (Postgres, Realtime, Anonymous Auth) · Zod · Vitest · Playwright · Vercel.
-
-Причины выбора и отвергнутые альтернативы — в [docs/decisions/](docs/decisions/).
 
 ## Быстрый старт
 
@@ -49,20 +47,13 @@ npm run verify:full   # по запросу: + test:db (pgTAP) + test:integratio
 | Файл | О чём |
 |---|---|
 | [AGENTS.md](AGENTS.md) | Правила для ИИ-агентов: команды, границы архитектуры, запреты, эскалация. **Читать первым.** |
-| [docs/00-product.md](docs/00-product.md) | Продукт: сценарии, границы MVP, NFR, принятые решения и допущения |
 | [docs/01-architecture.md](docs/01-architecture.md) | Модули, правила зависимостей, потоки данных, конечные автоматы |
 | [docs/02-protocol.md](docs/02-protocol.md) | Протокол синхронизации: `RoomState`, команды, события, коррекция дрейфа |
 | [docs/03-data-and-security.md](docs/03-data-and-security.md) | Схема БД, RPC, RLS, Realtime-авторизация, модель угроз |
 | [docs/04-players.md](docs/04-players.md) | Контракт плеера, особенности YouTube / VK / MP4, парсеры ссылок |
 | [docs/05-testing.md](docs/05-testing.md) | Стратегия тестов, критерии готовности, тестовые «швы» |
 | [docs/06-deployment.md](docs/06-deployment.md) | Vercel, Supabase, заголовки/CSP, переменные окружения, релиз |
-| [docs/tooling-and-setup.md](docs/tooling-and-setup.md) | Инструменты, MCP, подготовка среды (человек / агент) |
-| [docs/autonomous-roadmap.md](docs/autonomous-roadmap.md) | Автономный проход, фазы, задачи, промпты для агентов и ревью R1–R4 |
-| [docs/ux-roadmap.md](docs/ux-roadmap.md) | Очередь UX-улучшений после MVP: задачи U0.1–U4.1, статусы и критерии приёмки |
-| [docs/agent-launch.md](docs/agent-launch.md) | Команда «Продолжай роадмап», разбор команд, checkout, MCP, commit/push/PR/merge, формат отчёта |
-| [docs/decisions/](docs/decisions/) | ADR — журнал архитектурных решений |
-| [design/](design/design.md) | Визуальный дизайн: палитра, типографика, компоненты, HTML-макеты (макеты используют прежнее рабочее имя «WatchTG»; тема оформляется токенами — AGENTS.md §4) |
-| [docs/research/LEGACY_FINDINGS.md](docs/research/LEGACY_FINDINGS.md) | Архивные находки по **прошлому проекту**. Можно использовать как источник идей и гипотез, **не как достоверный источник**: сверять с текущим кодом, тестами и нормативными документами; при противоречиях побеждают `AGENTS.md` + `docs/` и фактическое состояние репозитория |
+| (удалён) | `docs/tooling-and-setup.md` удалён в пользу актуальных правил в `AGENTS.md` |
 
 ## Поддержка fullscreen / Picture-in-Picture (iOS)
 
@@ -80,7 +71,7 @@ npm run verify:full   # по запросу: + test:db (pgTAP) + test:integratio
 |---|---|
 | Каркас, CI, quality gates | ✅ SvelteKit (SPA), Tailwind 4 + shadcn-svelte, Vitest, Playwright, i18n, module boundaries, docs links; CI `verify`; защита ветки `main` |
 | БД, RPC, RLS, Realtime-политики | ✅ схема, RPC, private Realtime, `prune_stale`, pg_cron, pgTAP + integration; локальный `verify:full` зелёный; применение к prod выполнено (миграции `20261215120000_close_room`, `20261216120000_shared_queue`) |
-| `protocol` (типы, схемы, `positionAt`) | ✅ Zod-схемы источников/состояния (включая общую очередь `queue`, ≤ 20)/команд (включая `queue_add`/`queue_remove`/`queue_play_next`)/presence/чата/RPC, безопасные парсеры, `positionAt`, unit-тесты, `PROTOCOL_VERSION = 2` (ADR-0007) |
+| `protocol` (типы, схемы, `positionAt`) | ✅ Zod-схемы источников/состояния (включая общую очередь `queue`, ≤ 20)/команд (включая `queue_add`/`queue_remove`/`queue_play_next`)/presence/чата/RPC, безопасные парсеры, `positionAt`, unit-тесты, `PROTOCOL_VERSION = 2` |
 | `ports` (Clock, Player, Transport) | ✅ контракты без реализации; `sync` общается с миром только через них |
 | `sync` (ClockSync, SyncEngine) | ✅ |
 | `transport` + `rooms` (сессия, переподключение) | ✅ `SupabaseTransport` (private Realtime, Zod, RPC, presence), `RoomSession` (вход «подписка → буфер → снимок», восстановление, автопередача хоста), production `Clock` и подключение сессии к маршрутам; unit + integration |

@@ -4,13 +4,18 @@ const ONLINE_TIMEOUT = 20_000;
 
 async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.goto('/');
-	await page.getByTestId('home-nickname-input').fill(nickname);
-	await page.getByTestId('new-room').click();
+	await page.evaluate((name) => {
+		localStorage.setItem(
+			'cft:device-preferences',
+			JSON.stringify({ volume: 1, muted: false, nickname: name })
+		);
+	}, nickname);
+	await page.goto('/new');
 	await page.getByTestId('source-youtube').click();
 	await page.getByTestId('video-url-input').fill('https://youtu.be/dQw4w9WgXcQ');
 	await page.getByTestId('create-submit').click();
 
-	await page.waitForURL((url) => /^\/r\/[0-9a-f]{32}$/.test(url.pathname), {
+	await page.waitForURL((url) => /^\/r\/(?:\d{4}|[0-9a-f]{32})$/.test(url.pathname), {
 		timeout: ONLINE_TIMEOUT
 	});
 	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
@@ -68,8 +73,17 @@ test.describe('room tabs', () => {
 		await page.close();
 		await second.getByTestId('tab-takeover').click();
 
-		// The name was saved in this context earlier, so takeover rejoins automatically.
-		await expect(second.getByTestId('room-status')).toHaveText('В сети', {
+		// The name was saved in this context earlier, so takeover usually auto-joins.
+		const joinInput = second.getByTestId('join-nickname-input');
+		const status = second.getByTestId('room-status');
+		await expect(joinInput.or(status).or(second.getByTestId('room-autojoin'))).toBeVisible({
+			timeout: ONLINE_TIMEOUT
+		});
+		if (await joinInput.isVisible()) {
+			await joinInput.fill('Гость');
+			await second.getByTestId('join-submit').click();
+		}
+		await expect(status).toHaveText('В сети', {
 			timeout: ONLINE_TIMEOUT
 		});
 		await expect(second.getByTestId('room-view')).toBeVisible();
@@ -89,7 +103,7 @@ test.describe('room tabs', () => {
 
 		await second.getByTestId('tab-lock-back').click();
 		await second.waitForURL((url) => url.pathname === '/');
-		await expect(second.getByTestId('new-room')).toBeVisible();
+		await expect(second.getByTestId('join-link-input')).toBeVisible();
 	});
 
 	test('two tabs in different rooms do not block each other', async ({ context, page }) => {

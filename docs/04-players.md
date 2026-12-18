@@ -52,7 +52,7 @@ interface Player {
 
 | | Локальный MP4 | YouTube | VK Видео |
 |---|---|---|---|
-| Основа | Video.js 10 + `<video>` | Video.js 10 `<youtube-video>` + `@videojs/youtube-video` (если не хватает API — адаптер на IFrame API, решение записать в ADR) | iframe + VK JS API (свой адаптер) |
+| Основа | Video.js 10 + `<video>` | Video.js 10 `<youtube-video>` + `@videojs/youtube-video` (если не хватает API — адаптер на IFrame API, решение зафиксировать в документации) | iframe + VK JS API (свой адаптер) |
 | `softRate` | да | **нет** как sync policy, хотя API `setPlaybackRate` есть | **нет** |
 | `timePrecisionSec` | ~0.01 | ~0.01 | **1** (целые секунды) |
 | `hideNativeControls` | да (свои контролы) | да (`controls={false}`; app-rendered `media-*` controls) | **нет** (не гарантируется) |
@@ -85,7 +85,7 @@ interface Player {
 - **Ошибка 153** («Video player configuration error») возникает при отсутствии заголовка Referer/идентификации клиента. Обязателен заголовок `Referrer-Policy: strict-origin-when-cross-origin` (см. `06-deployment.md`); проверять на preview-деплоях.
 - Ошибки плеера (`101/150` встраивание запрещено, `100` видео не найдено/приватное, `2` неверный ID) → `error { recoverable:false }` с понятным сообщением. Предпроверка через oEmbed — **опциональная** (если CORS не позволяет, полагаться на `error`).
 - **Прямые эфиры** не поддерживаются: если `duration` не конечна/равна 0 после загрузки → `error` «Прямые эфиры не поддерживаются».
-- **Реклама:** у каждого своя (у Premium нет). Эвристика: статус не `playing` при ожидаемом воспроизведении/аномальная `duration` → считать `ad`/`buffering`; после возврата в `playing` — немедленный ресинк. Не ждём остальных (ADR-0006).
+- **Реклама:** у каждого своя (у Premium нет). Эвристика: статус не `playing` при ожидаемом воспроизведении/аномальная `duration` → считать `ad`/`buffering`; после возврата в `playing` — немедленный ресинк. Не ждём остальных.
 - Скорость: API `setPlaybackRate`, `playbackRate`, `playbackRateAvailability`, `playbackRates` проверены; проект **намеренно** не использует мягкую коррекцию для YouTube (`softRate = false`), а применяет hard-seek. Верифицированный YouTube range `0.25…2`, rounding `0.05`, не утверждение «только дискретные значения». UI speed не обязателен; показывать только при `playbackRateAvailability`.
 - Нельзя перекрывать плеер или нарушать политику встраивания YouTube; перехват кликов поверх iframe делать только если это допустимо условиями (проверить; иначе обходиться откатом действий не-хоста).
 

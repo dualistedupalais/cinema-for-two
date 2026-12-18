@@ -11,15 +11,20 @@ async function openUser(browser: Browser) {
 
 async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.goto('/');
-	await page.getByTestId('home-nickname-input').fill(nickname);
-	await page.getByTestId('new-room').click();
+	await page.evaluate((name) => {
+		localStorage.setItem(
+			'cft:device-preferences',
+			JSON.stringify({ volume: 1, muted: false, nickname: name })
+		);
+	}, nickname);
+	await page.goto('/new');
 	await page.getByTestId('source-youtube').click();
 	await page.getByTestId('video-url-input').fill('https://youtu.be/dQw4w9WgXcQ');
 	await page.getByTestId('create-submit').click();
 	await expect(page.getByTestId('room-status')).toHaveText('В сети', {
 		timeout: ONLINE_TIMEOUT
 	});
-	const match = /\/r\/([0-9a-f]{32})$/.exec(page.url());
+	const match = /\/r\/((?:\d{4}|[0-9a-f]{32}))$/.exec(page.url());
 	expect(match, 'room URL should contain a token').not.toBeNull();
 	return match?.[1] ?? '';
 }
@@ -40,7 +45,7 @@ test.describe('recent rooms', () => {
 		const host = await openUser(browser);
 		try {
 			const token = await createRoom(host.page, 'Хозяин');
-			const code = token.slice(0, 8).toUpperCase();
+			const code = token.length === 4 ? token.toUpperCase() : token.slice(0, 8).toUpperCase();
 
 			await host.page.goto('/');
 			const item = host.page.getByTestId('recent-room-item').filter({ hasText: code });
@@ -67,7 +72,7 @@ test.describe('recent rooms', () => {
 		try {
 			const token = await createRoom(host.page, 'Хозяин');
 			const path = `/r/${token}`;
-			const code = token.slice(0, 8).toUpperCase();
+			const code = token.length === 4 ? token.toUpperCase() : token.slice(0, 8).toUpperCase();
 			await joinRoom(guest.page, path, 'Гость');
 
 			await guest.page.goto('/');
@@ -90,7 +95,7 @@ test.describe('recent rooms', () => {
 		const host = await openUser(browser);
 		try {
 			const token = await createRoom(host.page, 'Хозяин');
-			const code = token.slice(0, 8).toUpperCase();
+			const code = token.length === 4 ? token.toUpperCase() : token.slice(0, 8).toUpperCase();
 
 			await host.page.getByTestId('room-menu').click();
 			await host.page.getByTestId('room-close').click();
@@ -107,7 +112,7 @@ test.describe('recent rooms', () => {
 
 	test('unknown room is removed after navigation attempt', async ({ page }) => {
 		const token = randomUUID().replaceAll('-', '');
-		const code = token.slice(0, 8).toUpperCase();
+		const code = token.length === 4 ? token.toUpperCase() : token.slice(0, 8).toUpperCase();
 		await page.goto('/');
 		await page.evaluate((t) => {
 			localStorage.setItem(

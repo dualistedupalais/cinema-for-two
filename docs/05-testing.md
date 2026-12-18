@@ -9,7 +9,7 @@
 | Unit | Vitest | `protocol` (схемы, `positionAt`), `ClockSync`, `SyncEngine` (симуляции), парсеры URL, отпечаток файла, чат (лимиты) | `npm run test:unit` | `src/**/*.{test,spec}.ts`, `src/**/*.{test,spec}.js` рядом с кодом |
 | БД | pgTAP (`supabase test db`) | RLS, RPC, валидация, TTL, `claim_host`, политики `realtime.messages` | `npm run test:db` | `supabase/tests/*.sql` |
 | Компоненты (по необходимости) | Vitest Browser + `vitest-browser-svelte` (Playwright/Chromium) | Критичные интерактивные компоненты; с T4.2 — плеер комнаты, MP4-панель, выбор источника, `readMediaDuration`, `FullscreenController` | `npm run test:unit` | `src/**/*.svelte.{test,spec}.ts`, `src/**/*.svelte.{test,spec}.js` |
-| E2E | Playwright | Сценарии из `00-product.md` с несколькими контекстами | `npm run test:e2e` | `tests/e2e/*.spec.ts` |
+| E2E | Playwright | Продуктовые сценарии с несколькими контекстами | `npm run test:e2e` | `tests/e2e/*.spec.ts` |
 | Soak | Vitest + `vitest.soak.config.ts` (`tests/soak/**`) | Дрейф за 10 минут виртуального времени: 2 реальных `SyncEngine`, `FakePlayer` с дрейфом часов ±200 ppm, `FakeTransport` с задержкой 20–300 мс, потерями 2 % и перестановкой 4 % | `npm run test:soak` (входит в `verify`, а значит и в CI job `verify`) | `tests/soak/` |
 | Ручная матрица | чек-лист | Реальные браузеры и устройства; по желанию перед анонсом, merge не блокирует | — | `docs/06-deployment.md` §8 |
 

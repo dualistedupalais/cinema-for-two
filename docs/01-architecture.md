@@ -1,12 +1,12 @@
 # 01. Архитектура
 
-> Целевая архитектура. Каркас, БД-фундамент, протокол/порты, `ClockSync`, `SyncEngine`, `FakeClock`, `FakePlayer`, `FakeTransport` (фазы 0–1 + T2.1–T2.4), адаптеры MP4/YouTube/VK (T3.1–T3.3), вход в комнату (T4.1), плеер комнаты (T4.2) и чат с presence (T4.3) готовы; остальное реализуется задачами из [autonomous-roadmap.md](autonomous-roadmap.md). Фактический статус — в [README.md](../README.md); при расхождении побеждают текущий код, тесты и нормативные документы `AGENTS.md` / `docs/`.
+> Целевая архитектура. Каркас, БД-фундамент, протокол/порты, `ClockSync`, `SyncEngine`, `FakeClock`, `FakePlayer`, `FakeTransport` (фазы 0–1 + T2.1–T2.4), адаптеры MP4/YouTube/VK (T3.1–T3.3), вход в комнату (T4.1), плеер комнаты (T4.2) и чат с presence (T4.3) готовы; Фактический статус — в [README.md](../README.md); при расхождении побеждают текущий код, тесты и нормативные документы `AGENTS.md` / `docs/`.
 
 ## 1. Принципы
 
 1. **Сервер авторитетен.** Состояние комнаты хранится в Postgres и меняется только RPC-командой хоста. Broadcast — уведомление о подтверждённом состоянии, а не источник правды.
 2. **Хранить якорь, а не «текущее время».** Позиция вычисляется: `anchorPosition + (serverNow − anchorAt) × rate` в состоянии `playing`.
-3. **Не ждём.** Каждый клиент самостоятельно догоняет ожидаемую позицию (ADR-0006).
+3. **Не ждём.** Каждый клиент самостоятельно догоняет ожидаемую позицию.
 4. **Ядро чистое.** `protocol` и `sync` — TypeScript без Svelte/DOM/Supabase. Внешний мир — через `Transport`, `Clock`, `Player`.
 5. **Адаптеры за контрактом.** Video.js, YouTube, VK, Supabase заменяемы, не просачиваются в ядро.
 6. **Всё входящее — недоверенное.** Валидация Zod на границе, версия протокола в каждом событии.
@@ -120,15 +120,3 @@ UI хоста ─► SyncEngine.enqueue(cmd) ─► Transport.rpc apply_room_com
 ## 8. Тестовые «швы»
 
 `Transport`, `Clock`, `Player` внедряются в `SyncEngine`/`RoomSession`; в тестах — `FakeTransport` (с задержками, потерями, дублями, перестановками), `FakeClock`, `FakePlayer`. В e2e при `PUBLIC_E2E=1` для YouTube/VK подставляется `FakePlayer`, а `window.__cft` отдаёт состояние для проверок. Подробно — [05-testing.md](05-testing.md).
-
-## 9. Каталог ADR
-
-| ADR | Решение |
-|---|---|
-| [0001](decisions/0001-player-library.md) | Video.js 10 вместо Vidstack; VK — собственный адаптер |
-| [0002](decisions/0002-sveltekit-spa.md) | SvelteKit в SPA-режиме |
-| [0003](decisions/0003-server-authoritative-state.md) | Состояние через RPC + якорь + серверная рассылка |
-| [0004](decisions/0004-access-model.md) | Токен в URL, членство через RPC, private-каналы |
-| [0005](decisions/0005-control-model-host.md) | Управляет хост; автопередача |
-| [0006](decisions/0006-mvp-scope-and-no-wait.md) | Границы MVP, «не ждём», эфемерный чат, TTL |
-| [0007](decisions/0007-shared-queue.md) | Общая очередь в `room_state.queue`, команды хоста, автопереход по `ended` |
