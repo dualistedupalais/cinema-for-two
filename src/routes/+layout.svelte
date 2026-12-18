@@ -30,7 +30,7 @@
 	<title>{ru.appName}</title>
 </svelte:head>
 
-<a class="cft-skip-link" href="#main">{ru.a11y.skipToContent}</a>
+<a class="watchin-skip-link" href="#main">{ru.a11y.skipToContent}</a>
 
 {@render children()}
 

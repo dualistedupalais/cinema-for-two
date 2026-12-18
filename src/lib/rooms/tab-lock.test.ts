@@ -165,7 +165,7 @@ describe('tab lock', () => {
 
 	it('takes over even when the holding tab does not answer', async () => {
 		const bus = new FakeBus();
-		const firstChannel = bus.open(`cft:room:${TOKEN}`);
+		const firstChannel = bus.open(`watchin:room:${TOKEN}`);
 		const first = new TabLock({ token: TOKEN, channel: () => firstChannel });
 		await claimWithProbe(first);
 
@@ -240,7 +240,7 @@ describe('tab lock', () => {
 
 	it('expires the storage lock after ten seconds without a heartbeat', async () => {
 		const storage = memoryStorage();
-		storage.setItem(`cft:room:${TOKEN}:tab`, JSON.stringify({ tabId: 'crashed', ts: Date.now() }));
+		storage.setItem(`watchin:room:${TOKEN}:tab`, JSON.stringify({ tabId: 'crashed', ts: Date.now() }));
 
 		const lock = storageLock(storage);
 		await claimWithProbe(lock);

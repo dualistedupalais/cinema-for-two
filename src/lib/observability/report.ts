@@ -50,7 +50,7 @@ export function sanitizeForLog(value: unknown): string {
 
 /** Logs one sanitized line and keeps it for the debug panel. */
 export function reportClientError(error: unknown): void {
-	const line = `[cft] ${sanitizeForLog(error)}`;
+	const line = `[watchin] ${sanitizeForLog(error)}`;
 	reports.push(line);
 	if (reports.length > REPORTS_LIMIT) reports.shift();
 	console.error(line);

@@ -201,7 +201,7 @@
 <main
 	id="main"
 	tabindex="-1"
-	class="cft-canvas flex min-h-dvh w-full flex-col items-center px-6 pt-7 [padding-bottom:max(3rem,env(safe-area-inset-bottom))] pb-12"
+	class="watchin-canvas flex min-h-dvh w-full flex-col items-center px-6 pt-7 [padding-bottom:max(3rem,env(safe-area-inset-bottom))] pb-12"
 >
 	<div
 		class="flex w-full max-w-[35rem] flex-1 flex-col items-center justify-center gap-7 sm:max-w-[560px] sm:gap-8"
@@ -250,7 +250,7 @@
 							data-testid="join-link-submit"
 							aria-label={ru.home.joinFieldAction}
 							disabled={joinBusy}
-							class="cft-cta absolute top-1 right-1 flex size-10 min-h-0 items-center justify-center rounded-[10px] text-primary-foreground shadow-none hover:shadow-none active:shadow-none disabled:opacity-60"
+							class="watchin-cta absolute top-1 right-1 flex size-10 min-h-0 items-center justify-center rounded-[10px] text-primary-foreground shadow-none hover:shadow-none active:shadow-none disabled:opacity-60"
 						>
 							<ArrowRight class="size-5" />
 						</button>
@@ -269,7 +269,7 @@
 
 				<a
 					href={resolve('/new/[[source]]', { source: undefined })}
-					class="cft-cta inline-flex h-12 min-h-0 w-12 shrink-0 items-center justify-center rounded-xl text-primary-foreground shadow-none hover:shadow-none active:shadow-none"
+					class="watchin-cta inline-flex h-12 min-h-0 w-12 shrink-0 items-center justify-center rounded-xl text-primary-foreground shadow-none hover:shadow-none active:shadow-none"
 					data-testid="create-room"
 					aria-label={ru.createRoom}
 					title={ru.createRoom}
@@ -298,7 +298,7 @@
 					<div class="flex flex-col gap-2">
 						{#each displayRooms as room (room.token)}
 							<div
-								class="cft-surface flex min-h-12 items-center gap-2 rounded-2xl px-2 py-2 text-sm"
+								class="watchin-surface flex min-h-12 items-center gap-2 rounded-2xl px-2 py-2 text-sm"
 								data-testid="recent-room-row"
 							>
 								<a

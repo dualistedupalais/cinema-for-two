@@ -98,7 +98,7 @@
 		<input
 			type="range"
 			data-testid="player-seek"
-			class="cft-range order-last mt-1 w-full flex-1 basis-full sm:order-none sm:mt-0 sm:min-w-24 sm:basis-40"
+			class="watchin-range order-last mt-1 w-full flex-1 basis-full sm:order-none sm:mt-0 sm:min-w-24 sm:basis-40"
 			min="0"
 			{max}
 			step="1"
@@ -163,7 +163,7 @@
 		<input
 			type="range"
 			data-testid="player-volume"
-			class="cft-range hidden w-16 sm:block sm:w-20"
+			class="watchin-range hidden w-16 sm:block sm:w-20"
 			min="0"
 			max="1"
 			step={VOLUME_STEP}

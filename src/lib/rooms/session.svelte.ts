@@ -148,7 +148,7 @@ export class RoomSession {
 		if (import.meta.env.PUBLIC_E2E !== '1') return;
 		if (typeof window === 'undefined') return;
 		const w = window as Window & {
-			__cft?: {
+			__watchin?: {
 				roomState: () => RoomState | null;
 				serverNowMs: () => number | null;
 				playerPosition: () => number;
@@ -156,7 +156,7 @@ export class RoomSession {
 				clock: () => { mono: () => number };
 			};
 		};
-		w.__cft = {
+		w.__watchin = {
 			roomState: () => this.roomState,
 			serverNowMs: () => {
 				try {
@@ -173,12 +173,12 @@ export class RoomSession {
 	}
 
 	#uninstallE2EHook(): void {
-		// The same build-time guard keeps the `__cft` literal out of production bundles.
+		// The same build-time guard keeps the `__watchin` literal out of production bundles.
 		if (import.meta.env.PUBLIC_E2E !== '1') return;
 		if (!this.#e2eHookInstalled) return;
 		this.#e2eHookInstalled = false;
 		if (typeof window === 'undefined') return;
-		delete (window as Window & { __cft?: unknown }).__cft;
+		delete (window as Window & { __watchin?: unknown }).__watchin;
 	}
 
 	get clockSync(): ClockSync {

@@ -1,5 +1,5 @@
 export const ru = {
-	appName: 'Cinema for Two',
+	appName: 'Watchin',
 	createRoom: 'Создать комнату',
 	join: 'Присоединиться',
 	joinRoom: 'Присоединиться к комнате',

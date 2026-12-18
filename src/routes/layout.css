@@ -137,7 +137,7 @@
 
 /* Unlayered on purpose: the stage also carries the `relative` utility, and utilities
    outrank `@layer components`, which would leave the fallback unable to cover the screen. */
-.cft-pseudo-fullscreen {
+.watchin-pseudo-fullscreen {
 	position: fixed;
 	inset: 0;
 	z-index: 50;
@@ -146,7 +146,7 @@
 
 /* Docked VK panel: in fullscreen the video takes the remaining height instead of a
    fixed aspect ratio, and the panel stays below it. Unlayered to outrank utilities. */
-[data-fullscreen='true'] .cft-video-area {
+[data-fullscreen='true'] .watchin-video-area {
 	aspect-ratio: auto;
 	flex: 1 1 0%;
 	min-height: 0;
@@ -197,7 +197,7 @@
 
 @layer components {
 	/* First tab stop: pulls the keyboard user past the page chrome. */
-	.cft-skip-link {
+	.watchin-skip-link {
 		position: absolute;
 		left: 1rem;
 		top: 1rem;
@@ -210,12 +210,12 @@
 		font-weight: 600;
 	}
 	/* Page background lives on body (fixed). Canvas is a layout hook for pages. */
-	.cft-canvas {
+	.watchin-canvas {
 		min-height: 100%;
 	}
 
 	/* The single primary action: burgundy gradient pill with the mock's glow. */
-	.cft-cta {
+	.watchin-cta {
 		min-height: 3.5rem;
 		border-radius: 1rem;
 		background-image: linear-gradient(135deg, var(--brand-1), var(--brand-2) 55%, var(--brand-3));
@@ -224,32 +224,32 @@
 		transition-duration: 150ms;
 		transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 	}
-	.cft-cta:hover:not(:disabled):not([aria-disabled='true']) {
+	.watchin-cta:hover:not(:disabled):not([aria-disabled='true']) {
 		filter: brightness(1.06) saturate(1.02);
 		box-shadow: 0 16px 36px color-mix(in oklab, var(--brand-2) 52%, transparent);
 	}
-	.cft-cta:active:not(:disabled):not([aria-disabled='true']) {
+	.watchin-cta:active:not(:disabled):not([aria-disabled='true']) {
 		transform: scale(0.96);
 	}
-	.cft-cta:disabled,
-	.cft-cta[aria-disabled='true'] {
+	.watchin-cta:disabled,
+	.watchin-cta[aria-disabled='true'] {
 		cursor: not-allowed;
 	}
 
 	/* Soft CTA shape used with Button variants; keeps variant colors intact. */
-	.cft-cta-soft {
+	.watchin-cta-soft {
 		min-height: 3rem;
 		border-radius: 0.875rem;
 		transition-property: color, background-color, border-color, box-shadow, opacity, transform;
 		transition-duration: 150ms;
 		transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 	}
-	.cft-cta-soft:active:not(:disabled):not([aria-disabled='true']) {
+	.watchin-cta-soft:active:not(:disabled):not([aria-disabled='true']) {
 		transform: scale(0.96);
 	}
 
 	/* Modal and sheet surfaces are opaque: only the page can show through the backdrop. */
-	.cft-panel {
+	.watchin-panel {
 		background: linear-gradient(
 			160deg,
 			var(--brand-deep) 0%,
@@ -259,7 +259,7 @@
 	}
 
 	/* Brand mark from design/design.md: burgundy gradient tile with a light play glyph. */
-	.cft-logo {
+	.watchin-logo {
 		display: inline-grid;
 		place-items: center;
 		flex: none;
@@ -271,7 +271,7 @@
 
 	/* Source card from the mock: burgundy fading into the dark panel; the chosen one
 	   gets the brand border. */
-	.cft-source-card {
+	.watchin-source-card {
 		display: flex;
 		flex-direction: column;
 		gap: 0.25rem;
@@ -289,7 +289,7 @@
 		transition-duration: 150ms;
 		transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 	}
-	.cft-source-card:hover:not(:disabled):not([aria-pressed='true']) {
+	.watchin-source-card:hover:not(:disabled):not([aria-pressed='true']) {
 		border-color: color-mix(in oklab, var(--brand-1) 55%, var(--border));
 		background: linear-gradient(
 			135deg,
@@ -297,25 +297,25 @@
 			color-mix(in oklab, var(--secondary) 92%, transparent)
 		);
 	}
-	.cft-source-card:active:not(:disabled) {
+	.watchin-source-card:active:not(:disabled) {
 		transform: scale(0.96);
 	}
-	.cft-source-card[aria-pressed='true'] {
+	.watchin-source-card[aria-pressed='true'] {
 		border-color: var(--brand-1);
 	}
-	.cft-source-card:disabled {
+	.watchin-source-card:disabled {
 		opacity: 0.55;
 		cursor: not-allowed;
 		transform: none;
 	}
 
 	/* Neutral surface for list rows/cards that should follow theme tokens. */
-	.cft-surface {
+	.watchin-surface {
 		border: 1px solid var(--border);
 		background-color: color-mix(in oklab, var(--card) 88%, transparent);
 	}
 
-	.cft-chat-panel {
+	.watchin-chat-panel {
 		background: linear-gradient(
 			180deg,
 			color-mix(in oklab, var(--brand-3) 30%, transparent),
@@ -324,35 +324,35 @@
 	}
 
 	/* Desktop fullscreen: chat is a real flex sibling that pushes the player. */
-	.cft-fullscreen-chat .cft-chat-panel {
+	.watchin-fullscreen-chat .watchin-chat-panel {
 		height: 100%;
 		min-height: 0;
 	}
 
-	.cft-skip-link:focus-visible {
+	.watchin-skip-link:focus-visible {
 		transform: translateY(0);
 	}
 
 	/* Native range inputs render a huge platform thumb; this keeps the thin track but
 	   gives the input a ~44px hit area. Keyboard/AT behaviour is untouched. */
-	.cft-range {
+	.watchin-range {
 		appearance: none;
 		height: 2.75rem;
 		background: transparent;
 		cursor: pointer;
 		touch-action: pan-y;
 	}
-	.cft-range::-webkit-slider-runnable-track {
+	.watchin-range::-webkit-slider-runnable-track {
 		height: 0.375rem;
 		border-radius: 999px;
 		background: color-mix(in oklab, var(--foreground) 22%, transparent);
 	}
-	.cft-range::-moz-range-track {
+	.watchin-range::-moz-range-track {
 		height: 0.375rem;
 		border-radius: 999px;
 		background: color-mix(in oklab, var(--foreground) 22%, transparent);
 	}
-	.cft-range::-webkit-slider-thumb {
+	.watchin-range::-webkit-slider-thumb {
 		appearance: none;
 		width: 1.25rem;
 		height: 1.25rem;
@@ -361,14 +361,14 @@
 		background: var(--primary);
 		border: 2px solid var(--primary-foreground);
 	}
-	.cft-range::-moz-range-thumb {
+	.watchin-range::-moz-range-thumb {
 		width: 1.25rem;
 		height: 1.25rem;
 		border: 2px solid var(--primary-foreground);
 		border-radius: 999px;
 		background: var(--primary);
 	}
-	.cft-range:disabled {
+	.watchin-range:disabled {
 		cursor: not-allowed;
 		opacity: 0.5;
 	}

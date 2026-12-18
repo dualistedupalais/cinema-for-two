@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>Mobile — Модальные окна</title>
+<style>
+:root {
+  /* Поверхности: 4 ступени с тёплым винным подтоном */
+  --bg-canvas: #0b090a;
+  --bg-surface: #131011;
+  --bg-control: #1c1719;
+  --bg-overlay: #241e20;
+  --bg-sent: #251a1e;
+
+  /* Текст */
+  --text-primary: #f4eff0;
+  --text-secondary: #a69a9d;
+  --text-muted: #8e8185;
+
+  /* Границы и оверлейная тень */
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-control: rgba(255, 255, 255, 0.12);
+  --shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.55);
+
+  /* Акцент */
+  --accent: #9b2c45;
+  --accent-hover: #ac3650;
+  --accent-active: #852339;
+  --accent-mark: #c45a72;
+  --accent-fg: #ffffff;
+  --destructive: #d87a8f;
+
+  /* Отступы: 4 / 8 / 12 / 16 / 24 / 32 / 48 */
+  --sp-4: 4px; --sp-8: 8px; --sp-12: 12px; --sp-16: 16px;
+  --sp-24: 24px; --sp-32: 32px; --sp-48: 48px;
+
+  /* Типографика: 12 / 13 / 14 / 16 / 20 / 28 */
+  --fs-12: 12px; --lh-12: 16px;
+  --fs-13: 13px; --lh-13: 18px;
+  --fs-14: 14px; --lh-14: 20px;
+  --fs-16: 16px; --lh-16: 24px;
+  --fs-20: 20px; --lh-20: 28px;
+  --fs-28: 28px; --lh-28: 32px;
+
+  /* Радиусы */
+  --r-sm: 6px;
+  --r-md: 10px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur: 150ms;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background-color: var(--bg-canvas); color: var(--text-primary); font-family: var(--font-sans); font-size: var(--fs-14); line-height: var(--lh-14); -webkit-font-smoothing: antialiased; }
+button, input, a { font: inherit; color: inherit; }
+a { text-decoration: none; }
+button { background: none; border: 0; cursor: pointer; }
+ul { list-style: none; }
+:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.svg-icon { width: 18px; height: 18px; display: block; flex-shrink: 0; }
+
+html, body { height: 100dvh; overflow: hidden; }
+@media (min-width: 481px) {
+  html { background-color: #060505; padding: var(--sp-24) var(--sp-16); height: auto; overflow-y: auto; }
+  body { width: 390px; min-height: 844px; height: 844px; margin: 0 auto; border: 1px solid var(--border-control); border-radius: 28px; overflow: hidden; position: relative; transform: translateZ(0); box-shadow: var(--shadow-overlay); }
+}
+.cft-canvas { height: 100%; padding: var(--sp-24) var(--sp-16); opacity: 0.35; pointer-events: none; user-select: none; }
+.bg-preview { max-width: 1200px; margin: 0 auto; padding: var(--sp-24); background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--r-md); }
+.bg-preview h1 { font-size: var(--fs-20); font-weight: 600; } .bg-preview p { margin-top: var(--sp-8); color: var(--text-secondary); }
+.modal-layer { position: fixed; inset: 0; z-index: 50; background: rgba(11, 9, 10, 0.72); overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: var(--sp-16); padding: var(--sp-16); }
+.modal-dialog { width: 100%; max-width: 400px; padding: var(--sp-24); background: var(--bg-overlay); border: 1px solid var(--border-subtle); border-radius: var(--r-md); box-shadow: var(--shadow-overlay); display: flex; flex-direction: column; gap: var(--sp-16); }
+.modal-body { display: flex; flex-direction: column; gap: var(--sp-8); }
+.modal-title { font-size: var(--fs-16); font-weight: 600; }
+.modal-desc { color: var(--text-secondary); }
+.modal-target { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modal-actions { display: flex; flex-direction: column-reverse; gap: var(--sp-8); }
+
+.btn { width: 100%; min-height: 44px; padding: 0 var(--sp-16); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); font-weight: 500; }
+.btn-secondary { background: var(--bg-control); border: 1px solid var(--border-subtle); }
+.btn-accent { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+</style>
+</head>
+<body>
+<main class="cft-canvas" aria-hidden="true"><div class="bg-preview"><h1>Interstellar — Official Trailer</h1><p>Фон: страница комнаты</p></div></main>
+<div class="modal-layer">
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="close-title"><div class="modal-body"><h2 id="close-title" class="modal-title">Завершить комнату</h2><p class="modal-desc">Комната закроется для обоих участников. Продолжить?</p></div><div class="modal-actions"><button type="button" class="btn btn-secondary">Отмена</button><button type="button" class="btn btn-accent">Завершить</button></div></div>
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="transfer-title"><div class="modal-body"><h2 id="transfer-title" class="modal-title">Передать управление</h2><p class="modal-desc">Передать управление комнатой этому участнику?</p><p class="modal-target">Мария</p></div><div class="modal-actions"><button type="button" class="btn btn-secondary">Отмена</button><button type="button" class="btn btn-accent">Передать</button></div></div>
+</div>
+</body>
+</html>

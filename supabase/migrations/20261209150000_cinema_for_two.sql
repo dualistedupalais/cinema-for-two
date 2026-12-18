@@ -1,4 +1,4 @@
--- Cinema for Two: server-authoritative rooms, membership, playback state.
+-- Watchin: server-authoritative rooms, membership, playback state.
 -- All client mutations go through security-definer RPC; no direct DML grants.
 
 create table public.rooms (

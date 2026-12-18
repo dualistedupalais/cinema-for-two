@@ -1,4 +1,4 @@
--- Cinema for Two is for exactly two people; rooms have no title
+-- Watchin is for exactly two people; rooms have no title
 -- (owner decision 13.12.2026, design/roadmap.md §2).
 
 -- Existing rooms are ephemeral (1 h TTL), so folding every limit to 2 loses nothing.

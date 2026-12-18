@@ -17,7 +17,7 @@ async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.goto('/');
 	await page.evaluate((name) => {
 		localStorage.setItem(
-			'cft:device-preferences',
+			'watchin:device-preferences',
 			JSON.stringify({ volume: 1, muted: false, nickname: name })
 		);
 	}, nickname);
@@ -60,7 +60,7 @@ async function addLink(page: Page, url: string): Promise<void> {
 
 async function roomState(page: Page) {
 	return page.evaluate(() => {
-		const hooks = (window as unknown as { __cft?: CftHooks }).__cft;
+		const hooks = (window as unknown as { __watchin?: CftHooks }).__watchin;
 		return hooks?.roomState() ?? null;
 	});
 }

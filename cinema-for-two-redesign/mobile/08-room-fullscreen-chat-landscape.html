@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>Полноэкранный плеер + чат (mobile landscape) — Cinema for Two</title>
+<style>
+:root {
+  /* Поверхности */
+  --bg-canvas: #0b090a;
+  --bg-surface: #131011;
+  --bg-control: #1c1719;
+  --bg-overlay: #241e20;
+  --bg-chat-alpha: rgba(19, 16, 17, 0.72);     /* Полупрозрачная панель чата */
+  --bg-bubble-in: rgba(28, 23, 25, 0.86);      /* Подложка входящего сообщения */
+  --bg-bubble-out: rgba(37, 26, 30, 0.88);     /* Подложка исходящего сообщения */
+
+  /* Текст */
+  --text-primary: #f4eff0;
+  --text-secondary: #a69a9d;
+  --text-muted: #8e8185;
+
+  /* Границы и оверлейная тень */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-control: rgba(255, 255, 255, 0.14);
+  --shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.55);
+
+  /* Акцент */
+  --accent: #9b2c45;
+  --accent-active: #852339;
+  --accent-mark: #c45a72;
+  --accent-fg: #ffffff;
+
+  /* Шкала отступов: 4 / 8 / 12 / 16 / 24 / 32 / 48 */
+  --sp-4: 4px; --sp-8: 8px; --sp-12: 12px; --sp-16: 16px;
+  --sp-24: 24px; --sp-32: 32px; --sp-48: 48px;
+
+  /* Типографика: 12 / 13 / 14 / 16 */
+  --fs-12: 12px; --lh-12: 16px;
+  --fs-13: 13px; --lh-13: 18px;
+  --fs-14: 14px; --lh-14: 20px;
+  --fs-16: 16px; --lh-16: 24px;
+
+  /* Радиусы */
+  --r-sm: 6px;
+  --r-md: 10px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur: 150ms;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100dvh;
+  overflow: hidden;
+  background-color: #000000;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-14);
+  line-height: var(--lh-14);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (min-width: 860px) {
+  html { background-color: #060505; padding: var(--sp-24) var(--sp-16); height: auto; overflow-y: auto; }
+  body {
+    width: 844px;
+    height: 390px;
+    margin: 0 auto;
+    border: 1px solid var(--border-control);
+    border-radius: 24px;
+    overflow: hidden;
+    position: relative;
+    transform: translateZ(0);
+    box-shadow: var(--shadow-overlay);
+  }
+}
+
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; }
+ul { list-style: none; }
+
+:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; } }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.svg-icon { width: 18px; height: 18px; display: block; flex-shrink: 0; }
+
+.fs-root { height: 100%; width: 100%; background-color: #000000; position: relative; }
+
+.player-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: #000000;
+}
+
+.cft-video-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #000000;
+}
+
+/* contain сохраняет 16:9 без обрезки; для растяжения на весь экран можно переключить на cover */
+.video-poster { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+.fs-top-actions {
+  position: absolute;
+  top: max(var(--sp-8), env(safe-area-inset-top));
+  right: max(var(--sp-8), env(safe-area-inset-right));
+  z-index: 40;
+}
+[data-chat-open="true"] .fs-top-actions { display: none; }
+[data-chat-open="false"] .fs-mobile-chat { display: none; }
+
+.chat-toggle-btn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-sm);
+  background-color: var(--bg-control);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+.chat-toggle-btn[aria-pressed="true"] {
+  background-color: var(--bg-bubble-in);
+  border-color: var(--accent-mark);
+}
+.chat-toggle-btn:active { background-color: var(--bg-surface); }
+
+.cft-player-controls-shell {
+  container-type: inline-size;
+  flex-shrink: 0;
+  background-color: var(--bg-control);
+  border-top: 1px solid var(--border-subtle);
+  padding: 0 max(var(--sp-8), env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--sp-8), env(safe-area-inset-left));
+}
+
+.player-controls {
+  height: 52px;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.ctrl-btn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-sm);
+  color: var(--text-primary);
+}
+.ctrl-btn:active { background-color: var(--bg-overlay); }
+
+.progress-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 48px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.progress-track { position: relative; width: 100%; height: 4px; background-color: rgba(255, 255, 255, 0.16); border-radius: 2px; pointer-events: none; }
+.progress-fill { position: absolute; inset: 0 auto 0 0; width: var(--val, 43.2%); background-color: var(--accent-mark); border-radius: 2px; }
+.progress-thumb { position: absolute; top: 50%; left: var(--val, 43.2%); width: 12px; height: 12px; border-radius: 50%; background-color: var(--text-primary); transform: translate(-50%, -50%); pointer-events: none; }
+.cft-range-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+
+.time-display {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+  font-size: var(--fs-12);
+  line-height: var(--lh-12);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.time-dur { color: var(--text-secondary); }
+.time-sep { color: var(--text-muted); }
+
+.more-wrap { position: relative; flex-shrink: 0; display: flex; }
+.more-popover {
+  position: absolute;
+  bottom: calc(100% + var(--sp-8));
+  right: 0;
+  min-width: 152px;
+  padding: var(--sp-4);
+  background-color: var(--bg-overlay);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-overlay);
+  display: none;
+  flex-direction: column;
+  gap: var(--sp-4);
+  z-index: 45;
+}
+.more-wrap.is-open .more-popover { display: flex; }
+.more-item { min-height: 44px; padding: 0 var(--sp-12); display: flex; align-items: center; border-radius: var(--r-sm); font-size: var(--fs-13); text-align: left; white-space: nowrap; }
+
+@container (max-width: 459px) {
+  .ctrl-secondary { display: none; }
+  .more-wrap { display: flex; }
+}
+
+.fs-mobile-chat {
+  position: absolute;
+  top: max(var(--sp-8), env(safe-area-inset-top));
+  right: max(var(--sp-8), env(safe-area-inset-right));
+  bottom: calc(52px + env(safe-area-inset-bottom) + var(--sp-8));
+  width: min(300px, 38vw);
+  z-index: 30;
+  background-color: var(--bg-chat-alpha);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-overlay);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cft-chat-panel { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+
+.chat-head {
+  flex-shrink: 0;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-12);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.chat-head-info { min-width: 0; display: flex; align-items: baseline; gap: var(--sp-8); }
+.chat-heading { font-size: var(--fs-14); line-height: var(--lh-14); font-weight: 600; white-space: nowrap; }
+.chat-count { font-size: var(--fs-12); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.chat-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-8) var(--sp-12);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.chat-list { display: flex; flex-direction: column; gap: var(--sp-8); }
+.msg-system { font-size: var(--fs-12); color: var(--text-secondary); text-align: center; padding: var(--sp-4) 0; }
+.msg-row { display: flex; flex-direction: column; gap: var(--sp-4); }
+.msg-row--in { align-items: flex-start; }
+.msg-row--out { align-items: flex-end; }
+
+.msg-bubble {
+  max-width: 86%;
+  padding: var(--sp-4) var(--sp-8);
+  border-radius: var(--r-md);
+  font-size: var(--fs-13);
+  line-height: var(--lh-13);
+  word-wrap: break-word;
+}
+.msg-bubble--in { background-color: var(--bg-bubble-in); border: 1px solid var(--border-subtle); }
+.msg-bubble--out { background-color: var(--bg-bubble-out); border: 1px solid rgba(196, 90, 114, 0.24); }
+.msg-time { font-size: var(--fs-12); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+.chat-form {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-12);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.chat-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 var(--sp-12);
+  background-color: var(--bg-bubble-in);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-16);
+  line-height: var(--lh-16);
+}
+.chat-input::placeholder { color: var(--text-secondary); opacity: 0.7; }
+.chat-input:focus-visible { border-color: var(--accent-mark); }
+
+.chat-send {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  border-radius: var(--r-sm);
+}
+.chat-send:active { background-color: var(--accent-active); }
+</style>
+</head>
+<body>
+<div class="fs-root">
+  <div data-testid="player-stage" data-fullscreen="true" data-chat-open="true" class="player-stage" role="group" aria-label="Плеер комнаты" tabindex="0">
+    <div class="cft-video-area">
+      <!-- Кадр 16:9 с видимой композицией по всей ширине (включая левый край и область за чатом) -->
+      <svg class="video-poster" viewBox="0 0 1280 720" role="img" aria-label="Кадр видео: Interstellar trailer">
+        <rect width="1280" height="720" fill="#161114"/>
+        <!-- Леттербокс фильма 2.39:1 внутри кадра 16:9 -->
+        <rect y="92" width="1280" height="536" fill="#21181c"/>
+        <!-- Планеты/орбиты и сцена по всей ширине кадра от 0 до 1280 -->
+        <circle cx="240" cy="360" r="190" fill="#2c1d22"/>
+        <circle cx="240" cy="360" r="190" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
+        <line x1="0" y1="470" x2="1280" y2="470" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+        <circle cx="1020" cy="250" r="130" fill="#352028"/>
+        <circle cx="1020" cy="250" r="220" fill="none" stroke="rgba(196,90,114,0.22)" stroke-width="1.5"/>
+        <circle cx="640" cy="340" r="44" fill="#1c1719" stroke="rgba(255,255,255,0.18)" stroke-width="2"/>
+        <polygon points="632,324 632,356 660,340" fill="#f4eff0"/>
+        <text x="640" y="428" font-family="system-ui, sans-serif" font-size="24" font-weight="600" fill="#f4eff0" text-anchor="middle">Interstellar — Official Trailer</text>
+        <rect x="0.5" y="0.5" width="1279" height="719" fill="none" stroke="rgba(255,255,255,0.1)"/>
+      </svg>
+
+      <div class="fs-top-actions">
+        <button type="button" class="chat-toggle-btn js-chat-toggle" aria-label="Открыть чат" title="Открыть чат" aria-pressed="false">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <aside class="fs-mobile-chat" data-testid="fullscreen-chat-panel-mobile">
+      <section class="cft-chat-panel" aria-labelledby="chat-heading-fs" data-testid="chat-panel">
+        <header class="chat-head">
+          <div class="chat-head-info">
+            <h2 id="chat-heading-fs" class="chat-heading">Чат</h2>
+            <span class="chat-count">2 в комнате</span>
+          </div>
+          <button type="button" class="chat-toggle-btn js-chat-toggle" aria-label="Чат" title="Скрыть чат" aria-pressed="true">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+          </button>
+        </header>
+
+        <div class="chat-log" role="log" aria-live="polite" aria-relevant="additions" data-testid="chat-messages">
+          <ul class="chat-list">
+            <li class="msg-system">Мария вошла в комнату</li>
+            <li class="msg-row msg-row--in">
+              <div class="msg-bubble msg-bubble--in">Привет! Всё видно и слышно?</div>
+              <time class="msg-time">21:42</time>
+            </li>
+            <li class="msg-row msg-row--out">
+              <div class="msg-bubble msg-bubble--out">Да, отлично! Синхрон идёт</div>
+              <time class="msg-time">21:42</time>
+            </li>
+            <li class="msg-row msg-row--in">
+              <div class="msg-bubble msg-bubble--in">Запускай, я готова.</div>
+              <time class="msg-time">21:43</time>
+            </li>
+            <li class="msg-system">Управление передано: Алексей</li>
+            <li class="msg-row msg-row--out">
+              <div class="msg-bubble msg-bubble--out">Погнали!</div>
+              <time class="msg-time">21:44</time>
+            </li>
+          </ul>
+        </div>
+
+        <form class="chat-form" novalidate onsubmit="return false;">
+          <label class="sr-only" for="chat-input-fs">Сообщение</label>
+          <input id="chat-input-fs" class="chat-input" value="Сейчас будет момент с доком..." placeholder="Сообщение" autocomplete="off" maxlength="500" />
+          <button type="submit" class="chat-send" aria-label="Отправить" title="Отправить">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+            </svg>
+          </button>
+        </form>
+      </section>
+    </aside>
+
+    <div class="cft-player-controls-shell">
+      <div data-testid="player-controls" class="player-controls">
+        <button type="button" class="ctrl-btn ctrl-secondary" aria-label="Назад 10с" title="Назад 10с">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+          </svg>
+        </button>
+
+        <button type="button" class="ctrl-btn" aria-label="Пауза" title="Пауза">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
+          </svg>
+        </button>
+
+        <button type="button" class="ctrl-btn ctrl-secondary" aria-label="Вперёд 10с" title="Вперёд 10с">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>
+          </svg>
+        </button>
+
+        <div class="progress-wrap" style="--val:43.2%;">
+          <div class="progress-track"><div class="progress-fill"></div><div class="progress-thumb"></div></div>
+          <input type="range" class="cft-range cft-range-native" min="0" max="169" value="73" aria-label="Позиция" />
+        </div>
+
+        <div class="time-display">
+          <span>1:13</span><span class="time-sep" aria-hidden="true">/</span><span class="time-dur">2:49</span>
+        </div>
+
+        <button type="button" class="ctrl-btn" aria-label="Выключить звук" title="Выключить звук">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+        </button>
+
+        <div class="more-wrap">
+          <button type="button" class="ctrl-btn js-more-btn" aria-label="Ещё" title="Ещё">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>
+            </svg>
+          </button>
+          <div class="more-popover" role="menu">
+            <button type="button" class="more-item" role="menuitem">Назад 10с</button>
+            <button type="button" class="more-item" role="menuitem">Вперёд 10с</button>
+          </div>
+        </div>
+
+        <button type="button" class="ctrl-btn" aria-label="Свернуть экран" title="Свернуть экран">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const stage = document.querySelector('[data-testid="player-stage"]');
+  document.querySelectorAll('.js-chat-toggle').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const next = stage.getAttribute('data-chat-open') !== 'true';
+      stage.setAttribute('data-chat-open', String(next));
+    });
+  });
+  const wrap = document.querySelector('.progress-wrap');
+  const range = wrap?.querySelector('.cft-range-native');
+  range?.addEventListener('input', () => wrap.style.setProperty('--val', `${(range.value / range.max) * 100}%`));
+  const moreBtn = document.querySelector('.js-more-btn');
+  const moreWrap = document.querySelector('.more-wrap');
+  moreBtn?.addEventListener('click', () => moreWrap?.classList.toggle('is-open'));
+  document.addEventListener('click', e => {
+    if (moreWrap && !moreWrap.contains(e.target)) moreWrap.classList.remove('is-open');
+  });
+})();
+</script>
+</body>
+</html>

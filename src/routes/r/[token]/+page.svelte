@@ -683,7 +683,7 @@
 <main
 	id="main"
 	tabindex="-1"
-	class="cft-canvas mx-auto flex min-h-dvh w-full flex-col gap-3 px-5 pt-3 [padding-bottom:max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:pt-4 lg:h-dvh lg:overflow-hidden lg:px-24 {shellWidth}"
+	class="watchin-canvas mx-auto flex min-h-dvh w-full flex-col gap-3 px-5 pt-3 [padding-bottom:max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:pt-4 lg:h-dvh lg:overflow-hidden lg:px-24 {shellWidth}"
 >
 	<header
 		class="relative grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-3 px-1 py-1 sm:px-2"
@@ -753,7 +753,7 @@
 			<p class="mt-3 text-sm text-muted-foreground">
 				{ru.room.errors.roomNotFoundDetail}
 			</p>
-			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
+			<Button class="watchin-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
 				{ru.room.homeFallbackTitle}
 			</Button>
 		</section>
@@ -766,7 +766,7 @@
 			<h1 id="tab-lock-heading" class="text-2xl font-extrabold">{ru.room.tabLock.title}</h1>
 			<p class="mt-3 text-sm text-muted-foreground">{ru.room.tabLock.detail}</p>
 			<Button
-				class="cft-cta-soft mt-6 w-full"
+				class="watchin-cta-soft mt-6 w-full"
 				onclick={continueHere}
 				disabled={lockState === 'taking-over'}
 				data-testid="tab-takeover"
@@ -792,7 +792,7 @@
 				{ru.room.tabLock.transferredTitle}
 			</h1>
 			<p class="mt-3 text-sm text-muted-foreground">{ru.room.tabLock.transferredDetail}</p>
-			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
+			<Button class="watchin-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
 				{ru.room.homeFallbackTitle}
 			</Button>
 		</section>
@@ -804,7 +804,7 @@
 		>
 			<h1 class="text-2xl font-extrabold">{ru.room.errors.roomFull}</h1>
 			<p class="mt-3 text-sm text-muted-foreground">{ru.room.roomFullDetail}</p>
-			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
+			<Button class="watchin-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
 				{ru.room.homeFallbackTitle}
 			</Button>
 		</section>
@@ -816,7 +816,7 @@
 		>
 			<h1 class="text-2xl font-extrabold">{ru.room.errors.roomNotFound}</h1>
 			<p class="mt-3 text-sm text-muted-foreground">{ru.room.errors.roomNotFoundDetail}</p>
-			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
+			<Button class="watchin-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
 				{ru.room.homeFallbackTitle}
 			</Button>
 		</section>
@@ -917,7 +917,7 @@
 				}}
 			></button>
 			<div
-				class="cft-panel fixed inset-x-0 bottom-0 z-50 flex max-h-[min(42dvh,calc(100dvh-1rem-env(safe-area-inset-bottom)))] flex-col overflow-hidden rounded-t-[28px] border border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
+				class="watchin-panel fixed inset-x-0 bottom-0 z-50 flex max-h-[min(42dvh,calc(100dvh-1rem-env(safe-area-inset-bottom)))] flex-col overflow-hidden rounded-t-[28px] border border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="room-panel-heading"
@@ -1021,7 +1021,7 @@
 							</p>
 							<Button
 								type="button"
-								class="cft-cta-soft"
+								class="watchin-cta-soft"
 								variant="outline"
 								data-testid="room-add-video"
 								onclick={() => (addVideoOpen = !addVideoOpen)}
@@ -1046,7 +1046,7 @@
 								<div class="grid gap-3 sm:grid-cols-3">
 									<button
 										type="button"
-										class="cft-source-card min-h-[96px]"
+										class="watchin-source-card min-h-[96px]"
 										data-testid="queue-source-youtube"
 										onclick={() => openQueueSource('youtube')}
 									>
@@ -1055,7 +1055,7 @@
 									</button>
 									<button
 										type="button"
-										class="cft-source-card min-h-[96px]"
+										class="watchin-source-card min-h-[96px]"
 										data-testid="queue-source-vk"
 										disabled={!vkEnabled}
 										onclick={() => openQueueSource('vk')}
@@ -1067,7 +1067,7 @@
 									</button>
 									<button
 										type="button"
-										class="cft-source-card min-h-[96px]"
+										class="watchin-source-card min-h-[96px]"
 										data-testid="queue-source-file"
 										onclick={() => openQueueSource('file')}
 									>
@@ -1100,12 +1100,12 @@
 										<Button
 											type="button"
 											variant="outline"
-											class="cft-cta-soft flex-1"
+											class="watchin-cta-soft flex-1"
 											onclick={() => (queueSource = null)}
 										>
 											{ru.room.back}
 										</Button>
-										<Button type="submit" class="cft-cta flex-1" data-testid="queue-source-submit">
+										<Button type="submit" class="watchin-cta flex-1" data-testid="queue-source-submit">
 											{ru.room.queueAdd}
 										</Button>
 									</div>

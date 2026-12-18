@@ -99,7 +99,7 @@
 </script>
 
 <section
-	class="cft-chat-panel flex min-h-0 flex-1 flex-col gap-2 rounded-[28px] border border-border p-3"
+	class="watchin-chat-panel flex min-h-0 flex-1 flex-col gap-2 rounded-[28px] border border-border p-3"
 	aria-labelledby={headingId}
 	data-testid="chat-panel"
 >

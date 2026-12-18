@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { JOIN_TOKEN_PATTERN } from '../protocol/constants';
 import { formatRoomCode, normalizeJoinToken } from './entry';
 
-export const RECENT_ROOMS_KEY = 'cft:recent-rooms';
+export const RECENT_ROOMS_KEY = 'watchin:recent-rooms';
 const MAX_RECENT_ROOMS = 5;
 
 export interface RecentRoom {

@@ -25,7 +25,7 @@ test('the landing page and the room flow run under CSP without violations', asyn
 	await page.goto('/');
 	await page.evaluate((name) => {
 		localStorage.setItem(
-			'cft:device-preferences',
+			'watchin:device-preferences',
 			JSON.stringify({ volume: 1, muted: false, nickname: name })
 		);
 	}, 'Хозяин');

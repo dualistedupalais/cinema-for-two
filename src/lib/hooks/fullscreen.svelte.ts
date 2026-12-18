@@ -13,7 +13,7 @@ export interface FullscreenOptions {
 	getAdapter?: () => FullscreenAdapter | null | undefined;
 }
 
-const PSEUDO_CLASS = 'cft-pseudo-fullscreen';
+const PSEUDO_CLASS = 'watchin-pseudo-fullscreen';
 
 /** Narrow/touch devices are the only ones where a landscape lock is meaningful. */
 function isNarrowOrTouch(): boolean {

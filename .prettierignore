@@ -11,6 +11,11 @@ bun.lockb
 # External design exports and reference mockups.
 /design/
 
+# Local design snapshots (not product code).
+/design-snapshots/
+/design-snapshots-clean/
+/cinema-for-two-redesign/
+
 # Tool-generated local artifacts.
 /.impeccable/
 

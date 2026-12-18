@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { NICKNAME_MAX_LEN } from '../protocol/constants';
 
-/** Device-local UI preferences; never room tokens or room ids (recent rooms live in `cft:recent-rooms`). */
-export const DEVICE_PREFERENCES_KEY = 'cft:prefs';
+/** Device-local UI preferences; never room tokens or room ids (recent rooms live in `watchin:recent-rooms`). */
+export const DEVICE_PREFERENCES_KEY = 'watchin:prefs';
 
 export interface DevicePreferences {
 	volume: number;

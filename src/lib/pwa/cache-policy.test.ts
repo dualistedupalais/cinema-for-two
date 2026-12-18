@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { shouldBypassServiceWorker } from './cache-policy';
 
-const ORIGIN = 'https://cinema.example';
+const ORIGIN = 'https://watchin.example';
 const base = { method: 'GET', origin: ORIGIN, range: null };
 
 describe('service worker cache policy', () => {
@@ -38,7 +38,7 @@ describe('service worker cache policy', () => {
 		expect(
 			shouldBypassServiceWorker({ ...base, url: 'https://i.ytimg.com/vi/x/hqdefault.jpg' })
 		).toBe(true);
-		expect(shouldBypassServiceWorker({ ...base, url: 'blob:https://cinema.example/123' })).toBe(
+		expect(shouldBypassServiceWorker({ ...base, url: 'blob:https://watchin.example/123' })).toBe(
 			true
 		);
 		expect(

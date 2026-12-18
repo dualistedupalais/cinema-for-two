@@ -195,7 +195,7 @@ export class TabLock {
 
 	#openChannel(): LockChannel | null {
 		if (this.#channel !== null) return this.#channel;
-		const channel = this.#channelFactory?.(`cft:room:${this.#token}`) ?? null;
+		const channel = this.#channelFactory?.(`watchin:room:${this.#token}`) ?? null;
 		if (channel === null) return null;
 		this.#channel = channel;
 		this.#unsubscribe = channel.onMessage((message) => this.#handleMessage(message));
@@ -280,7 +280,7 @@ export class TabLock {
 	}
 
 	#storageKey(): string {
-		return `cft:room:${this.#token}:tab`;
+		return `watchin:room:${this.#token}:tab`;
 	}
 
 	#writeEntry(): void {

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('has expected h1', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.locator('h1')).toHaveText('Cinema for Two');
+	await expect(page.locator('h1')).toHaveText('Watchin');
 });
 
 test('direct room route renders the SPA shell', async ({ page }) => {

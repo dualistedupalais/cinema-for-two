@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>Interstellar — Official Trailer — Cinema for Two</title>
+<style>
+:root {
+  /* Поверхности: 4 ступени с тёплым винным подтоном */
+  --bg-canvas: #0b090a;
+  --bg-surface: #131011;
+  --bg-control: #1c1719;
+  --bg-overlay: #241e20;
+  --bg-sent: #251a1e;
+
+  /* Текст */
+  --text-primary: #f4eff0;
+  --text-secondary: #a69a9d;
+  --text-muted: #8e8185;
+
+  /* Границы и оверлейная тень */
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-control: rgba(255, 255, 255, 0.12);
+  --shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.55);
+
+  /* Акцент */
+  --accent: #9b2c45;
+  --accent-hover: #ac3650;
+  --accent-active: #852339;
+  --accent-mark: #c45a72;
+  --accent-fg: #ffffff;
+  --destructive: #d87a8f;
+
+  /* Отступы: 4 / 8 / 12 / 16 / 24 / 32 / 48 */
+  --sp-4: 4px; --sp-8: 8px; --sp-12: 12px; --sp-16: 16px;
+  --sp-24: 24px; --sp-32: 32px; --sp-48: 48px;
+
+  /* Типографика: 12 / 13 / 14 / 16 / 20 / 28 */
+  --fs-12: 12px; --lh-12: 16px;
+  --fs-13: 13px; --lh-13: 18px;
+  --fs-14: 14px; --lh-14: 20px;
+  --fs-16: 16px; --lh-16: 24px;
+  --fs-20: 20px; --lh-20: 28px;
+  --fs-28: 28px; --lh-28: 32px;
+
+  /* Радиусы */
+  --r-sm: 6px;
+  --r-md: 10px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur: 150ms;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background-color: var(--bg-canvas); color: var(--text-primary); font-family: var(--font-sans); font-size: var(--fs-14); line-height: var(--lh-14); -webkit-font-smoothing: antialiased; }
+button, input, a { font: inherit; color: inherit; }
+a { text-decoration: none; }
+button { background: none; border: 0; cursor: pointer; }
+ul { list-style: none; }
+:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.svg-icon { width: 18px; height: 18px; display: block; flex-shrink: 0; }
+
+html, body { height: 100dvh; overflow: hidden; }
+
+.cft-canvas { height: 100%; overflow: hidden; display: flex; flex-direction: column; padding: max(var(--sp-8), env(safe-area-inset-top)) max(var(--sp-16), env(safe-area-inset-right)) max(var(--sp-8), env(safe-area-inset-bottom)) max(var(--sp-16), env(safe-area-inset-left)); gap: var(--sp-8); }
+.room-header { height: 48px; flex-shrink: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-8); padding: 0 var(--sp-8); }
+.hdr-btn { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); background-color: var(--bg-surface); border: 1px solid var(--border-subtle); }
+.hdr-btn:hover { background-color: var(--bg-control); }
+.hdr-title-wrap { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hdr-title { font-size: var(--fs-16); line-height: var(--lh-20); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hdr-meta { display: flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-12); line-height: var(--lh-12); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; }
+.hdr-meta-src { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hdr-status { flex-shrink: 0; display: inline-flex; align-items: center; gap: var(--sp-4); color: var(--text-primary); }
+.hdr-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background-color: var(--accent-mark); }
+.hdr-actions { display: flex; align-items: center; gap: var(--sp-4); }
+.code-btn { min-width: 44px; height: 36px; padding: 0 var(--sp-8); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); background-color: var(--bg-surface); border: 1px solid var(--border-subtle); font-size: var(--fs-12); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+@media (pointer: coarse) { .hdr-btn, .code-btn { min-width: 44px; height: 44px; } .room-header { height: 52px; } }
+.room-view { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--sp-8); }
+@media (min-width: 1024px) { .room-view { grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 400px); grid-template-rows: minmax(0, 1fr); gap: var(--sp-16); } }
+.player-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.player-stage { position: relative; width: 100%; background: #000; border: 1px solid var(--border-subtle); border-radius: var(--r-md); overflow: hidden; display: flex; flex-direction: column; }
+@media (min-width: 1024px) { .player-stage { flex: 1; height: 100%; } .cft-video-area { flex: 1; min-height: 0; } } @media (max-width: 1023px) { .cft-video-area { aspect-ratio: 16 / 9; max-height: 44dvh; } }
+.cft-video-area { position: relative; display: flex; align-items: center; justify-content: center; background: #000; }
+.video-poster { width: 100%; height: 100%; object-fit: contain; display: block; }
+.cft-player-controls-shell { container-type: inline-size; flex-shrink: 0; background: var(--bg-control); border-top: 1px solid var(--border-subtle); padding: 0 var(--sp-8); }
+.player-controls { height: 52px; display: flex; align-items: center; flex-wrap: nowrap; gap: var(--sp-4); min-width: 0; }
+.ctrl-btn { width: 32px; height: 32px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); }
+.ctrl-btn:hover { background: var(--bg-overlay); }
+@media (pointer: coarse) { .ctrl-btn { width: 44px; height: 44px; } }
+.progress-wrap { position: relative; flex: 1; min-width: 48px; height: 36px; display: flex; align-items: center; }
+.progress-track { position: relative; width: 100%; height: 4px; background: rgba(255,255,255,0.16); border-radius: 2px; transition: transform var(--dur) var(--ease-out); pointer-events: none; }
+.progress-fill { position: absolute; inset: 0 auto 0 0; width: var(--val, 43.2%); background: var(--accent-mark); border-radius: 2px; }
+.progress-thumb { position: absolute; top: 50%; left: var(--val, 43.2%); width: 12px; height: 12px; border-radius: 50%; background: var(--text-primary); transform: translate(-50%, -50%) scale(0); opacity: 0; transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out); pointer-events: none; }
+.progress-preview { position: absolute; bottom: calc(100% + var(--sp-4)); left: var(--hover-x, 43.2%); transform: translateX(-50%); padding: var(--sp-4) var(--sp-8); background: var(--bg-overlay); border: 1px solid var(--border-subtle); border-radius: var(--r-sm); box-shadow: var(--shadow-overlay); font-size: var(--fs-12); font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; pointer-events: none; }
+.progress-wrap:hover .progress-track { transform: scaleY(1.5); }
+.progress-wrap:hover .progress-thumb { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.progress-wrap:hover .progress-preview { opacity: 1; }
+.cft-range-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.time-display { flex-shrink: 0; display: inline-flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-12); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time-dur { color: var(--text-secondary); }
+.volume-wrap { position: relative; flex-shrink: 0; display: flex; }
+.volume-popover { position: absolute; bottom: calc(100% + var(--sp-8)); left: 50%; transform: translateX(-50%); width: 40px; height: 128px; padding: var(--sp-12) 0; background: var(--bg-overlay); border: 1px solid var(--border-subtle); border-radius: var(--r-sm); box-shadow: var(--shadow-overlay); display: flex; justify-content: center; opacity: 0; visibility: hidden; z-index: 40; }
+.volume-wrap:hover .volume-popover, .volume-wrap:focus-within .volume-popover, .volume-wrap.is-open .volume-popover { opacity: 1; visibility: visible; }
+@media (pointer: coarse) { .volume-popover { display: none !important; } }
+@container (max-width: 420px) { .volume-popover { display: none !important; } }
+.volume-slider-v { writing-mode: vertical-lr; direction: rtl; appearance: none; width: 4px; height: 100%; background: rgba(255,255,255,0.2); border-radius: 2px; }
+.more-wrap { position: relative; display: none; flex-shrink: 0; }
+.more-popover { position: absolute; bottom: calc(100% + var(--sp-8)); right: 0; min-width: 148px; padding: var(--sp-4); background: var(--bg-overlay); border: 1px solid var(--border-subtle); border-radius: var(--r-sm); box-shadow: var(--shadow-overlay); display: none; flex-direction: column; z-index: 40; }
+.more-wrap.is-open .more-popover, .more-wrap:focus-within .more-popover { display: flex; }
+.more-item { min-height: 36px; padding: 0 var(--sp-12); display: flex; align-items: center; border-radius: var(--r-sm); font-size: var(--fs-13); text-align: left; white-space: nowrap; }
+.more-item:hover { background: var(--bg-control); }
+@container (max-width: 459px) { .ctrl-secondary { display: none; } .more-wrap { display: flex; } }
+@container (max-width: 359px) { .time-sep, .time-dur { display: none; } }
+.chat-col { min-width: 0; min-height: 0; display: flex; flex-direction: column;  }
+.cft-chat-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--r-md); overflow: hidden; }
+.chat-head { flex-shrink: 0; display: flex; align-items: baseline; justify-content: space-between; padding: var(--sp-12) var(--sp-16); border-bottom: 1px solid var(--border-subtle); }
+.chat-heading { font-size: var(--fs-16); line-height: var(--lh-16); font-weight: 600; }
+.chat-count { font-size: var(--fs-12); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-12) var(--sp-16); display: flex; flex-direction: column; justify-content: flex-end; }
+.chat-list { display: flex; flex-direction: column; gap: var(--sp-12); }
+.msg-system { font-size: var(--fs-12); color: var(--text-secondary); text-align: center; }
+.msg-row { display: flex; flex-direction: column; gap: var(--sp-4); }
+.msg-row--in { align-items: flex-start; }
+.msg-row--out { align-items: flex-end; }
+.msg-bubble { max-width: min(82%, 60ch); padding: var(--sp-8) var(--sp-12); border-radius: var(--r-md); word-wrap: break-word; }
+.msg-bubble--in { background: var(--bg-control); }
+.msg-bubble--out { background: var(--bg-sent); border: 1px solid rgba(196, 90, 114, 0.22); }
+.msg-time { font-size: var(--fs-12); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.chat-form { flex-shrink: 0; display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-12) var(--sp-16); border-top: 1px solid var(--border-subtle); }
+.chat-input { flex: 1; min-width: 0; height: 40px; padding: 0 var(--sp-12); background: var(--bg-control); border: 1px solid var(--border-subtle); border-radius: var(--r-sm); font-size: var(--fs-14); }
+.chat-send { width: 40px; height: 40px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-fg); border-radius: var(--r-sm); }
+</style>
+</head>
+<body>
+<main id="main" tabindex="-1" class="cft-canvas">
+  <header class="room-header">
+    <a href="01-home.html" class="hdr-btn" aria-label="Выйти" title="Выйти"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></a>
+    <div class="hdr-title-wrap">
+      <h1 class="hdr-title" data-testid="room-title">Interstellar — Official Trailer</h1>
+      <p class="hdr-meta"><span class="hdr-meta-src" data-testid="room-source-name">YouTube</span><span aria-hidden="true">·</span><span>2</span><span aria-hidden="true">·</span><span class="hdr-status" data-testid="room-status" role="status" aria-live="polite">Синхрон</span></p>
+    </div>
+    <div class="hdr-actions">
+      <button type="button" class="code-btn" aria-label="Копировать код" title="Копировать код">A7K2</button>
+      <a href="03-room-menu.html" class="hdr-btn" aria-label="Меню" title="Меню"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></a>
+    </div>
+  </header>
+  <div data-testid="room-view" class="room-view">
+    <div class="player-col">
+      <div data-testid="player-stage" class="player-stage" role="group" aria-label="Плеер комнаты" tabindex="0">
+        <div class="cft-video-area">
+          <svg class="video-poster" viewBox="0 0 1280 720" role="img" aria-label="Кадр видео: Interstellar trailer">
+            <rect width="1280" height="720" fill="#090708"/>
+            <rect x="40" y="40" width="1200" height="640" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+            <circle cx="640" cy="340" r="44" fill="#1c1719" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>
+            <polygon points="632,324 632,356 658,340" fill="#f4eff0"/>
+            <text x="640" y="432" font-family="system-ui, sans-serif" font-size="24" font-weight="600" fill="#f4eff0" text-anchor="middle">Interstellar — Official Trailer</text>
+            <text x="640" y="464" font-family="system-ui, sans-serif" font-size="16" fill="#a69a9d" text-anchor="middle">YouTube · 1080p</text>
+          </svg>
+        </div>
+        <div data-testid="player-controls-shell" class="cft-player-controls-shell">
+          <div data-testid="player-controls" class="player-controls">
+            <button type="button" class="ctrl-btn ctrl-secondary" aria-label="Назад 10с" title="Назад 10с"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
+            <button type="button" class="ctrl-btn" aria-label="Пауза" title="Пауза"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
+            <button type="button" class="ctrl-btn ctrl-secondary" aria-label="Вперёд 10с" title="Вперёд 10с"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button>
+            <div class="progress-wrap" style="--val:43.2%; --hover-x:43.2%;">
+              <div class="progress-track"><div class="progress-fill"></div><div class="progress-thumb"></div></div>
+              <div class="progress-preview" aria-hidden="true">1:13</div>
+              <input type="range" class="cft-range cft-range-native" min="0" max="169" value="73" aria-label="Позиция" />
+            </div>
+            <div class="time-display"><span>1:13</span><span class="time-sep" aria-hidden="true">/</span><span class="time-dur">2:49</span></div>
+            <div class="volume-wrap">
+              <button type="button" class="ctrl-btn js-vol-btn" aria-label="Выключить звук" title="Выключить звук"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
+              <div class="volume-popover" role="group" aria-label="Громкость"><input type="range" class="cft-range volume-slider-v" min="0" max="100" value="80" aria-label="Громкость" /></div>
+            </div>
+            <div class="more-wrap">
+              <button type="button" class="ctrl-btn js-more-btn" aria-label="Ещё" title="Ещё"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+              <div class="more-popover" role="menu"><button type="button" class="more-item" role="menuitem">Назад 10с</button><button type="button" class="more-item" role="menuitem">Вперёд 10с</button></div>
+            </div>
+            <button type="button" class="ctrl-btn" aria-label="Полный экран" title="Полный экран"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <aside class="chat-col">
+      <section class="cft-chat-panel" aria-labelledby="chat-heading" data-testid="chat-panel">
+        <header class="chat-head"><h2 id="chat-heading" class="chat-heading">Чат</h2><span class="chat-count">2 в комнате</span></header>
+        <div class="chat-log" role="log" aria-live="polite" aria-relevant="additions" data-testid="chat-messages">
+          <ul class="chat-list">
+            <li class="msg-system">Мария вошла в комнату</li>
+            <li class="msg-row msg-row--in"><div class="msg-bubble msg-bubble--in">Привет! Всё видно и слышно?</div><time class="msg-time">21:42</time></li>
+            <li class="msg-row msg-row--out"><div class="msg-bubble msg-bubble--out">Да, отлично! Звук нормальный, синхрон идёт</div><time class="msg-time">21:42</time></li>
+            <li class="msg-row msg-row--in"><div class="msg-bubble msg-bubble--in">Тогда запускай. Я давно хотела пересмотреть этот трейлер перед фильмом.</div><time class="msg-time">21:43</time></li>
+            <li class="msg-system">Управление передано: Алексей</li>
+            <li class="msg-row msg-row--out"><div class="msg-bubble msg-bubble--out">Запускаю! Если что — паузу жми, я увижу сразу.</div><time class="msg-time">21:44</time></li>
+            <li class="msg-row msg-row--in"><div class="msg-bubble msg-bubble--in">Ок, погнали</div><time class="msg-time">21:44</time></li>
+          </ul>
+        </div>
+        <form class="chat-form" novalidate onsubmit="return false;">
+          <label class="sr-only" for="chat-input">Сообщение</label>
+          <input id="chat-input" data-testid="chat-input" class="chat-input" value="" placeholder="Сообщение" autocomplete="off" maxlength="500" />
+          <button type="submit" class="chat-send" aria-label="Отправить" title="Отправить"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
+        </form>
+      </section>
+    </aside>
+  </div>
+</main>
+<script>
+(() => {
+  const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  const wrap = document.querySelector('.progress-wrap');
+  const range = wrap && wrap.querySelector('.cft-range-native');
+  const preview = wrap && wrap.querySelector('.progress-preview');
+  if (wrap && range && preview) {
+    range.addEventListener('input', () => wrap.style.setProperty('--val', (range.value / range.max) * 100 + '%'));
+    wrap.addEventListener('mousemove', e => {
+      const r = wrap.getBoundingClientRect();
+      const p = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+      wrap.style.setProperty('--hover-x', p * 100 + '%');
+      preview.textContent = fmt(p * Number(range.max));
+    });
+  }
+  const volBtn = document.querySelector('.js-vol-btn'), volWrap = document.querySelector('.volume-wrap');
+  const moreBtn = document.querySelector('.js-more-btn'), moreWrap = document.querySelector('.more-wrap');
+  if (volBtn) volBtn.addEventListener('click', () => volWrap.classList.toggle('is-open'));
+  if (moreBtn) moreBtn.addEventListener('click', () => moreWrap.classList.toggle('is-open'));
+  document.addEventListener('click', e => {
+    if (volWrap && !volWrap.contains(e.target)) volWrap.classList.remove('is-open');
+    if (moreWrap && !moreWrap.contains(e.target)) moreWrap.classList.remove('is-open');
+  });
+})();
+</script>
+</body>
+</html>

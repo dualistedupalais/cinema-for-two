@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>Присоединиться к комнате — Cinema for Two</title>
+<style>
+:root {
+  /* Поверхности: 4 ступени с тёплым винным подтоном */
+  --bg-canvas: #0b090a;
+  --bg-surface: #131011;
+  --bg-control: #1c1719;
+  --bg-overlay: #241e20;
+  --bg-sent: #251a1e;
+
+  /* Текст */
+  --text-primary: #f4eff0;
+  --text-secondary: #a69a9d;
+  --text-muted: #8e8185;
+
+  /* Границы и оверлейная тень */
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-control: rgba(255, 255, 255, 0.12);
+  --shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.55);
+
+  /* Акцент */
+  --accent: #9b2c45;
+  --accent-hover: #ac3650;
+  --accent-active: #852339;
+  --accent-mark: #c45a72;
+  --accent-fg: #ffffff;
+  --destructive: #d87a8f;
+
+  /* Отступы: 4 / 8 / 12 / 16 / 24 / 32 / 48 */
+  --sp-4: 4px; --sp-8: 8px; --sp-12: 12px; --sp-16: 16px;
+  --sp-24: 24px; --sp-32: 32px; --sp-48: 48px;
+
+  /* Типографика: 12 / 13 / 14 / 16 / 20 / 28 */
+  --fs-12: 12px; --lh-12: 16px;
+  --fs-13: 13px; --lh-13: 18px;
+  --fs-14: 14px; --lh-14: 20px;
+  --fs-16: 16px; --lh-16: 24px;
+  --fs-20: 20px; --lh-20: 28px;
+  --fs-28: 28px; --lh-28: 32px;
+
+  /* Радиусы */
+  --r-sm: 6px;
+  --r-md: 10px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur: 150ms;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background-color: var(--bg-canvas); color: var(--text-primary); font-family: var(--font-sans); font-size: var(--fs-14); line-height: var(--lh-14); -webkit-font-smoothing: antialiased; }
+button, input, a { font: inherit; color: inherit; }
+a { text-decoration: none; }
+button { background: none; border: 0; cursor: pointer; }
+ul { list-style: none; }
+:focus-visible { outline: 2px solid var(--accent-mark); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.svg-icon { width: 18px; height: 18px; display: block; flex-shrink: 0; }
+
+html, body { min-height: 100dvh; }
+
+.cft-canvas { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: var(--sp-24) var(--sp-16); }
+.join-card { width: 100%; max-width: 400px; padding: var(--sp-24); background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--r-md); display: flex; flex-direction: column; gap: var(--sp-16); }
+.join-head { display: flex; flex-direction: column; gap: var(--sp-4); }
+.room-code { font-size: var(--fs-13); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent-mark); }
+.join-title { font-size: var(--fs-20); line-height: var(--lh-20); font-weight: 600; }
+.join-desc { font-size: var(--fs-13); color: var(--text-secondary); }
+.join-form { display: flex; flex-direction: column; gap: var(--sp-16); }
+.field { display: flex; flex-direction: column; gap: var(--sp-8); }
+.field-label { font-size: var(--fs-13); font-weight: 500; }
+.field-input { width: 100%; min-width: 0; height: 44px; padding: 0 var(--sp-12); background: var(--bg-control); border: 1px solid var(--border-subtle); border-radius: var(--r-sm); font-size: var(--fs-14); }
+.join-btn { width: 100%; height: 44px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-fg); border-radius: var(--r-sm); font-weight: 600; }
+.join-foot { font-size: var(--fs-12); color: var(--text-muted); text-align: center; }
+</style>
+</head>
+<body>
+<main id="main" tabindex="-1" class="cft-canvas">
+  <section class="join-card" aria-labelledby="join-heading">
+    <div class="join-head"><p class="room-code">A7K2</p><h1 id="join-heading" class="join-title">Присоединиться к комнате</h1><p class="join-desc">Введите имя, чтобы войти. Видео начнётся с текущей позиции.</p></div>
+    <form class="join-form" novalidate onsubmit="return false;">
+      <div class="field"><label class="field-label" for="join-nickname">Имя</label><input id="join-nickname" data-testid="join-nickname-input" placeholder="Имя" class="field-input" value="Мария" autocomplete="nickname" maxlength="32" required /></div>
+      <button type="submit" class="join-btn">Присоединиться</button>
+    </form>
+    <p class="join-foot">Комната для двоих. Ссылку можно скопировать у ведущего.</p>
+  </section>
+</main>
+</body>
+</html>

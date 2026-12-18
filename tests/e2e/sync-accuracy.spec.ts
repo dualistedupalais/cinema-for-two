@@ -18,7 +18,7 @@ const RECOVERY_TIMEOUT_MS = 15_000;
 const RECOVERY_TOLERANCE_SEC = 2;
 const SEEK_DURING_OUTAGE_SEC = 60;
 
-/** The `window.__cft` test seam (docs/05-testing.md §5), only present with PUBLIC_E2E=1. */
+/** The `window.__watchin` test seam (docs/05-testing.md §5), only present with PUBLIC_E2E=1. */
 interface CftRoomState {
 	version: number;
 	status: 'playing' | 'paused';
@@ -43,7 +43,7 @@ async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.goto('/');
 	await page.evaluate((name) => {
 		localStorage.setItem(
-			'cft:device-preferences',
+			'watchin:device-preferences',
 			JSON.stringify({ volume: 1, muted: false, nickname: name })
 		);
 	}, nickname);
@@ -96,7 +96,7 @@ async function clickControl(page: Page, testId: string): Promise<void> {
 /** Reads the player position and status of one participant through the E2E seam. */
 async function readSample(page: Page): Promise<PlayerSample> {
 	return page.evaluate(() => {
-		const hooks = (window as unknown as { __cft?: CftHooks }).__cft;
+		const hooks = (window as unknown as { __watchin?: CftHooks }).__watchin;
 		return {
 			position: hooks?.playerPosition() ?? 0,
 			status: hooks?.playerStatus() ?? 'idle'
@@ -139,14 +139,14 @@ async function maxPlayingDriftSec(
 /** The version and anchor the guest currently believes in; both only move on a snapshot/event. */
 async function readGuestReference(page: Page): Promise<CftRoomState | null> {
 	return page.evaluate(
-		() => (window as unknown as { __cft?: CftHooks }).__cft?.roomState() ?? null
+		() => (window as unknown as { __watchin?: CftHooks }).__watchin?.roomState() ?? null
 	);
 }
 
 /** Gap between the guest player and `anchorPosition + elapsed server time` (docs/02 §3). */
 async function referenceGapSec(page: Page): Promise<number> {
 	return page.evaluate(() => {
-		const hooks = (window as unknown as { __cft?: CftHooks }).__cft;
+		const hooks = (window as unknown as { __watchin?: CftHooks }).__watchin;
 		const state = hooks?.roomState();
 		const serverNowMs = hooks?.serverNowMs();
 		if (!hooks || !state || serverNowMs === null || serverNowMs === undefined) {

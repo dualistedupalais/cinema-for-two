@@ -137,7 +137,7 @@
 <main
 	id="main"
 	tabindex="-1"
-	class="cft-canvas flex min-h-dvh w-full flex-col gap-6 px-6 pt-7 [padding-bottom:max(2rem,env(safe-area-inset-bottom))] pb-8"
+	class="watchin-canvas flex min-h-dvh w-full flex-col gap-6 px-6 pt-7 [padding-bottom:max(2rem,env(safe-area-inset-bottom))] pb-8"
 >
 	<div class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 sm:max-w-[1040px]">
 		<header class="grid grid-cols-[44px_1fr_44px] items-center gap-3 sm:px-2">
@@ -164,7 +164,7 @@
 			<CreateRoomForm {busy} {errorMessage} onCreate={handleCreate} onPickLink={handlePickLink} />
 		{:else}
 			<form
-				class="sm:cft-panel flex flex-1 flex-col gap-6 sm:mx-auto sm:w-[640px] sm:flex-none sm:rounded-[28px] sm:border sm:border-border sm:p-10"
+				class="sm:watchin-panel flex flex-1 flex-col gap-6 sm:mx-auto sm:w-[640px] sm:flex-none sm:rounded-[28px] sm:border sm:border-border sm:p-10"
 				novalidate
 				onsubmit={handleLink}
 			>
@@ -205,7 +205,7 @@
 				<Button
 					type="submit"
 					data-testid="create-submit"
-					class="cft-cta mt-auto h-14 w-full text-base font-bold"
+					class="watchin-cta mt-auto h-14 w-full text-base font-bold"
 					disabled={busy}
 				>
 					{ru.room.openInRoom}
