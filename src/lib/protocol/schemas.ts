@@ -117,19 +117,23 @@ export const roomCommandSchema = z.discriminatedUnion('type', [
 			.max(QUEUE_MAX_LEN - 1)
 			.optional()
 	}),
-	z.strictObject({
-		type: z.literal('queue_move'),
-		fromIndex: z
-			.number()
-			.int()
-			.min(0)
-			.max(QUEUE_MAX_LEN - 1),
-		toIndex: z
-			.number()
-			.int()
-			.min(0)
-			.max(QUEUE_MAX_LEN - 1)
-	})
+	z
+		.strictObject({
+			type: z.literal('queue_move'),
+			fromIndex: z
+				.number()
+				.int()
+				.min(0)
+				.max(QUEUE_MAX_LEN - 1),
+			toIndex: z
+				.number()
+				.int()
+				.min(0)
+				.max(QUEUE_MAX_LEN - 1)
+		})
+		.refine((value) => value.fromIndex !== value.toIndex, {
+			message: 'queue_move requires different indexes'
+		})
 ]);
 
 export const fileStatusSchema = z.enum([

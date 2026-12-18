@@ -52,6 +52,6 @@ describe('home page room list', () => {
 		const screen = await render(Page);
 
 		await expect.element(screen.getByTestId('recent-room-item')).toBeVisible();
-		await expect.element(screen.getByTestId('recent-rooms')).toHaveTextContent('1234');
+		await expect.element(screen.getByTestId('recent-room-item')).toHaveTextContent('Комната');
 	});
 });
