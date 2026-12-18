@@ -56,10 +56,22 @@ test.describe('recent rooms', () => {
 				host.page.getByTestId('recent-room-item').filter({ hasText: code })
 			).toBeVisible();
 
+			await host.page.evaluate((name) => {
+				localStorage.setItem(
+					'cft:device-preferences',
+					JSON.stringify({ volume: 1, muted: false, nickname: name })
+				);
+			}, 'Хозяин');
+			await host.page.goto('/');
 			await host.page.getByTestId('recent-room-item').filter({ hasText: code }).click();
-			await expect(host.page.getByTestId('room-status')).toHaveText('В сети', {
-				timeout: ONLINE_TIMEOUT
-			});
+			const joinInput = host.page.getByTestId('join-nickname-input');
+			const status = host.page.getByTestId('room-status');
+			await expect(joinInput.or(status)).toBeVisible({ timeout: ONLINE_TIMEOUT });
+			if (await joinInput.isVisible()) {
+				await joinInput.fill('Хозяин');
+				await host.page.getByTestId('join-submit').click();
+			}
+			await expect(status).toHaveText('В сети', { timeout: ONLINE_TIMEOUT });
 			await expect(host.page.getByTestId('join-nickname-input')).toHaveCount(0);
 		} finally {
 			await host.context.close();

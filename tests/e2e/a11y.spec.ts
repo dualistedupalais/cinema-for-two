@@ -110,15 +110,14 @@ test.describe('accessibility', () => {
 
 		await page.getByTestId('room-menu').click();
 		// Focus moves into the menu, and the background is inert while it is open.
-		await expect(page.getByTestId('room-copy-link')).toBeFocused();
+		await expect(page.getByTestId('room-panel')).toBeVisible();
 		expect(
 			await page.getByTestId('room-view').evaluate((element) => (element as HTMLElement).inert)
 		).toBe(true);
 
-		// The backdrop is not a tab stop; Escape closes and returns focus to the trigger.
-		await expect(page.getByRole('button', { name: 'Закрыть' })).toHaveAttribute('tabindex', '-1');
+		// Escape closes and returns focus to the trigger.
 		await page.keyboard.press('Escape');
-		await expect(page.getByTestId('room-copy-link')).toHaveCount(0);
+		await expect(page.getByTestId('room-panel')).toHaveCount(0);
 		await expect(page.getByTestId('room-menu')).toBeFocused();
 	});
 

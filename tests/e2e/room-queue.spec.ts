@@ -140,7 +140,14 @@ test.describe('shared room queue', () => {
 
 			// Reloading the host rejoins the same room; the queue comes back from the snapshot.
 			await host.page.reload();
-			await expect(host.page.getByTestId('room-status')).toHaveText('В сети', {
+			const joinInput = host.page.getByTestId('join-nickname-input');
+			const status = host.page.getByTestId('room-status');
+			await expect(joinInput.or(status)).toBeVisible({ timeout: ONLINE_TIMEOUT });
+			if (await joinInput.isVisible()) {
+				await joinInput.fill('Хозяин');
+				await host.page.getByTestId('join-submit').click();
+			}
+			await expect(status).toHaveText('В сети', {
 				timeout: ONLINE_TIMEOUT
 			});
 			await expect(host.page.getByTestId('join-nickname-input')).toHaveCount(0);

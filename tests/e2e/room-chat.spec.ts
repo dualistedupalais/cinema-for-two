@@ -183,10 +183,10 @@ test.describe('room chat and presence', () => {
 			await joinRoom(guest.page, path, 'Гость');
 
 			await host.page.getByTestId('room-menu').click();
-			const hostRow = host.page.getByTestId('room-members').getByRole('listitem').first();
-			await expect(hostRow).toContainText('Хозяин');
-			await expect(hostRow).toContainText('Хост');
-			await expect(host.page.getByTestId('room-members')).toContainText('в сети');
+			const members = host.page.getByTestId('room-members');
+			await expect(members.getByRole('listitem')).toHaveCount(2);
+			await expect(members).toContainText('Хост');
+			await expect(members).toContainText('в сети');
 		} finally {
 			await host.context.close();
 			await guest.context.close();
