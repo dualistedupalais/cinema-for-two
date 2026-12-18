@@ -84,6 +84,7 @@
 	let queueError = $state<string | null>(null);
 	let dragQueueIndex = $state<number | null>(null);
 	let dragOverQueueIndex = $state<number | null>(null);
+	let queueBusy = $state(false);
 	let localFileInput = $state<HTMLInputElement | null>(null);
 	let roomHeading = $state<HTMLElement | null>(null);
 	let panelHeading = $state<HTMLElement | null>(null);
@@ -389,15 +390,20 @@
 	}
 
 	async function moveQueueItem(fromIndex: number, toIndex: number): Promise<void> {
-		if (!host || !session) return;
+		if (!host || !session || queueBusy) return;
 		if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
 		queueError = null;
-		const result = await session.sendCommand({ type: 'queue_move', fromIndex, toIndex });
-		if (!result.ok) queueError = ru.room.queuePanel.publishFailed;
+		queueBusy = true;
+		try {
+			const result = await session.sendCommand({ type: 'queue_move', fromIndex, toIndex });
+			if (!result.ok) queueError = ru.room.queuePanel.publishFailed;
+		} finally {
+			queueBusy = false;
+		}
 	}
 
 	function handleQueueDragStart(index: number, event: DragEvent): void {
-		if (!host) return;
+		if (!host || queueBusy) return;
 		dragQueueIndex = index;
 		dragOverQueueIndex = index;
 		event.dataTransfer?.setData('text/plain', String(index));
@@ -1090,7 +1096,7 @@
 												: 'border-border'
 										} ${dragQueueIndex === index ? 'opacity-60' : ''}`}
 										data-testid="queue-item"
-										draggable={host}
+										draggable={host && !queueBusy}
 										ondragstart={(event) => handleQueueDragStart(index, event)}
 										ondragover={(event) => handleQueueDragOver(index, event)}
 										ondragleave={() => {
@@ -1104,7 +1110,7 @@
 											class="shrink-0 rounded-md p-1 text-muted-foreground enabled:cursor-grab enabled:active:cursor-grabbing disabled:opacity-40"
 											aria-label={ru.room.queueMove}
 											data-testid="queue-drag-handle"
-											disabled={!host}
+											disabled={!host || queueBusy}
 											title={ru.room.queueMove}
 										>
 											<GripVertical class="size-4" />

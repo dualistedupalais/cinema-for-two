@@ -682,14 +682,14 @@ export class VkPlayer implements Player {
 	}
 
 	readonly #onAdStarted: VkEventListener = () => {
-		if (this.#isInactive()) return;
+		if (this.#isInactive() || this.#status === 'ended') return;
 		this.#markPositionDiscontinuity();
 		this.#adActive = true;
 		this.#setStatus('ad');
 	};
 
 	readonly #onAdCompleted: VkEventListener = () => {
-		if (this.#isInactive()) return;
+		if (this.#isInactive() || this.#status === 'ended') return;
 		this.#markPositionDiscontinuity();
 		this.#adActive = false;
 		// SyncEngine resyncs immediately when the playing status returns.

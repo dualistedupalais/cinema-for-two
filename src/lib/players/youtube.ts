@@ -629,7 +629,7 @@ export class YouTubePlayer implements Player {
 	};
 
 	readonly #onPause: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed || this.#loading || this.#status === 'ended') return;
 		if (this.#expectedPlaying && !this.#seeking) {
 			const duration = this.getDuration();
 			const atEnd = duration !== null && this.getPosition() >= duration - PLAYER_END_TOLERANCE_SEC;
@@ -642,6 +642,7 @@ export class YouTubePlayer implements Player {
 			// Natural end: the iframe often pauses before firing `ended`. Treat it as
 			// ended so SyncEngine can advance the queue, but never emit a pause command
 			// (that would pause instead of queue_play_next).
+			this.#clearTimers();
 			this.#expectedPlaying = false;
 			this.#clearAdSuspicion();
 			this.#setStatus('ended');
@@ -653,23 +654,23 @@ export class YouTubePlayer implements Player {
 	};
 
 	readonly #onWaiting: EventListener = () => {
-		if (this.#destroyed || this.#loading || this.#adSuspected) return;
+		if (this.#destroyed || this.#loading || this.#adSuspected || this.#status === 'ended') return;
 		if (!this.#expectedPlaying) return;
 		this.#setStatus('buffering');
 	};
 
 	readonly #onSeeking: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed || this.#loading || this.#status === 'ended') return;
 		this.#seeking = true;
 	};
 
 	readonly #onSeeked: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed || this.#loading || this.#status === 'ended') return;
 		this.#settleSeek();
 	};
 
 	readonly #onTimeUpdate: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed || this.#loading || this.#status === 'ended') return;
 		if (this.#adSuspected) {
 			const position = this.getPosition();
 			// Any position change means the ad timeline is moving (it may restart at 0);
@@ -722,7 +723,7 @@ export class YouTubePlayer implements Player {
 	};
 
 	readonly #onEnded: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed || this.#loading || this.#status === 'ended') return;
 		this.#clearTimers();
 		this.#expectedPlaying = false;
 		this.#clearAdSuspicion();

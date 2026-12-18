@@ -430,6 +430,39 @@ describe('YouTubePlayer adaptation details', () => {
 		player.destroy();
 	});
 
+	it('treats pause-at-end as ended when ended event never fires', async () => {
+		const { player, element, load } = createHarness();
+		await load();
+		await player.play();
+		const pauseEvents: number[] = [];
+		player.on('pause', () => pauseEvents.push(1));
+
+		element.currentTime = element.duration;
+		element.dispatchEvent(new Event('seeked'));
+		element.dispatchEvent(new Event('pause'));
+
+		expect(player.getStatus()).toBe('ended');
+		expect(pauseEvents).toHaveLength(0);
+		player.destroy();
+	});
+
+	it('ignores play after ended until a new load', async () => {
+		const { player, element, load } = createHarness();
+		await load();
+		await player.play();
+
+		element.simulateEnded();
+		expect(player.getStatus()).toBe('ended');
+
+		const playEvents: number[] = [];
+		player.on('play', () => playEvents.push(1));
+		element.simulateResume();
+
+		expect(player.getStatus()).toBe('ended');
+		expect(playEvents).toHaveLength(0);
+		player.destroy();
+	});
+
 	it('stops forwarding element events after destroy', async () => {
 		const { player, element, load } = createHarness();
 		await load();

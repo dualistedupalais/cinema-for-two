@@ -235,6 +235,8 @@ export class FakeTransportServer {
 				state.updatedAtMs = now;
 				break;
 			}
+			default:
+				return this.failure('invalid_command', room);
 		}
 
 		room.members.get(userId)!.lastSeenAtMs = now;
