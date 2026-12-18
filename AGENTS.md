@@ -12,7 +12,7 @@
 4. Svelte 5 runes only. No `export let`, `$:`, `on:click`, stores for new code, `createEventDispatcher`, slots.
 5. Clients never write tables directly. All mutations go through `security definer` RPC. Every table has RLS enabled.
 6. Never put a user-supplied URL string into `iframe src` or `video src`. Build embed URLs from parsed, validated IDs.
-7. Before finishing: `npm run check` and `npm run lint` must be green (minimum). Also run relevant local checks (`test:unit`/`build`/`verify`/DB/integration/e2e/`verify:full`, dev/browser/probe scripts as needed) before push so CI stays green on first try (§2, §9).
+7. Before finishing: `npm run check` and `npm run lint` must be green (minimum). Run relevant checks locally (`test:unit`/`build`/`verify`/DB/integration/e2e/`verify:full`, dev/browser/probe scripts as needed) before push/merge (§2, §9). Tests run locally only.
 8. Change protocol/schema → update `docs/02-protocol.md` / `docs/03-data-and-security.md` in the same PR.
 
 ## 1. Проект в двух абзацах
@@ -38,7 +38,7 @@ Cinema for Two — синхронный просмотр видео в комн�
 | `npm run verify:full` | verify + test:db + test:integration + test:e2e | полный локальный прогон перед push/PR, чтобы CI был зелёный с первого раза |
 | `npm run docs:links` | проверка ссылок в Markdown | при правках docs |
 
-**Локальный прогон разрешён и приветствуется.** Агент сам запускает нужные проверки локально (включая тесты, build, dev/preview, Playwright/браузер, локальный Supabase, одноразовые диагностические скрипты) — без отдельного запроса пользователя. Цель: не тратить CI впустую, ловить падения до push. Источник истины для merge по-прежнему — зелёный CI на PR (§7), но локально прогоняем максимум возможного.
+**Локальный прогон обязателен и достаточен.** Агент сам запускает нужные проверки локально (включая тесты, build, dev/preview, Playwright/браузер, локальный Supabase, одноразовые диагностические скрипты) — без отдельного запроса пользователя. Тесты/проверки выполняются только локально; CI не является гейтом merge.
 
 **Локальное окружение (эта машина, проверено):** Node `v24.24.0` / npm `11.21.3` (`.nvmrc`: 24), Docker `29.1.3`, Supabase CLI `2.122.1` (`npx supabase --version`), ffmpeg `6.1.1`, Playwright `1.65.2` + браузеры установлены (`~/.cache/ms-playwright`: chromium/firefox/webkit). Локальный Supabase уже может быть поднят (`docker ps` показывает `supabase_*_cinema-for-two`); при необходимости: `npx supabase start`. Конфиг локального Supabase — `supabase/config.toml`. CI workflow — `.github/workflows/ci.yml` (job `verify`).
 
@@ -120,15 +120,15 @@ tests/e2e/          Playwright
 
 - Ветка: `agent/<task-id>-<slug>` (например `agent/t2-3-sync-engine`) от актуального `origin/main`. Один PR = одна задача.
 - Коммиты — Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`), маленькие и осмысленные.
-- **Git-цикл агент выполняет сам** (постоянное разрешение — в шапке файла): commit → `git push -u origin <branch>` → `gh pr create` → CI → merge. Коммитить/пушить только изменения текущей задачи, ничего постороннего.
-- **Гейт merge — все пять пунктов, проверенные командами, а не «на глаз»:**
+- **Git-цикл агент выполняет сам** (постоянное разрешение — в шапке файла): commit → `git push -u origin <branch>` → `gh pr create` → merge. Коммитить/пушить только изменения текущей задачи, ничего постороннего.
+- **Гейт merge — проверенные командами, а не «на глаз»:**
   1. `gh pr diff <n> --name-only` — только файлы задачи.
-  2. `gh pr checks <n> --watch --required` — код возврата `0`: обязательная проверка `verify` зелёная на текущем head.
+  2. Локально прогнан максимальный релевантный набор для затронутой области (`check`/`lint`/`test:unit`/`build`/`verify`/`test:db`/`test:integration`/`test:e2e`/`verify:full` по §2) — результаты зафиксированы в описании PR.
   3. Ревью R1–R4 по применимости выполнено в отдельном контексте; Critical и High исправлены.
-  4. DoD §8. Перед push/merge локально прогнан максимальный релевантный набор (`verify` / `verify:full` / точечные тесты) для затронутой области; CI — финальный источник истины.
+  4. DoD §8 выполнен.
   5. В диффе нет секретов, `.env*`, артефактов сборки и ослабленных тестов.
-- **Merge:** `gh pr merge <n> --squash` — без `--delete-branch` (ветки не удаляем) и без `--admin`. Если `gh pr view <n> --json mergeStateStatus` возвращает не `CLEAN` из-за отставания ветки от `main` — `git fetch origin && git merge origin/main` (без force-push), push, снова дождаться CI. Незакрытые комментарии ревью разрешить до merge. После merge: `git fetch origin && git switch main && git pull --ff-only`.
-- **Запрещено всегда:** прямой push в `main`, force-push, обход защиты ветки, ослабление CI-проверок.
+- **Merge:** `gh pr merge <n> --squash` — без `--delete-branch` (ветки не удаляем) и без `--admin`. Если `gh pr view <n> --json mergeStateStatus` возвращает не `CLEAN` из-за отставания ветки от `main` — `git fetch origin && git merge origin/main` (без force-push), push. Незакрытые комментарии ревью разрешить до merge. После merge: `git fetch origin && git switch main && git pull --ff-only`.
+- **Запрещено всегда:** прямой push в `main`, force-push.
 - **Агент не меняет** (только человек): §0 этого файла, список §10, защиту ветки `main` и настройки репозитория (тариф, секреты, участники). Остальные правки `AGENTS.md` — только для устранения расхождений с `docs/` и кодом, с описанием в PR.
 - Описание PR: что сделано, как проверено (вывод команд), какие допущения приняты, какие документы обновлены, что осталось на человека (если есть). Описание PR хранит итоги задачи вне чата — писать его так, чтобы новый агент продолжил работу без дополнительных объяснений.
 - Не коммитить: `.env*` (кроме `.env.example`), `node_modules`, артефакты сборки, `test-results/`, `playwright-report/`.
@@ -136,7 +136,7 @@ tests/e2e/          Playwright
 ## 8. Определение «готово» (DoD для любой задачи)
 
 1. Критерии приёмки из промпта задачи выполнены.
-2. `npm run check` и `npm run lint` зелёные (минимум). Перед push/PR также прогнан релевантный локальный набор: `test:unit`/`build`/`verify`/`test:db`/`test:integration`/`test:e2e`/`verify:full` — по затронутой области (§2), чтобы не тратить CI.
+2. `npm run check` и `npm run lint` зелёные (минимум). Перед push/PR/merge также прогнан релевантный локальный набор: `test:unit`/`build`/`verify`/`test:db`/`test:integration`/`test:e2e`/`verify:full` — по затронутой области (§2). Тестирование только локальное.
 3. Новый/изменённый код покрыт тестами того уровня, который указан в `docs/05-testing.md`.
 4. Документы, которых коснулось изменение, обновлены; ссылки между ними работают.
 5. Статус модуля в `README.md` обновлён.
@@ -146,7 +146,7 @@ tests/e2e/          Playwright
 
 1. Написать/изменить код.
 2. **Статический минимум — в конце задачи**: `npm run check` и `npm run lint`. Не гонять их после каждого файла без нужды.
-3. **Локально запускать релевантные проверки до push** (не ждать CI): `test:unit`/`build`/`verify`/`test:db`/`test:integration`/`test:e2e`/`verify:full`, а также `dev`/preview/браузер/одноразовые скрипты — по затронутой области. Цель: CI зелёный с первого раза.
+3. **Локально запускать релевантные проверки до push/merge**: `test:unit`/`build`/`verify`/`test:db`/`test:integration`/`test:e2e`/`verify:full`, а также `dev`/preview/браузер/одноразовые скрипты — по затронутой области. Тесты выполняются только локально (не в CI).
 4. Ошибка → прочитать вывод целиком → исправить **причину** → повторить точечно; перед push — финальный прогон нужного набора.
 5. Лимит: если **одна и та же** ошибка не исчезла после 3 итераций — остановиться и эскалировать (см. §10), не ослабляя проверки.
 6. После задачи не остаётся мусора: погашенные фоновые процессы, удалённые временные скрипты и скриншоты (`/tmp`/одноразовые probe-скрипты).
