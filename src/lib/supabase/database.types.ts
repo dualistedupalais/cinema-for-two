@@ -145,6 +145,8 @@ export type Database = {
 			is_room_member: { Args: { p_room_id: string }; Returns: boolean };
 			join_room: { Args: { nickname: string; token: string }; Returns: Json };
 			leave_room: { Args: { roomId: string }; Returns: Json };
+			list_my_rooms: { Args: Record<PropertyKey, never>; Returns: Json };
+			peek_room: { Args: { token: string }; Returns: Json };
 			prune_stale: { Args: Record<PropertyKey, never>; Returns: undefined };
 			publish_room_state: { Args: { p_room_id: string }; Returns: undefined };
 			realtime_topic_room_id: { Args: { p_topic: string }; Returns: string };

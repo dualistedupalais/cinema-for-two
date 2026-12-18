@@ -9,7 +9,9 @@ export const ru = {
 		recentRooms: 'Ваши комнаты',
 		recentRoom: 'Комната',
 		removeRecentRoom: 'Убрать комнату из списка',
-		changeName: 'Сменить имя'
+		changeName: 'Сменить имя',
+		roomsLoading: 'Загружаем комнаты…',
+		roomsLoadError: 'Не удалось загрузить комнаты.'
 	},
 	room: {
 		newHeading: 'Новая комната',

@@ -8,6 +8,8 @@ import type {
 	JoinRoomInput,
 	JoinRoomResult,
 	LeaveRoomResult,
+	ListMyRoomsResult,
+	PeekRoomResult,
 	PresenceMeta,
 	RoomCommand,
 	SnapshotResult,
@@ -53,4 +55,6 @@ export interface Transport {
 	claimHost(roomId: string): Promise<CommandResult>;
 	leaveRoom(roomId: string): Promise<LeaveRoomResult>;
 	closeRoom(roomId: string): Promise<CloseRoomResult>;
+	listMyRooms(): Promise<ListMyRoomsResult>;
+	peekRoom(token: string): Promise<PeekRoomResult>;
 }

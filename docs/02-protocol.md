@@ -132,6 +132,8 @@ Join code (видимый код комнаты): новый формат — 4 
 | `claim_host(roomId)` | — | как `apply_room_command` | `not_eligible`, `room_not_found`, `not_member` |
 | `leave_room(roomId)` | — | `{ ok: true }` | — |
 | `close_room(roomId)` | — | `{ ok: true }` либо `{ ok: false, code, state?, serverNowMs }` | `not_host`, `not_member`, `room_not_found` |
+| `list_my_rooms()` | — | `{ ok: true, rooms: [{ roomId, joinToken, hostId, lastActiveAtMs, source }], serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `not_member` |
+| `peek_room(token)` | код/токен | `{ ok: true, roomId, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `room_not_found`, `not_member` |
 
 Каждый ответ с `serverNowMs` — это ещё и замер для `ClockSync`. `get_room_snapshot`, `join_room`, `apply_room_command` обновляют `rooms.last_active_at` и `room_members.last_seen_at`. Если ответ содержит `state`, это полный `RoomState`: `source` присутствует всегда и равен `null`, когда источник не выбран; `queue` присутствует всегда и в пустой очереди равен `[]` (клиентские Zod-схемы strict и не допускают отсутствующий ключ).
 
