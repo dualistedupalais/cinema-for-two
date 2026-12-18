@@ -138,7 +138,7 @@ create policy "room members write live" on realtime.messages
 3. `rooms.host_id = auth.uid()` → иначе `not_host`.
 4. `expectedVersion = room_state.version` → иначе `{ ok:false, code:'version_conflict', state }`.
 5. Валидация команды (§5). Некорректно → `invalid_command`.
-6. Применение: `play/pause/seek` → `anchor_position := position`, `anchor_at := clock_timestamp()`, `status` по команде (для `seek` — прежний); `set_source` → валидный `source`, `status := 'paused'`, `anchor_position := 0`; `transfer_host` → целевой пользователь должен быть участником, `host_id := target`; `queue_add` → валидный `source` в конец `queue` (не больше 20); `queue_remove` → удалить элемент по индексу `0 ≤ index < length`; `queue_play_next` → элемент (по умолчанию первый) становится `source`, удаляется из очереди, `status := 'playing'`, `anchor_position := 0`.
+6. Применение: `play/pause/seek` → `anchor_position := position`, `anchor_at := clock_timestamp()`, `status` по команде (для `seek` — прежний); `set_source` → валидный `source`, `status := 'paused'`, `anchor_position := 0`; `transfer_host` → целевой пользователь должен быть участником, `host_id := target`; `queue_add` → валидный `source` в конец `queue` (не больше 20); `queue_remove` → удалить элемент по индексу `0 ≤ index < length`; `queue_play_next` → элемент (по умолчанию первый) становится `source`, удаляется из очереди, `status := 'playing'`, `anchor_position := 0`; `queue_move` → переставить элемент `fromIndex → toIndex` внутри `queue` (оба индекса валидны, не равны).
 7. `version := version + 1`, `updated_at := now()`; обновить `rooms.last_active_at`.
 8. `perform public.publish_room_state(room_id)` (внутри — `realtime.send` с `{v:2,state}` в `room:<id>:state`, private); вернуть `{ ok:true, state, serverNowMs }`.
 
@@ -160,7 +160,7 @@ create policy "room members write live" on realtime.messages
 | `local_mp4.durationSec` | `0 < d ≤ 43200` (12 ч; тот же потолок, что у `position` — иначе seek в конец файла был бы невозможен) |
 | `source` целиком | только поля из схемы; лишние ключи отбрасываются; размер JSON ≤ 1 КБ |
 | `queue` | массив `VideoSource`, ≤ 20 элементов; каждый элемент проходит `sanitized_video_source` |
-| `queue_remove.index` / `queue_play_next.index` | целое, `0 ≤ index < jsonb_array_length(queue)` |
+| `queue_remove.index` / `queue_play_next.index` / `queue_move.fromIndex,toIndex` | целое, `0 ≤ index < jsonb_array_length(queue)` (`queue_move`: индексы не равны) |
 
 ## 6. Фоновые задачи (`pg_cron`)
 
@@ -220,7 +220,7 @@ $$;
 | Sentry / external telemetry keys | **нет** | Не использовать | никто |
 
 ## 9. Тесты безопасности (pgTAP, см. T1.2)
-Минимальный набор: не-участник не читает `rooms/room_members/room_state`; клиент не может `insert/update/delete` напрямую; не-хост получает `not_host`; устаревшая версия → `version_conflict`; невалидные `source`/`position` → `invalid_command`; `room_full` при превышении; не-участник не может подписаться на топик (политика `realtime.messages`); клиент не может писать в `:state`; `prune_stale` удаляет простаивающие комнаты и не трогает активные; `claim_host` выдаёт управление только допустимому участнику; `close_room` доступен только хосту и удаляет комнату каскадом; очередь: добавление/удаление/`queue_play_next` только хостом, лимит 20, невалидный source → `invalid_command`, очередь возвращается в снимке.
+Минимальный набор: не-участник не читает `rooms/room_members/room_state`; клиент не может `insert/update/delete` напрямую; не-хост получает `not_host`; устаревшая версия → `version_conflict`; невалидные `source`/`position` → `invalid_command`; `room_full` при превышении; не-участник не может подписаться на топик (политика `realtime.messages`); клиент не может писать в `:state`; `prune_stale` удаляет простаивающие комнаты и не трогает активные; `claim_host` выдаёт управление только допустимому участнику; `close_room` доступен только хосту и удаляет комнату каскадом; очередь: добавление/удаление/перестановка/`queue_play_next` только хостом, лимит 20, невалидный source/индекс → `invalid_command`, очередь возвращается в снимке.
 
 ## 10. Матрица «угроза → тест» (аудит T5.4)
 

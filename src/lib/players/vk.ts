@@ -535,7 +535,7 @@ export class VkPlayer implements Player {
 			if (this.#awaitingDuration && this.getDuration() !== null) this.#finishLoad();
 			return;
 		}
-		if (this.#status === 'error') return;
+		if (this.#status === 'error' || this.#status === 'ended') return;
 		// A seek the widget never applied must not keep the confirmation open forever: it
 		// would swallow every later sample and the play/pause events below it.
 		if (
@@ -621,6 +621,13 @@ export class VkPlayer implements Player {
 
 	readonly #onStarted: VkEventListener = () => {
 		if (this.#isInactive()) return;
+		// VK end screen may autoplay a recommended video after ended; ignore it until
+		// the engine loads the next source (which tears this iframe down).
+		if (this.#status === 'ended') {
+			this.#postBridge('pause');
+			this.#vk?.pause();
+			return;
+		}
 		this.#markPositionDiscontinuity();
 		// During an ad or a seek, the widget's play state is not a user action.
 		if (this.#adActive) {
@@ -633,7 +640,7 @@ export class VkPlayer implements Player {
 	};
 
 	readonly #onPaused: VkEventListener = () => {
-		if (this.#isInactive()) return;
+		if (this.#isInactive() || this.#status === 'ended') return;
 		this.#markPositionDiscontinuity();
 		if (this.#adActive) {
 			this.#setStatus('ad');
@@ -643,8 +650,10 @@ export class VkPlayer implements Player {
 		const duration = this.getDuration();
 		const atEnd = duration !== null && this.getPosition() >= duration - PLAYER_END_TOLERANCE_SEC;
 		if (atEnd) {
-			// A natural end pauses before `ended`; do not turn it into a command.
-			this.#setStatus('paused');
+			// Natural end: VK often pauses before/without a reliable `ended` event.
+			// Treat it as ended so SyncEngine can advance the queue, but never emit a
+			// pause command (that would pause instead of queue_play_next).
+			this.#enterEnded();
 			return;
 		}
 		this.#setStatus('paused');
@@ -653,20 +662,34 @@ export class VkPlayer implements Player {
 
 	readonly #onEnded: VkEventListener = () => {
 		if (this.#isInactive()) return;
-		this.#markPositionDiscontinuity();
-		this.#adActive = false;
-		this.#setStatus('ended');
+		this.#enterEnded();
 	};
 
+	/**
+	 * End is terminal until a new `load()`: pause the widget so VK's end-screen
+	 * recommendations cannot autoplay another video inside the same iframe.
+	 */
+	#enterEnded(): void {
+		if (this.#status === 'ended') return;
+		this.#markPositionDiscontinuity();
+		this.#adActive = false;
+		// Mark ended before pausing: the widget's pause() may synchronously emit a
+		// paused event, and the ended guard must already be visible to re-entrancy.
+		this.#setStatus('ended');
+		// Best-effort: stop the recommendation card from starting playback.
+		this.#postBridge('pause');
+		this.#vk?.pause();
+	}
+
 	readonly #onAdStarted: VkEventListener = () => {
-		if (this.#isInactive()) return;
+		if (this.#isInactive() || this.#status === 'ended') return;
 		this.#markPositionDiscontinuity();
 		this.#adActive = true;
 		this.#setStatus('ad');
 	};
 
 	readonly #onAdCompleted: VkEventListener = () => {
-		if (this.#isInactive()) return;
+		if (this.#isInactive() || this.#status === 'ended') return;
 		this.#markPositionDiscontinuity();
 		this.#adActive = false;
 		// SyncEngine resyncs immediately when the playing status returns.
@@ -733,14 +756,20 @@ export class VkPlayer implements Player {
 			if (this.#awaitingDuration && this.getDuration() !== null) this.#finishLoad();
 			return;
 		}
-		if (this.#status === 'error') return;
+		if (this.#status === 'error' || this.#status === 'ended') return;
 
 		// Reconcile position/duration/seek confirmation (fallback when timeupdate is missing).
 		this.#onTimeUpdate();
 		if (this.#isInactive() || this.#adActive || this.#pendingSeek !== null) return;
 
 		const state = this.#vk.getState();
-		if (state === 'playing' && this.#status !== 'playing' && this.#status !== 'ended') {
+		if (state === 'ended') {
+			this.#enterEnded();
+			return;
+		}
+		if (state === 'playing' && this.#status !== 'playing') {
+			// If a recommendation somehow started after end, suppress it (ended is
+			// already handled above) and never emit a spurious play command.
 			this.#markPositionDiscontinuity();
 			this.#setStatus('playing');
 			this.#emit('play', undefined);
@@ -750,8 +779,12 @@ export class VkPlayer implements Player {
 			this.#markPositionDiscontinuity();
 			const duration = this.getDuration();
 			const atEnd = duration !== null && this.getPosition() >= duration - PLAYER_END_TOLERANCE_SEC;
+			if (atEnd) {
+				this.#enterEnded();
+				return;
+			}
 			this.#setStatus('paused');
-			if (!atEnd) this.#emit('pause', undefined);
+			this.#emit('pause', undefined);
 		}
 	}
 }

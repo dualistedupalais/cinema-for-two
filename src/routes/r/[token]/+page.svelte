@@ -4,6 +4,8 @@
 	import BrandMark from '#lib/components/brand-mark.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
+	import GripVertical from '@lucide/svelte/icons/grip-vertical';
+	import Play from '@lucide/svelte/icons/play';
 	import X from '@lucide/svelte/icons/x';
 	import Link2 from '@lucide/svelte/icons/link-2';
 	import { page } from '$app/state';
@@ -80,6 +82,9 @@
 	let queueSource = $state<'youtube' | 'vk' | 'file' | null>(null);
 	let queueUrl = $state('');
 	let queueError = $state<string | null>(null);
+	let dragQueueIndex = $state<number | null>(null);
+	let dragOverQueueIndex = $state<number | null>(null);
+	let queueBusy = $state(false);
 	let localFileInput = $state<HTMLInputElement | null>(null);
 	let roomHeading = $state<HTMLElement | null>(null);
 	let panelHeading = $state<HTMLElement | null>(null);
@@ -382,6 +387,48 @@
 		queueError = null;
 		const result = await session.sendCommand({ type: 'queue_remove', index });
 		if (!result.ok) queueError = ru.room.queuePanel.publishFailed;
+	}
+
+	async function moveQueueItem(fromIndex: number, toIndex: number): Promise<void> {
+		if (!host || !session || queueBusy) return;
+		if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+		queueError = null;
+		queueBusy = true;
+		try {
+			const result = await session.sendCommand({ type: 'queue_move', fromIndex, toIndex });
+			if (!result.ok) queueError = ru.room.queuePanel.publishFailed;
+		} finally {
+			queueBusy = false;
+		}
+	}
+
+	function handleQueueDragStart(index: number, event: DragEvent): void {
+		if (!host || queueBusy) return;
+		dragQueueIndex = index;
+		dragOverQueueIndex = index;
+		event.dataTransfer?.setData('text/plain', String(index));
+		if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+	}
+
+	function handleQueueDragOver(index: number, event: DragEvent): void {
+		if (!host || dragQueueIndex === null) return;
+		event.preventDefault();
+		dragOverQueueIndex = index;
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+	}
+
+	function handleQueueDrop(index: number, event: DragEvent): void {
+		event.preventDefault();
+		const from = dragQueueIndex;
+		dragQueueIndex = null;
+		dragOverQueueIndex = null;
+		if (!host || from === null || from === index) return;
+		void moveQueueItem(from, index);
+	}
+
+	function handleQueueDragEnd(): void {
+		dragQueueIndex = null;
+		dragOverQueueIndex = null;
 	}
 
 	async function addQueueLink(kind: 'youtube' | 'vk'): Promise<void> {
@@ -1041,17 +1088,35 @@
 							<ul class="space-y-2">
 								{#each queue as item, index (index)}
 									<li
-										class="flex min-h-[80px] items-center gap-3 rounded-[20px] border border-border bg-secondary p-3"
+										class={`flex min-h-[80px] items-center gap-2 rounded-[20px] border bg-secondary p-3 transition-colors ${
+											dragOverQueueIndex === index &&
+											dragQueueIndex !== null &&
+											dragQueueIndex !== index
+												? 'border-primary/60 bg-primary/5'
+												: 'border-border'
+										} ${dragQueueIndex === index ? 'opacity-60' : ''}`}
 										data-testid="queue-item"
+										draggable={host && !queueBusy}
+										ondragstart={(event) => handleQueueDragStart(index, event)}
+										ondragover={(event) => handleQueueDragOver(index, event)}
+										ondragleave={() => {
+											if (dragOverQueueIndex === index) dragOverQueueIndex = null;
+										}}
+										ondrop={(event) => handleQueueDrop(index, event)}
+										ondragend={handleQueueDragEnd}
 									>
 										<button
 											type="button"
-											class="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-50"
-											aria-label={`${ru.room.queuePanel.play}: ${sourceTitle(item)}`}
-											disabled={!host}
-											onclick={() => void playQueueItem(index)}
-											data-testid="queue-play"
+											class="shrink-0 rounded-md p-1 text-muted-foreground enabled:cursor-grab enabled:active:cursor-grabbing disabled:opacity-40"
+											aria-label={ru.room.queueMove}
+											data-testid="queue-drag-handle"
+											disabled={!host || queueBusy}
+											title={ru.room.queueMove}
 										>
+											<GripVertical class="size-4" />
+										</button>
+
+										<div class="flex min-w-0 flex-1 items-center gap-3">
 											{#if sourceThumbnail(item)}
 												<img
 													src={sourceThumbnail(item)}
@@ -1072,7 +1137,20 @@
 											<p class="line-clamp-3 min-w-0 flex-1 text-[13px] leading-snug font-bold">
 												{sourceTitle(item)}
 											</p>
-										</button>
+										</div>
+
+										<Button
+											type="button"
+											size="icon-lg"
+											variant="ghost"
+											class="rounded-full"
+											aria-label={`${ru.room.queuePanel.play}: ${sourceTitle(item)}`}
+											disabled={!host}
+											onclick={() => void playQueueItem(index)}
+											data-testid="queue-play"
+										>
+											<Play class="size-5" />
+										</Button>
 										<Button
 											type="button"
 											size="icon-lg"

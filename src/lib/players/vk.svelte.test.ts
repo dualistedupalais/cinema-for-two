@@ -389,6 +389,40 @@ describe('VkPlayer adaptation details', () => {
 		player.destroy();
 	});
 
+	it('treats pause-at-end as ended when the widget never fires ended', async () => {
+		const { player, api, load } = createHarness();
+		await load();
+		let pauses = 0;
+		player.on('pause', () => {
+			pauses += 1;
+		});
+
+		api.player.time = api.player.duration;
+		api.player.emit('paused');
+
+		expect(player.getStatus()).toBe('ended');
+		expect(pauses).toBe(0);
+		player.destroy();
+	});
+
+	it('ignores started after ended so recommendations do not take over', async () => {
+		const { player, api, load } = createHarness();
+		await load();
+		let plays = 0;
+		player.on('play', () => {
+			plays += 1;
+		});
+
+		api.player.time = api.player.duration;
+		api.player.emit('paused');
+		expect(player.getStatus()).toBe('ended');
+
+		api.player.emit('started');
+		expect(player.getStatus()).toBe('ended');
+		expect(plays).toBe(0);
+		player.destroy();
+	});
+
 	it('confirms a seek from an integer timeupdate', async () => {
 		const { player, api, load } = createHarness();
 		await load();

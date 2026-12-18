@@ -607,7 +607,7 @@ export class YouTubePlayer implements Player {
 
 	// Element events are the source of truth; the port only translates them.
 	readonly #onPlay: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed || this.#loading || this.#status === 'ended') return;
 		this.#clearPlayTimer();
 		if (this.#adSuspected) {
 			// An ad finishing emits `play` too. Do not report it as a user action:
@@ -622,14 +622,14 @@ export class YouTubePlayer implements Player {
 	};
 
 	readonly #onPlaying: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed || this.#loading || this.#status === 'ended') return;
 		this.#clearPlayTimer();
 		this.#clearAdSuspicion();
 		this.#setStatus('playing');
 	};
 
 	readonly #onPause: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed || this.#loading || this.#status === 'ended') return;
 		if (this.#expectedPlaying && !this.#seeking) {
 			const duration = this.getDuration();
 			const atEnd = duration !== null && this.getPosition() >= duration - PLAYER_END_TOLERANCE_SEC;
@@ -639,9 +639,13 @@ export class YouTubePlayer implements Player {
 				this.#suspectAd();
 				return;
 			}
-			// A natural end pauses before `ended`; do not turn it into a command.
+			// Natural end: the iframe often pauses before firing `ended`. Treat it as
+			// ended so SyncEngine can advance the queue, but never emit a pause command
+			// (that would pause instead of queue_play_next).
+			this.#clearTimers();
 			this.#expectedPlaying = false;
-			this.#setStatus('paused');
+			this.#clearAdSuspicion();
+			this.#setStatus('ended');
 			return;
 		}
 		this.#expectedPlaying = false;
@@ -650,23 +654,23 @@ export class YouTubePlayer implements Player {
 	};
 
 	readonly #onWaiting: EventListener = () => {
-		if (this.#destroyed || this.#loading || this.#adSuspected) return;
+		if (this.#destroyed || this.#loading || this.#adSuspected || this.#status === 'ended') return;
 		if (!this.#expectedPlaying) return;
 		this.#setStatus('buffering');
 	};
 
 	readonly #onSeeking: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed || this.#loading || this.#status === 'ended') return;
 		this.#seeking = true;
 	};
 
 	readonly #onSeeked: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed || this.#loading || this.#status === 'ended') return;
 		this.#settleSeek();
 	};
 
 	readonly #onTimeUpdate: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed || this.#loading || this.#status === 'ended') return;
 		if (this.#adSuspected) {
 			const position = this.getPosition();
 			// Any position change means the ad timeline is moving (it may restart at 0);
@@ -719,7 +723,7 @@ export class YouTubePlayer implements Player {
 	};
 
 	readonly #onEnded: EventListener = () => {
-		if (this.#destroyed || this.#loading) return;
+		if (this.#destroyed || this.#loading || this.#status === 'ended') return;
 		this.#clearTimers();
 		this.#expectedPlaying = false;
 		this.#clearAdSuspicion();

@@ -258,7 +258,8 @@ export class SyncEngine {
 					item.type === 'transfer_host' ||
 					item.type === 'set_source' ||
 					item.type === 'queue_add' ||
-					item.type === 'queue_remove'
+					item.type === 'queue_remove' ||
+					item.type === 'queue_move'
 			);
 		}
 

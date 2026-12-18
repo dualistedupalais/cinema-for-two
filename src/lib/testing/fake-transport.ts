@@ -213,6 +213,30 @@ export class FakeTransportServer {
 				state.updatedAtMs = now;
 				break;
 			}
+			case 'queue_move': {
+				const { fromIndex, toIndex } = command;
+				if (
+					!Number.isInteger(fromIndex) ||
+					fromIndex < 0 ||
+					fromIndex >= state.queue.length ||
+					!Number.isInteger(toIndex) ||
+					toIndex < 0 ||
+					toIndex >= state.queue.length ||
+					fromIndex === toIndex
+				) {
+					return this.failure('invalid_command', room);
+				}
+				const next = [...state.queue];
+				const [moved] = next.splice(fromIndex, 1);
+				if (!moved) return this.failure('invalid_command', room);
+				next.splice(toIndex, 0, { ...moved });
+				state.queue = next;
+				state.version += 1;
+				state.updatedAtMs = now;
+				break;
+			}
+			default:
+				return this.failure('invalid_command', room);
 		}
 
 		room.members.get(userId)!.lastSeenAtMs = now;
