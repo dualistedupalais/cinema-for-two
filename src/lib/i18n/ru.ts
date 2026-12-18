@@ -8,7 +8,8 @@ export const ru = {
 		joinFieldAction: 'Войти в комнату',
 		recentRooms: 'Ваши комнаты',
 		recentRoom: 'Комната',
-		removeRecentRoom: 'Убрать комнату из списка'
+		removeRecentRoom: 'Убрать комнату из списка',
+		changeName: 'Сменить имя'
 	},
 	room: {
 		newHeading: 'Новая комната',

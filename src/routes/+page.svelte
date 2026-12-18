@@ -5,8 +5,10 @@
 	import X from '@lucide/svelte/icons/x';
 	import { onMount } from 'svelte';
 	import BrandMark from '#lib/components/brand-mark.svelte';
+	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
+	import { readDevicePreferences, saveDevicePreferences } from '#lib/rooms/device-preferences';
 	import { parseJoinLink } from '#lib/rooms/entry';
 	import {
 		forgetRecentRoom,
@@ -18,10 +20,23 @@
 	let joinValue = $state('');
 	let joinError = $state<string | null>(null);
 	let recentRooms = $state<RecentRoom[]>([]);
+	let nickname = $state('');
+	let nameEditing = $state(false);
+	let nameInput = $state<HTMLInputElement | null>(null);
 
 	onMount(() => {
 		recentRooms = readRecentRooms();
+		nickname = readDevicePreferences().nickname;
 	});
+
+	function saveName(): void {
+		saveDevicePreferences({ nickname: nickname.trim() });
+	}
+
+	function startNameEdit(): void {
+		nameEditing = true;
+		queueMicrotask(() => nameInput?.focus());
+	}
 
 	function handleJoin(event: SubmitEvent): void {
 		event.preventDefault();
@@ -62,6 +77,51 @@
 		</h1>
 
 		<div class="flex w-full flex-col gap-3.5">
+			<div
+				class="cft-surface flex w-full flex-col gap-3 rounded-2xl p-4"
+				data-testid="home-profile"
+			>
+				<div class="flex items-center justify-between gap-3">
+					<p class="text-sm font-semibold text-muted-foreground">{ru.room.nicknameLabel}</p>
+					<button
+						type="button"
+						class="text-sm font-medium text-primary underline-offset-4 hover:underline"
+						data-testid="change-name"
+						onclick={startNameEdit}
+					>
+						{ru.home.changeName}
+					</button>
+				</div>
+				{#if nameEditing || !nickname.trim()}
+					<Input
+						id="home-nickname"
+						data-testid="home-nickname-input"
+						class="h-12 rounded-xl text-base"
+						bind:ref={nameInput}
+						bind:value={nickname}
+						autocomplete="nickname"
+						maxlength={32}
+						placeholder={ru.room.nicknamePlaceholder}
+						aria-label={ru.room.nicknameLabel}
+						onblur={() => {
+							saveName();
+							nameEditing = false;
+						}}
+						oninput={saveName}
+					/>
+				{:else}
+					<p class="text-base font-medium" data-testid="home-nickname-value">{nickname}</p>
+				{/if}
+			</div>
+
+			<a
+				href={resolve('/new/[[source]]', { source: undefined })}
+				class="cft-cta inline-flex h-14 w-full items-center justify-center rounded-md text-base font-bold text-primary-foreground"
+				data-testid="create-room"
+			>
+				{ru.createRoom}
+			</a>
+
 			<form class="w-full" novalidate onsubmit={handleJoin} data-testid="join-form">
 				<div class="relative">
 					<Input
