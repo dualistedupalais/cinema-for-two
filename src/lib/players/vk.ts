@@ -193,6 +193,7 @@ export class VkPlayer implements Player {
 	#bridgeReady = false;
 	#readyForPlayback = false;
 	#pollTimer: ReturnType<typeof setInterval> | null = null;
+	#lastError: PlayerLoadError | null = null;
 	readonly #listeners: ListenerMap = {
 		status: new Set(),
 		play: new Set(),
@@ -238,7 +239,10 @@ export class VkPlayer implements Player {
 		this.#loading = true;
 		this.#readyForPlayback = false;
 		this.#bridgeReady = false;
+		this.#lastError = null;
 		this.#pendingSeek = null;
+		this.#pendingSeekAt = 0;
+		this.#ownSeekTarget = null;
 		this.#seekOrigin = null;
 		this.#lastTick = null;
 		this.#lastDuration = null;
@@ -489,16 +493,20 @@ export class VkPlayer implements Player {
 	#fail(code: string, message: string, recoverable: boolean): PlayerLoadError {
 		const error = new PlayerLoadError(code, message);
 		if (this.#destroyed) return error;
-		if (this.#status === 'error') return error;
+		if (this.#status === 'error') return this.#lastError ?? error;
 		this.#clearInitTimer();
+		this.#stopPolling();
 		this.#loading = false;
 		this.#readyForPlayback = false;
 		this.#bridgeReady = false;
 		this.#awaitingDuration = false;
 		this.#adActive = false;
 		this.#pendingSeek = null;
+		this.#pendingSeekAt = 0;
+		this.#ownSeekTarget = null;
 		this.#seekOrigin = null;
 		this.#lastTick = null;
+		this.#lastError = error;
 		this.#emit('error', { code, message, recoverable });
 		this.#setStatus('error');
 		this.#rejectPending(error);
@@ -553,7 +561,9 @@ export class VkPlayer implements Player {
 				this.#seekOrigin = null;
 				this.#ownSeekTarget = null;
 				this.#emit('seeked', { position });
-				this.#setStatus(this.#vk?.getState() === 'playing' ? 'playing' : 'paused');
+				if (!this.#adActive) {
+					this.#setStatus(this.#vk?.getState() === 'playing' ? 'playing' : 'paused');
+				}
 			}
 		}
 		const duration = this.getDuration();
@@ -698,7 +708,7 @@ export class VkPlayer implements Player {
 		while (performance.now() < deadline) {
 			if (this.#destroyed) throw new Error('VkPlayer is destroyed');
 			if (this.#status === 'error') {
-				throw new PlayerLoadError('vk_not_ready', ru.player.vkInitTimeout);
+				throw this.#lastError ?? new PlayerLoadError('vk_not_ready', ru.player.vkInitTimeout);
 			}
 			if (this.#readyForPlayback && this.#vk) return;
 			await new Promise<void>((resolve) => setTimeout(resolve, 25));
