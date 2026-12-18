@@ -238,10 +238,14 @@
 				disabled
 				aria-label={controller.platformCapabilities?.reason === 'youtube-embed'
 					? ru.player.fullscreenUnavailableYoutubeIos
-					: ru.player.fullscreenUnavailableEmbedIos}
+					: controller.platformCapabilities?.reason === 'vk-embed'
+						? ru.player.fullscreenUnavailableVkIos
+						: ru.player.fullscreenUnavailableEmbedIos}
 				title={controller.platformCapabilities?.reason === 'youtube-embed'
 					? ru.player.fullscreenUnavailableYoutubeIos
-					: ru.player.fullscreenUnavailableEmbedIos}
+					: controller.platformCapabilities?.reason === 'vk-embed'
+						? ru.player.fullscreenUnavailableVkIos
+						: ru.player.fullscreenUnavailableEmbedIos}
 			>
 				<Maximize />
 			</Button>

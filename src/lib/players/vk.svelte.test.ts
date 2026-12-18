@@ -202,8 +202,87 @@ describe('VkPlayer adaptation details', () => {
 	});
 
 	it('rejects play until the widget API is ready', async () => {
-		const { player } = createHarness();
-		await expect(player.play()).rejects.toMatchObject({ code: 'not_ready' });
+		const { player } = createHarness({ initTimeoutMs: 20 });
+		await expect(player.play()).rejects.toMatchObject({ code: 'vk_not_ready' });
+		player.destroy();
+	});
+
+	it('preserves load error code when play is called after failed load', async () => {
+		const { player, load } = createHarness({
+			apiLoader: () => Promise.reject(new Error('blocked')),
+			initTimeoutMs: 1000
+		});
+		await expect(load()).rejects.toMatchObject({ code: 'vk_script_failed' });
+		await expect(player.play()).rejects.toMatchObject({ code: 'vk_script_failed' });
+		player.destroy();
+	});
+
+	it('waits for inited before play and then plays', async () => {
+		const { player, api, load } = createHarness({ emitInited: false, initTimeoutMs: 200 });
+		const loading = load();
+		const playPromise = player.play();
+		await vi.waitFor(() => expect(api.initedEmitted).toBe(true));
+		await loading;
+		await playPromise;
+		expect(api.player.playCalls).toBe(1);
+		player.destroy();
+	});
+
+	it('uses optional postMessage bridge when available', async () => {
+		const postMessage = vi.fn();
+		const { player, api } = createHarness();
+		(
+			api.player as unknown as {
+				postMessage?: (m: unknown) => void;
+				supportsMethod?: (m: string) => boolean;
+			}
+		).postMessage = postMessage;
+		(api.player as unknown as { supportsMethod?: (m: string) => boolean }).supportsMethod = (m) =>
+			['play', 'pause', 'seek', 'getState'].includes(m);
+		// Recreate so attach detects bridge on this instance.
+		player.destroy();
+
+		const api2 = new FakeVkApi();
+		(
+			api2.player as unknown as {
+				postMessage?: (m: unknown) => void;
+				supportsMethod?: (m: string) => boolean;
+			}
+		).postMessage = postMessage;
+		(api2.player as unknown as { supportsMethod?: (m: string) => boolean }).supportsMethod = (m) =>
+			['play', 'pause', 'seek', 'getState'].includes(m);
+		const iframe = document.createElement('iframe');
+		const p2 = new VkPlayer({ api: api2, iframe, initTimeoutMs: 1000 });
+		await p2.load(source);
+		await p2.play();
+		p2.pause();
+		p2.seek(12);
+		expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ method: 'play' }));
+		expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ method: 'pause' }));
+		expect(postMessage).toHaveBeenCalledWith(
+			expect.objectContaining({ method: 'seek', params: { time: 12 } })
+		);
+		p2.destroy();
+	});
+
+	it('does not use postMessage bridge when methods are not supported', async () => {
+		const postMessage = vi.fn();
+		const api = new FakeVkApi();
+		(
+			api.player as unknown as {
+				postMessage?: (m: unknown) => void;
+				supportsMethod?: (m: string) => boolean;
+			}
+		).postMessage = postMessage;
+		(api.player as unknown as { supportsMethod?: (m: string) => boolean }).supportsMethod = () =>
+			false;
+		const iframe = document.createElement('iframe');
+		const player = new VkPlayer({ api, iframe, initTimeoutMs: 1000 });
+		await player.load(source);
+		await player.play();
+		player.pause();
+		player.seek(5);
+		expect(postMessage).not.toHaveBeenCalled();
 		player.destroy();
 	});
 
@@ -505,5 +584,46 @@ describe('VkPlayer adaptation details', () => {
 		expect(api.player.destroyed).toBe(true);
 		api.player.emit('started');
 		expect(statuses).toBe(0);
+	});
+
+	it('exposes VK capabilities without claiming iOS native fullscreen/PiP', () => {
+		const { player } = createHarness();
+		const caps = player.getPlatformCapabilities?.();
+		expect(caps).toBeTruthy();
+		expect(caps?.pipMode).toBe('none');
+		if (caps?.fullscreenMode === 'none') {
+			expect(caps.reason).toBe('vk-embed');
+		}
+		player.destroy();
+	});
+
+	it('polling fallback reconciles play/pause when widget events are missing', async () => {
+		vi.useFakeTimers();
+		try {
+			const { player, api, load } = createHarness();
+			await load();
+			let plays = 0;
+			let pauses = 0;
+			player.on('play', () => {
+				plays += 1;
+			});
+			player.on('pause', () => {
+				pauses += 1;
+			});
+
+			api.player.state = 'playing';
+			await vi.advanceTimersByTimeAsync(1100);
+			expect(player.getStatus()).toBe('playing');
+			expect(plays).toBe(1);
+
+			api.player.state = 'paused';
+			api.player.time = 10;
+			await vi.advanceTimersByTimeAsync(1100);
+			expect(player.getStatus()).toBe('paused');
+			expect(pauses).toBe(1);
+			player.destroy();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

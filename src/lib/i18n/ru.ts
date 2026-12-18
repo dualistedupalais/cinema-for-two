@@ -203,6 +203,7 @@ export const ru = {
 			'На iPhone YouTube работает только во встроенном плеере YouTube',
 		fullscreenUnavailableEmbedIos:
 			'На iPhone полноэкранный режим этого встроенного плеера недоступен из приложения',
+		fullscreenUnavailableVkIos: 'На iPhone полноэкранный режим VK-видео недоступен из приложения',
 		pip: 'Картинка в картинке',
 		pipExit: 'Выключить картинку в картинке',
 		exitFullscreen: 'Выйти из полноэкранного режима',
