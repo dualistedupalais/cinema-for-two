@@ -191,4 +191,26 @@ describe('PlayerControls', () => {
 		});
 		expect(screen.getByTestId('player-pip').query()).toBeNull();
 	});
+
+	it('shows disabled fullscreen hint for YouTube embed on iOS', async () => {
+		const screen = await render(PlayerControls, {
+			controller: makeController({
+				platformCapabilities: {
+					canNativeFullscreen: false,
+					canPip: false,
+					fullscreenMode: 'none',
+					pipMode: 'none',
+					reason: 'youtube-embed'
+				}
+			}),
+			fullscreen: makeFullscreen()
+		});
+
+		const button = screen
+			.getByTestId('player-fullscreen-unavailable')
+			.element() as HTMLButtonElement;
+		expect(button.disabled).toBe(true);
+		expect(button.getAttribute('title')).toBe(ru.player.fullscreenUnavailableYoutubeIos);
+		expect(screen.getByTestId('player-fullscreen').query()).toBeNull();
+	});
 });

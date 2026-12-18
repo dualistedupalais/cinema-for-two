@@ -230,6 +230,21 @@
 					<Maximize />
 				{/if}
 			</Button>
+		{:else if controller.platformCapabilities?.reason === 'youtube-embed' || controller.platformCapabilities?.reason === 'vk-embed' || controller.platformCapabilities?.reason === 'ios-iframe'}
+			<Button
+				variant="ghost"
+				size="icon-lg"
+				data-testid="player-fullscreen-unavailable"
+				disabled
+				aria-label={controller.platformCapabilities?.reason === 'youtube-embed'
+					? ru.player.fullscreenUnavailableYoutubeIos
+					: ru.player.fullscreenUnavailableEmbedIos}
+				title={controller.platformCapabilities?.reason === 'youtube-embed'
+					? ru.player.fullscreenUnavailableYoutubeIos
+					: ru.player.fullscreenUnavailableEmbedIos}
+			>
+				<Maximize />
+			</Button>
 		{/if}
 	</div>
 </div>

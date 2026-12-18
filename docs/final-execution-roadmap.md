@@ -48,8 +48,8 @@
 | U5.6 | `agent/u5-6-chat-copy` | Чат: убрать текст «500 символов» | U5.4 | DONE (PR #51) |
 | U5.7 | `agent/u5-7-room-header-source` | Шапка комнаты: название видео + код комнаты | U5.3 | DONE (PR #52) |
 | IOS-1 | `agent/ios-1-fullscreen-pip-contract` | iOS fullscreen/PiP: capability layer + platform contract | U5.5 | DONE (#53) |
-| IOS-2 | `agent/ios-2-local-video-pip` | iOS local HTMLVideo: native fullscreen + PiP/custom controls | IOS-1 | IN PROGRESS (PR #54) |
-| IOS-3 | `agent/ios-3-youtube-embed-fallback` | iOS YouTube: embed fallback + честный UX fullscreen/PiP | IOS-1 | TODO |
+| IOS-2 | `agent/ios-2-local-video-pip` | iOS local HTMLVideo: native fullscreen + PiP/custom controls | IOS-1 | DONE (#54) |
+| IOS-3 | `agent/ios-3-youtube-embed-fallback` | iOS YouTube: embed fallback + честный UX fullscreen/PiP | IOS-1 | IN PROGRESS (PR TBD) |
 | IOS-4 | `agent/ios-4-vk-stable-fallback` | VK: стабильный playback + postMessage control plane (без ложного PiP) | IOS-1 | TODO |
 | IOS-5 | `agent/ios-5-tests-docs-pip` | Тесты/доки/матрица ручной проверки iOS fullscreen/PiP | IOS-2, IOS-3, IOS-4 | TODO |
 

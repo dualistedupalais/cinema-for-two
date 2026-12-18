@@ -199,6 +199,10 @@ export const ru = {
 		mute: 'Выключить звук',
 		unmute: 'Включить звук',
 		fullscreen: 'На весь экран',
+		fullscreenUnavailableYoutubeIos:
+			'На iPhone YouTube работает только во встроенном плеере YouTube',
+		fullscreenUnavailableEmbedIos:
+			'На iPhone полноэкранный режим этого встроенного плеера недоступен из приложения',
 		pip: 'Картинка в картинке',
 		pipExit: 'Выключить картинку в картинке',
 		exitFullscreen: 'Выйти из полноэкранного режима',
