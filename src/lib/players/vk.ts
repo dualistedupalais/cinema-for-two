@@ -17,6 +17,12 @@ import {
 } from './config';
 import { PlayerLoadError } from './errors';
 
+interface VkBridgeMessage {
+	method: string;
+	params?: unknown;
+	callback?: string;
+}
+
 /** Official widget endpoints (dev.vk.ru/en/widgets/video). */
 export const VK_SCRIPT_URL = 'https://vk.ru/js/api/videoplayer.js';
 export const VK_EMBED_URL = 'https://vk.ru/video_ext.php';
@@ -58,6 +64,9 @@ export interface VkPlayerApi {
 	on(event: string, listener: VkEventListener): void;
 	off(event: string, listener: VkEventListener): void;
 	destroy(): void;
+	/** Optional postMessage bridge support (feature-detected). */
+	supportsMethod?(method: string): boolean;
+	postMessage?(message: VkBridgeMessage): void;
 }
 
 export interface VkApi {
@@ -181,6 +190,9 @@ export class VkPlayer implements Player {
 	#pendingLoad: PendingLoad | null = null;
 	#initTimer: ReturnType<typeof setTimeout> | null = null;
 	#loadGeneration = 0;
+	#bridgeReady = false;
+	#readyForPlayback = false;
+	#pollTimer: ReturnType<typeof setInterval> | null = null;
 	readonly #listeners: ListenerMap = {
 		status: new Set(),
 		play: new Set(),
@@ -223,6 +235,8 @@ export class VkPlayer implements Player {
 		this.#loadGeneration += 1;
 		const generation = this.#loadGeneration;
 		this.#loading = true;
+		this.#readyForPlayback = false;
+		this.#bridgeReady = false;
 		this.#pendingSeek = null;
 		this.#seekOrigin = null;
 		this.#lastTick = null;
@@ -253,6 +267,8 @@ export class VkPlayer implements Player {
 		try {
 			this.#vk = api.VideoPlayer(this.#iframe);
 			this.#bind();
+			this.#bridgeReady = this.#detectBridge(this.#vk);
+			this.#startPolling();
 			// `inited` can fire before the listener exists; probe unconditionally.
 			// `#onInited` itself handles a still-zero duration (waits for it), and a
 			// guarded microtask lets a synchronous superseding load win.
@@ -268,16 +284,18 @@ export class VkPlayer implements Player {
 		}
 	}
 
-	play(): Promise<void> {
-		if (this.#destroyed) return Promise.reject(new Error('VkPlayer is destroyed'));
+	async play(): Promise<void> {
+		if (this.#destroyed) throw new Error('VkPlayer is destroyed');
+		await this.#waitUntilReadyForPlayback();
 		const vk = this.#vk;
-		if (!vk) return Promise.reject(new PlayerLoadError('not_ready', 'VK player is not ready'));
+		if (!vk) throw new PlayerLoadError('not_ready', 'VK player is not ready');
+		this.#postBridge('play');
 		vk.play();
-		return Promise.resolve();
 	}
 
 	pause(): void {
 		if (this.#destroyed) return;
+		this.#postBridge('pause');
 		this.#vk?.pause();
 	}
 
@@ -292,6 +310,7 @@ export class VkPlayer implements Player {
 		this.#ownSeekTarget = target;
 		this.#lastTick = null;
 		// The API may not be ready yet; #finishLoad applies the pending target then.
+		this.#postBridge('seek', { time: target });
 		this.#vk?.seek(target);
 	}
 
@@ -353,6 +372,7 @@ export class VkPlayer implements Player {
 		if (this.#destroyed) return;
 		this.#destroyed = true;
 		this.#clearInitTimer();
+		this.#stopPolling();
 		this.#teardownApi();
 		this.#rejectPending(new PlayerLoadError('player_destroyed', 'Player destroyed'));
 		for (const listeners of Object.values(this.#listeners)) listeners.clear();
@@ -443,6 +463,8 @@ export class VkPlayer implements Player {
 		this.#boundEvents = [];
 		vk.destroy();
 		this.#vk = null;
+		this.#bridgeReady = false;
+		this.#readyForPlayback = false;
 	}
 
 	#finishLoad(): void {
@@ -451,12 +473,16 @@ export class VkPlayer implements Player {
 		this.#clearInitTimer();
 		this.#awaitingDuration = false;
 		this.#loading = false;
+		this.#readyForPlayback = true;
 		this.#lastDuration = duration;
 		this.#lastTick = null;
 		this.#emit('duration', { duration });
 		this.#setStatus('ready');
 		this.#resolvePending();
-		if (this.#pendingSeek !== null) this.#vk?.seek(this.#pendingSeek);
+		if (this.#pendingSeek !== null) {
+			this.#postBridge('seek', { time: this.#pendingSeek });
+			this.#vk?.seek(this.#pendingSeek);
+		}
 	}
 
 	#fail(code: string, message: string, recoverable: boolean): PlayerLoadError {
@@ -465,6 +491,8 @@ export class VkPlayer implements Player {
 		if (this.#status === 'error') return error;
 		this.#clearInitTimer();
 		this.#loading = false;
+		this.#readyForPlayback = false;
+		this.#bridgeReady = false;
 		this.#awaitingDuration = false;
 		this.#adActive = false;
 		this.#pendingSeek = null;
@@ -638,4 +666,81 @@ export class VkPlayer implements Player {
 		if (this.#destroyed) return;
 		this.#fail('vk_playback_error', ru.player.vkPlaybackError, true);
 	};
+
+	#detectBridge(vk: VkPlayerApi): boolean {
+		if (typeof vk.postMessage !== 'function') return false;
+		if (typeof vk.supportsMethod === 'function') {
+			return (
+				vk.supportsMethod('play') ||
+				vk.supportsMethod('pause') ||
+				vk.supportsMethod('seek') ||
+				vk.supportsMethod('getState')
+			);
+		}
+		return false;
+	}
+
+	#postBridge(method: string, params?: unknown): void {
+		if (!this.#bridgeReady || !this.#vk?.postMessage) return;
+		try {
+			const payload: VkBridgeMessage = { method };
+			if (params !== undefined) payload.params = params;
+			this.#vk.postMessage(payload);
+		} catch {
+			// Bridge is best-effort; JS API path remains the source of control.
+		}
+	}
+
+	async #waitUntilReadyForPlayback(): Promise<void> {
+		if (this.#readyForPlayback && this.#vk) return;
+		const deadline = performance.now() + this.#initTimeoutMs;
+		while (performance.now() < deadline) {
+			if (this.#destroyed) throw new Error('VkPlayer is destroyed');
+			if (this.#status === 'error') {
+				throw new PlayerLoadError('vk_not_ready', ru.player.vkInitTimeout);
+			}
+			if (this.#readyForPlayback && this.#vk) return;
+			await new Promise<void>((resolve) => setTimeout(resolve, 25));
+		}
+		throw new PlayerLoadError('vk_not_ready', ru.player.vkInitTimeout);
+	}
+
+	#startPolling(): void {
+		this.#stopPolling();
+		this.#pollTimer = setInterval(() => this.#poll(), 1000);
+	}
+
+	#stopPolling(): void {
+		if (this.#pollTimer === null) return;
+		clearInterval(this.#pollTimer);
+		this.#pollTimer = null;
+	}
+
+	#poll(): void {
+		if (this.#destroyed || !this.#vk) return;
+		if (this.#loading) {
+			if (this.#awaitingDuration && this.getDuration() !== null) this.#finishLoad();
+			return;
+		}
+		if (this.#status === 'error') return;
+
+		// Reconcile position/duration/seek confirmation (fallback when timeupdate is missing).
+		this.#onTimeUpdate();
+		if (this.#isInactive() || this.#adActive || this.#pendingSeek !== null) return;
+
+		const state = this.#vk.getState();
+		if (state === 'playing' && this.#status !== 'playing' && this.#status !== 'ended') {
+			this.#markPositionDiscontinuity();
+			this.#setStatus('playing');
+			this.#emit('play', undefined);
+			return;
+		}
+		if (state === 'paused' && this.#status === 'playing') {
+			this.#markPositionDiscontinuity();
+			const duration = this.getDuration();
+			const atEnd = duration !== null && this.getPosition() >= duration - PLAYER_END_TOLERANCE_SEC;
+			this.#setStatus('paused');
+			if (!atEnd) this.#emit('pause', undefined);
+		}
+	}
 }

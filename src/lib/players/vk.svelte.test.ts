@@ -202,9 +202,57 @@ describe('VkPlayer adaptation details', () => {
 	});
 
 	it('rejects play until the widget API is ready', async () => {
-		const { player } = createHarness();
-		await expect(player.play()).rejects.toMatchObject({ code: 'not_ready' });
+		const { player } = createHarness({ initTimeoutMs: 20 });
+		await expect(player.play()).rejects.toMatchObject({ code: 'vk_not_ready' });
 		player.destroy();
+	});
+
+	it('waits for inited before play and then plays', async () => {
+		const { player, api, load } = createHarness({ emitInited: false, initTimeoutMs: 200 });
+		const loading = load();
+		const playPromise = player.play();
+		await vi.waitFor(() => expect(api.initedEmitted).toBe(true));
+		await loading;
+		await playPromise;
+		expect(api.player.playCalls).toBe(1);
+		player.destroy();
+	});
+
+	it('uses optional postMessage bridge when available', async () => {
+		const postMessage = vi.fn();
+		const { player, api } = createHarness();
+		(
+			api.player as unknown as {
+				postMessage?: (m: unknown) => void;
+				supportsMethod?: (m: string) => boolean;
+			}
+		).postMessage = postMessage;
+		(api.player as unknown as { supportsMethod?: (m: string) => boolean }).supportsMethod = (m) =>
+			['play', 'pause', 'seek', 'getState'].includes(m);
+		// Recreate so attach detects bridge on this instance.
+		player.destroy();
+
+		const api2 = new FakeVkApi();
+		(
+			api2.player as unknown as {
+				postMessage?: (m: unknown) => void;
+				supportsMethod?: (m: string) => boolean;
+			}
+		).postMessage = postMessage;
+		(api2.player as unknown as { supportsMethod?: (m: string) => boolean }).supportsMethod = (m) =>
+			['play', 'pause', 'seek', 'getState'].includes(m);
+		const iframe = document.createElement('iframe');
+		const p2 = new VkPlayer({ api: api2, iframe, initTimeoutMs: 1000 });
+		await p2.load(source);
+		await p2.play();
+		p2.pause();
+		p2.seek(12);
+		expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ method: 'play' }));
+		expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ method: 'pause' }));
+		expect(postMessage).toHaveBeenCalledWith(
+			expect.objectContaining({ method: 'seek', params: { time: 12 } })
+		);
+		p2.destroy();
 	});
 
 	it('times out when the script neither loads nor fails', async () => {
@@ -505,5 +553,16 @@ describe('VkPlayer adaptation details', () => {
 		expect(api.player.destroyed).toBe(true);
 		api.player.emit('started');
 		expect(statuses).toBe(0);
+	});
+
+	it('exposes VK capabilities without claiming iOS native fullscreen/PiP', () => {
+		const { player } = createHarness();
+		const caps = player.getPlatformCapabilities?.();
+		expect(caps).toBeTruthy();
+		expect(caps?.pipMode).toBe('none');
+		if (caps?.fullscreenMode === 'none') {
+			expect(caps.reason).toBe('vk-embed');
+		}
+		player.destroy();
 	});
 });
