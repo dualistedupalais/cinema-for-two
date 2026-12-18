@@ -77,42 +77,18 @@
 		</h1>
 
 		<div class="flex w-full flex-col gap-3.5">
-			<div
-				class="cft-surface flex w-full flex-col gap-3 rounded-2xl p-4"
-				data-testid="home-profile"
-			>
-				<div class="flex items-center justify-between gap-3">
-					<p class="text-sm font-semibold text-muted-foreground">{ru.room.nicknameLabel}</p>
-					<button
-						type="button"
-						class="text-sm font-medium text-primary underline-offset-4 hover:underline"
-						data-testid="change-name"
-						onclick={startNameEdit}
-					>
-						{ru.home.changeName}
-					</button>
-				</div>
-				{#if nameEditing || !nickname.trim()}
-					<Input
-						id="home-nickname"
-						data-testid="home-nickname-input"
-						class="h-12 rounded-xl text-base"
-						bind:ref={nameInput}
-						bind:value={nickname}
-						autocomplete="nickname"
-						maxlength={32}
-						placeholder={ru.room.nicknamePlaceholder}
-						aria-label={ru.room.nicknameLabel}
-						onblur={() => {
-							saveName();
-							nameEditing = false;
-						}}
-						oninput={saveName}
-					/>
-				{:else}
-					<p class="text-base font-medium" data-testid="home-nickname-value">{nickname}</p>
-				{/if}
-			</div>
+			<Input
+				id="home-nickname"
+				data-testid="home-nickname-input"
+				class="h-12 rounded-xl text-base"
+				bind:value={nickname}
+				autocomplete="nickname"
+				maxlength={32}
+				placeholder={ru.room.nicknamePlaceholder}
+				aria-label={ru.room.nicknameLabel}
+				oninput={saveName}
+				onblur={saveName}
+			/>
 
 			<a
 				href={resolve('/new/[[source]]', { source: undefined })}
