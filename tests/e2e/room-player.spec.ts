@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, devices, type Browser, type Page } from '@playwright/test';
 
 const ONLINE_TIMEOUT = 20_000;
 const SAMPLE_MP4 = resolve(process.cwd(), 'tests/e2e/fixtures/sample.mp4');
@@ -241,6 +241,22 @@ test.describe('room player', () => {
 		} finally {
 			await host.context.close();
 			await guest.context.close();
+		}
+	});
+
+	test('fullscreen toggle is unavailable for YouTube on an iPhone profile', async ({ browser }) => {
+		const { userAgent, viewport, deviceScaleFactor } = devices['iPhone 13'];
+		const context = await browser.newContext({ userAgent, viewport, deviceScaleFactor });
+		const page = await context.newPage();
+		try {
+			await createRoom(page, 'Хозяин');
+			await publishYoutube(page);
+			await expect(page.getByTestId('player-fullscreen-unavailable')).toBeVisible({
+				timeout: ONLINE_TIMEOUT
+			});
+			await expect(page.getByTestId('player-fullscreen')).toHaveCount(0);
+		} finally {
+			await context.close();
 		}
 	});
 

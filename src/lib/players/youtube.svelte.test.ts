@@ -443,14 +443,17 @@ describe('YouTubePlayer adaptation details', () => {
 		expect(statuses).toBe(0);
 	});
 
-	it('exposes platform capabilities without claiming iOS iframe fullscreen/PiP', () => {
+	it('exposes platform capabilities without claiming native iframe fullscreen/PiP', () => {
 		const { player } = createHarness();
 		const caps = player.getPlatformCapabilities?.();
-		expect(caps).toBeTruthy();
-		expect(caps?.pipMode).toBe('none');
-		if (caps?.fullscreenMode === 'none') {
-			expect(caps.reason).toBe('youtube-embed');
-		}
+		expect(caps).toMatchObject({
+			canNativeFullscreen: false,
+			canPip: false,
+			pipMode: 'none',
+			reason: 'youtube-embed'
+		});
+		// Desktop keeps CSS stage fullscreen; iOS must not claim fullscreen.
+		expect(['none', 'css']).toContain(caps?.fullscreenMode);
 		player.destroy();
 	});
 });

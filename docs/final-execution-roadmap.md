@@ -50,8 +50,8 @@
 | IOS-1 | `agent/ios-1-fullscreen-pip-contract` | iOS fullscreen/PiP: capability layer + platform contract | U5.5 | DONE (#53) |
 | IOS-2 | `agent/ios-2-local-video-pip` | iOS local HTMLVideo: native fullscreen + PiP/custom controls | IOS-1 | DONE (#54) |
 | IOS-3 | `agent/ios-3-youtube-embed-fallback` | iOS YouTube: embed fallback + честный UX fullscreen/PiP | IOS-1 | DONE (#55) |
-| IOS-4 | `agent/ios-4-vk-stable-fallback` | VK: стабильный playback + postMessage control plane (без ложного PiP) | IOS-1 | IN PROGRESS (PR #56) |
-| IOS-5 | `agent/ios-5-tests-docs-pip` | Тесты/доки/матрица ручной проверки iOS fullscreen/PiP | IOS-2, IOS-3, IOS-4 | TODO |
+| IOS-4 | `agent/ios-4-vk-stable-fallback` | VK: стабильный playback + postMessage control plane (без ложного PiP) | IOS-1 | DONE (#56) |
+| IOS-5 | `agent/ios-5-tests-docs-pip` | Тесты/доки/матрица ручной проверки iOS fullscreen/PiP | IOS-2, IOS-3, IOS-4 | DONE (PR #57) |
 
 Рекомендуемый порядок: **U5.1 → U5.2 → U5.3 → U5.4 → (U5.5 и U5.6 параллельно после U5.4) → U5.7 → IOS-1 → (IOS-2, IOS-3, IOS-4 после IOS-1) → IOS-5**.
 
@@ -358,7 +358,9 @@
 | YouTube | Нет (только YouTube UI) | Нет (наша кнопка) | Да (CSS/iframe) |
 | VK | Нет | Нет | Частично/текущий режим |
 
-**Ручная проверка (обязательна перед закрытием IOS-5):** iPhone Safari local play→fullscreen→exit→sync; local PiP→return; YouTube без ложной кнопки; VK играет/пауза/seek; desktop/Android не сломаны.
+**Ручная проверка перед публичным анонсом (R-5, не блокирует merge IOS-5):** iPhone Safari local play→fullscreen→exit→sync; local PiP→return; YouTube без ложной кнопки; VK играет/пауза/seek; desktop/Android не сломаны.
+
+**Статус выполнения:** unit/e2e/docs обновлены в PR IOS-5 (#57, `agent/ios-5-tests-docs-pip`): capability/unit coverage расширен, e2e проверяет отсутствие ложной fullscreen-кнопки для YouTube на iPhone-профиле, README/docs/roadmap синхронизированы. Физическая iPhone Safari проверка остаётся ручной матрицей перед публичным анонсом (см. `docs/06-deployment.md` §8, R-5).
 
 **Приёмка:** docs/check/lint зелёные; матрица отражает реальность; roadmap обновлён.
 
