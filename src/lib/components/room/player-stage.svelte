@@ -102,7 +102,7 @@
 	$effect(() => {
 		const caps = controller.platformCapabilities;
 		const adapter = controller.adapter;
-		if (caps.fullscreenMode === 'native' && adapter?.onFullscreenChange) {
+		if (caps?.fullscreenMode === 'native' && adapter?.onFullscreenChange) {
 			fullscreen.bindAdapter(adapter);
 			return () => fullscreen.bindAdapter(null);
 		}
