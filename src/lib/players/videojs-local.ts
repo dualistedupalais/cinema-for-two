@@ -3,8 +3,15 @@ import '@videojs/html/ui/container';
 import type { VideoPlayerElement } from '@videojs/html/video';
 import { ru } from '../i18n/ru';
 import { PlayerLoadError } from './errors';
-import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '../ports/player';
+import type {
+	Player,
+	PlayerCapabilities,
+	PlayerEventMap,
+	PlayerPlatformCapabilities,
+	PlayerStatus
+} from '../ports/player';
 import type { VideoSource } from '../protocol/schemas';
+import { getPlatformCapabilities } from './capabilities';
 
 /** docs/04-players.md §2: native HTML video supports every playback feature. */
 export const VIDEOJS_LOCAL_CAPABILITIES: PlayerCapabilities = {
@@ -44,6 +51,7 @@ export class VideoJsLocalPlayer implements Player {
 	readonly element: VideoPlayerElement;
 
 	#video: HTMLVideoElement;
+	#platformCapabilities: PlayerPlatformCapabilities;
 	#status: PlayerStatus = 'idle';
 	#blobUrl: string | null = null;
 	#destroyed = false;
@@ -87,6 +95,7 @@ export class VideoJsLocalPlayer implements Player {
 
 		this.element = root;
 		this.#video = video;
+		this.#platformCapabilities = getPlatformCapabilities('local_mp4', video);
 		this.#nativeHandlers = [
 			['play', this.#onPlay],
 			['playing', this.#onPlaying],
@@ -219,6 +228,14 @@ export class VideoJsLocalPlayer implements Player {
 
 	getStatus(): PlayerStatus {
 		return this.#status;
+	}
+
+	getPlatformCapabilities(): PlayerPlatformCapabilities {
+		return this.#platformCapabilities;
+	}
+
+	getCapabilities(): PlayerPlatformCapabilities {
+		return this.#platformCapabilities;
 	}
 
 	on<K extends keyof PlayerEventMap>(

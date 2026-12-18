@@ -1,7 +1,14 @@
 import '@videojs/html/media/youtube-video';
 import type { YouTubeSource } from '@videojs/youtube-video';
 import { ru } from '../i18n/ru';
-import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '../ports/player';
+import type {
+	Player,
+	PlayerCapabilities,
+	PlayerEventMap,
+	PlayerPlatformCapabilities,
+	PlayerStatus
+} from '../ports/player';
+import { getPlatformCapabilities } from './capabilities';
 import { isNotAllowedError } from '../protocol/guards';
 import type { VideoSource } from '../protocol/schemas';
 import {
@@ -333,6 +340,14 @@ export class YouTubePlayer implements Player {
 
 	getStatus(): PlayerStatus {
 		return this.#status;
+	}
+
+	getPlatformCapabilities(): PlayerPlatformCapabilities {
+		return getPlatformCapabilities('youtube');
+	}
+
+	getCapabilities(): PlayerPlatformCapabilities {
+		return getPlatformCapabilities('youtube');
 	}
 
 	on<K extends keyof PlayerEventMap>(

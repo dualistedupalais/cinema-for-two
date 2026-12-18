@@ -1,5 +1,5 @@
 import type { Clock, ClockCanceller } from '../ports/clock';
-import type { Player, PlayerStatus } from '../ports/player';
+import type { Player, PlayerPlatformCapabilities, PlayerStatus } from '../ports/player';
 import type { Unsubscribe } from '../ports/transport';
 import { positionAt } from '../protocol/position';
 import type { FileStatus, PresencePlayerStatus, VideoSource } from '../protocol/schemas';
@@ -42,6 +42,12 @@ export class RoomMediaController {
 	durationSec = $state<number | null>(null);
 	volume = $state(1);
 	muted = $state(false);
+	platformCapabilities = $state<PlayerPlatformCapabilities>({
+		canNativeFullscreen: false,
+		canPip: false,
+		fullscreenMode: 'css',
+		pipMode: 'none'
+	});
 	readonly localFile: LocalFileFlow;
 
 	readonly #session: RoomSession;
@@ -140,6 +146,12 @@ export class RoomMediaController {
 		this.adapterError = null;
 		this.adapterErrorMessage = null;
 		this.playBlocked = false;
+		this.platformCapabilities = {
+			canNativeFullscreen: false,
+			canPip: false,
+			fullscreenMode: 'css',
+			pipMode: 'none'
+		};
 	}
 
 	/**
@@ -283,6 +295,8 @@ export class RoomMediaController {
 		this.adapterError = null;
 		this.adapterErrorMessage = null;
 		this.playBlocked = false;
+		this.platformCapabilities =
+			next.getPlatformCapabilities?.() ?? next.getCapabilities?.() ?? this.platformCapabilities;
 		// Listeners belong to the adapter being replaced, not to this controller.
 		for (const unsubscribe of this.#unsubscribers.splice(0)) unsubscribe();
 		// Subscribe before handing the adapter over: `setPlayer` reloads the source

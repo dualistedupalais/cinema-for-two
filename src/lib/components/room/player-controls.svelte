@@ -29,6 +29,7 @@
 			| 'seekTo'
 			| 'setVolume'
 			| 'toggleMuted'
+			| 'platformCapabilities'
 		>;
 		fullscreen: Pick<FullscreenController, 'active' | 'toggle'>;
 		chatOpen?: boolean;
@@ -178,19 +179,21 @@
 			aria-label={ru.player.volume}
 			oninput={(event) => controller.setVolume(Number(event.currentTarget.value))}
 		/>
-		<Button
-			variant="ghost"
-			size="icon-lg"
-			data-testid="player-fullscreen"
-			aria-pressed={fullscreen.active}
-			aria-label={fullscreen.active ? ru.player.exitFullscreen : ru.player.fullscreen}
-			onclick={() => void fullscreen.toggle()}
-		>
-			{#if fullscreen.active}
-				<Minimize />
-			{:else}
-				<Maximize />
-			{/if}
-		</Button>
+		{#if controller.platformCapabilities?.fullscreenMode !== 'none'}
+			<Button
+				variant="ghost"
+				size="icon-lg"
+				data-testid="player-fullscreen"
+				aria-pressed={fullscreen.active}
+				aria-label={fullscreen.active ? ru.player.exitFullscreen : ru.player.fullscreen}
+				onclick={() => void fullscreen.toggle()}
+			>
+				{#if fullscreen.active}
+					<Minimize />
+				{:else}
+					<Maximize />
+				{/if}
+			</Button>
+		{/if}
 	</div>
 </div>
