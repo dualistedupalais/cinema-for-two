@@ -40,7 +40,7 @@ npm run verify        # по запросу: check + lint + test:unit + test:soa
 npm run verify:full   # по запросу: + test:db (pgTAP) + test:integration + test:e2e (Playwright)
 ```
 
-По умолчанию агент делает только `check` и `lint` — один раз в конце задачи; тесты, сборку и полный `verify:full` гоняет CI и запускает человек по просьбе (`AGENTS.md` §2, §9).
+Проверки (check/lint/test/build/verify/e2e) запускаются локально (`AGENTS.md` §2, §9).
 
 ## Карта документации
 
@@ -69,7 +69,7 @@ npm run verify:full   # по запросу: + test:db (pgTAP) + test:integratio
 
 | Модуль | Статус |
 |---|---|
-| Каркас, CI, quality gates | ✅ SvelteKit (SPA), Tailwind 4 + shadcn-svelte, Vitest, Playwright, i18n, module boundaries, docs links; CI `verify`; защита ветки `main` |
+| Каркас, quality gates | ✅ SvelteKit (SPA), Tailwind 4 + shadcn-svelte, Vitest, Playwright, i18n, module boundaries, docs links; проверки запускаются локально |
 | БД, RPC, RLS, Realtime-политики | ✅ схема, RPC, private Realtime, `prune_stale`, pg_cron, pgTAP + integration; локальный `verify:full` зелёный; применение к prod выполнено (миграции `20261215120000_close_room`, `20261216120000_shared_queue`) |
 | `protocol` (типы, схемы, `positionAt`) | ✅ Zod-схемы источников/состояния (включая общую очередь `queue`, ≤ 20)/команд (включая `queue_add`/`queue_remove`/`queue_play_next`)/presence/чата/RPC, безопасные парсеры, `positionAt`, unit-тесты, `PROTOCOL_VERSION = 2` |
 | `ports` (Clock, Player, Transport) | ✅ контракты без реализации; `sync` общается с миром только через них |

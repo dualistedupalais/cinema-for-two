@@ -10,12 +10,12 @@
 | БД | pgTAP (`supabase test db`) | RLS, RPC, валидация, TTL, `claim_host`, политики `realtime.messages` | `npm run test:db` | `supabase/tests/*.sql` |
 | Компоненты (по необходимости) | Vitest Browser + `vitest-browser-svelte` (Playwright/Chromium) | Критичные интерактивные компоненты; с T4.2 — плеер комнаты, MP4-панель, выбор источника, `readMediaDuration`, `FullscreenController` | `npm run test:unit` | `src/**/*.svelte.{test,spec}.ts`, `src/**/*.svelte.{test,spec}.js` |
 | E2E | Playwright | Продуктовые сценарии с несколькими контекстами | `npm run test:e2e` | `tests/e2e/*.spec.ts` |
-| Soak | Vitest + `vitest.soak.config.ts` (`tests/soak/**`) | Дрейф за 10 минут виртуального времени: 2 реальных `SyncEngine`, `FakePlayer` с дрейфом часов ±200 ppm, `FakeTransport` с задержкой 20–300 мс, потерями 2 % и перестановкой 4 % | `npm run test:soak` (входит в `verify`, а значит и в CI job `verify`) | `tests/soak/` |
+| Soak | Vitest + `vitest.soak.config.ts` (`tests/soak/**`) | Дрейф за 10 минут виртуального времени: 2 реальных `SyncEngine`, `FakePlayer` с дрейфом часов ±200 ppm, `FakeTransport` с задержкой 20–300 мс, потерями 2 % и перестановкой 4 % | `npm run test:soak` (входит в `verify`) | `tests/soak/` |
 | Ручная матрица | чек-лист | Реальные браузеры и устройства; по желанию перед анонсом, merge не блокирует | — | `docs/06-deployment.md` §8 |
 
 `npm run verify` = `check` + `lint` + `test:unit` + `test:soak` + `build` + `check:bundle` (production-бандл не должен содержать `FakePlayer`/`FakeTransport`/`__cft`). `npm run verify:full` = `verify` + `test:db` + `test:integration` + `test:e2e`. `npm run docs:links` checks relative links and anchors in repository Markdown.
 
-**Когда что запускается.** По умолчанию агент делает один статический прогон в конце задачи: `npm run check` + `npm run lint`. Эти команды — `test:unit`, `test:db`, `test:integration`, `test:e2e`, `test:soak`, `build`, `verify`, `verify:full`, `docs:links`, а также `vite dev`/preview, Playwright/Puppeteer, браузер и одноразовые скрипты (`/tmp/probe/*`) — только по прямой просьбе пользователя («прогони тесты», «проверь вёрстку в браузере»). Источник истины по тестам — CI на PR: job `verify` гоняет `npm run verify` + `npm run docs:links`, job `full` — `test:db`, `test:integration`, `test:e2e`.
+**Когда что запускается.** Проверки запускаются локально. Минимум — `npm run check` + `npm run lint`; при затрагивании логики/БД/UI/плееров — также `test:unit`, `test:db`, `test:integration`, `test:e2e`, `test:soak`, `build`, `verify`, `verify:full`, `docs:links` по необходимости.
 
 ## 2. Правила
 
@@ -111,8 +111,8 @@
 |---|---|---|
 | R-1 | p95 расхождения ≤ 0.5 с (MP4/YouTube), ≤ 2 с (VK) за 10 мин | `test:soak` — измерено: p50 ≈ 0.000, p95 ≈ 0.002 с, p99 ≤ 1 с |
 | R-2 | Восстановление после обрыва ≤ 5 с | e2e №6: `sync-accuracy.spec.ts`, реальный обрыв 20 с |
-| R-3 | Все сценарии e2e зелёные в CI (Chromium); smoke на Firefox и WebKit | CI гоняет полный набор в трёх проектах (`chromium`, `firefox`, `webkit`); фактически 141/141 |
-| R-4 | pgTAP зелёный; `get_advisors` (security) без критичных замечаний | CI + Supabase MCP |
+| R-3 | Все сценарии e2e зелёные локально (Chromium/Firefox/WebKit по конфигу Playwright) | локальный прогон `npm run test:e2e` |
+| R-4 | pgTAP зелёный; `get_advisors` (security) без критичных замечаний | локальный `test:db` + Supabase MCP |
 | R-5 | Ручная матрица физических устройств проверена или residual risk принят владельцем перед анонсом (merge не блокирует) | `06-deployment.md` §8 |
 | R-6 | Токен комнаты не попадает в console/logs/telemetry (проверено аудитом); no external telemetry | T5.4 |
 | R-7 | CSP без нарушений на основных сценариях | enforced CSP из `sveltekit({ csp })`; e2e слушает console и падает на CSP-нарушении |

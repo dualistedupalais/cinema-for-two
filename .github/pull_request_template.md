@@ -8,7 +8,7 @@
 npm run check
 npm run lint
 # + npm run docs:links
-# тесты/verify/verify:full — по запросу пользователя; иначе их закрывает CI на PR
+# тесты/verify/verify:full — запускать локально по затронутой области
 # + svelte-autofixer для каждого .svelte / .svelte.ts
 ```
 
