@@ -116,6 +116,19 @@ export const roomCommandSchema = z.discriminatedUnion('type', [
 			.min(0)
 			.max(QUEUE_MAX_LEN - 1)
 			.optional()
+	}),
+	z.strictObject({
+		type: z.literal('queue_move'),
+		fromIndex: z
+			.number()
+			.int()
+			.min(0)
+			.max(QUEUE_MAX_LEN - 1),
+		toIndex: z
+			.number()
+			.int()
+			.min(0)
+			.max(QUEUE_MAX_LEN - 1)
 	})
 ]);
 

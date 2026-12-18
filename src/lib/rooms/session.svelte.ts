@@ -324,15 +324,19 @@ export class RoomSession {
 		this.status = 'closed';
 	}
 
+	#left = false;
+
 	/** Synchronous teardown for component unmount; timers and subscriptions stop first. */
 	destroy(): void {
+		this.leaveBestEffort();
 		void this.disconnect();
 	}
 
 	/** Best-effort leave used from pagehide; does not block unload. */
 	leaveBestEffort(): void {
 		const roomId = this.roomId;
-		if (!roomId) return;
+		if (!roomId || this.#left) return;
+		this.#left = true;
 		void this.#transport.leaveRoom(roomId).catch(() => {});
 	}
 
