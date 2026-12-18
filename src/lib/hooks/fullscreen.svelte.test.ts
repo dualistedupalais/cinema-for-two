@@ -202,4 +202,97 @@ describe('FullscreenController (native orientation lock)', () => {
 		await expect(controller.toggle()).resolves.toBeUndefined();
 		expect(controller.active).toBe(true);
 	});
+
+	it('uses native adapter fullscreen and ignores document fullscreenchange in adapter mode', async () => {
+		setViewportWidth(390);
+		const orientation = mockOrientation();
+		const container = makeContainer();
+		let onChange: ((active: boolean) => void) | null = null;
+		const adapter = {
+			enterFullscreen: vi.fn(() => {
+				onChange?.(true);
+				return Promise.resolve();
+			}),
+			exitFullscreen: vi.fn(() => {
+				onChange?.(false);
+				return Promise.resolve();
+			}),
+			onFullscreenChange: vi.fn((cb: (active: boolean) => void) => {
+				onChange = cb;
+				return () => {
+					onChange = null;
+				};
+			})
+		};
+		const controller = new FullscreenController({ getAdapter: () => adapter });
+		controller.attach(container);
+		controller.bindAdapter(adapter);
+
+		await controller.toggle();
+		expect(adapter.enterFullscreen).toHaveBeenCalledOnce();
+		expect(controller.active).toBe(true);
+		expect(controller.pseudo).toBe(false);
+
+		// Container is not the document fullscreenElement; adapter owns state.
+		document.dispatchEvent(new Event('fullscreenchange'));
+		expect(controller.active).toBe(true);
+
+		await controller.toggle();
+		expect(adapter.exitFullscreen).toHaveBeenCalledOnce();
+		expect(controller.active).toBe(false);
+		expect(orientation.unlock).toHaveBeenCalled();
+	});
+
+	it('does not fall back to CSS pseudo fullscreen when adapter enter fails', async () => {
+		setViewportWidth(390);
+		const orientation = mockOrientation();
+		const container = makeContainer();
+		const adapter = {
+			enterFullscreen: vi.fn(() => Promise.reject(new Error('NotAllowedError'))),
+			exitFullscreen: vi.fn(() => Promise.resolve()),
+			onFullscreenChange: vi.fn(() => () => {})
+		};
+		const controller = new FullscreenController({ getAdapter: () => adapter });
+		controller.attach(container);
+		controller.bindAdapter(adapter);
+
+		await controller.toggle();
+
+		expect(adapter.enterFullscreen).toHaveBeenCalledOnce();
+		expect(controller.active).toBe(false);
+		expect(controller.pseudo).toBe(false);
+		expect(container.classList.contains(PSEUDO_CLASS)).toBe(false);
+		expect(orientation.lock).not.toHaveBeenCalled();
+	});
+
+	it('clears stale state when active adapter binding is removed', async () => {
+		setViewportWidth(390);
+		const orientation = mockOrientation();
+		const container = makeContainer();
+		let onChange: ((active: boolean) => void) | null = null;
+		const adapter = {
+			enterFullscreen: vi.fn(() => {
+				onChange?.(true);
+				return Promise.resolve();
+			}),
+			exitFullscreen: vi.fn(() => Promise.resolve()),
+			onFullscreenChange: vi.fn((cb: (active: boolean) => void) => {
+				onChange = cb;
+				return () => {
+					onChange = null;
+				};
+			})
+		};
+		const controller = new FullscreenController({ getAdapter: () => adapter });
+		controller.attach(container);
+		controller.bindAdapter(adapter);
+		await controller.toggle();
+		expect(controller.active).toBe(true);
+
+		controller.bindAdapter(null);
+
+		expect(controller.active).toBe(false);
+		expect(controller.pseudo).toBe(false);
+		expect(orientation.unlock).toHaveBeenCalled();
+	});
 });

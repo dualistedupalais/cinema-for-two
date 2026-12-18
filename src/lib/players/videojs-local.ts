@@ -45,6 +45,26 @@ interface PendingLoad {
  * commands and events come straight from the media element while Video.js owns the
  * surrounding player boundary and store for the UI built in T4.2.
  */
+interface WebkitVideoElement extends HTMLVideoElement {
+	webkitEnterFullscreen?: () => void;
+	webkitExitFullscreen?: () => void;
+	webkitSetPresentationMode?: (mode: 'inline' | 'picture-in-picture' | 'fullscreen') => void;
+	webkitPresentationMode?: 'inline' | 'picture-in-picture' | 'fullscreen';
+	webkitSupportsPresentationMode?: (
+		mode: 'inline' | 'picture-in-picture' | 'fullscreen'
+	) => boolean;
+}
+
+interface WebkitDocument extends Document {
+	webkitFullscreenElement?: Element | null;
+	webkitExitFullscreen?: () => Promise<void> | void;
+}
+
+type PipDocument = Document & {
+	pictureInPictureElement?: Element | null;
+	exitPictureInPicture?: () => Promise<void>;
+};
+
 export class VideoJsLocalPlayer implements Player {
 	readonly capabilities: PlayerCapabilities = VIDEOJS_LOCAL_CAPABILITIES;
 	/** Root element the room UI mounts (docs/04-players.md §3). */
@@ -59,6 +79,8 @@ export class VideoJsLocalPlayer implements Player {
 	#pendingLoad: PendingLoad | null = null;
 	#loadTimer: ReturnType<typeof setTimeout> | null = null;
 	#pendingSeek: number | null = null;
+	#fullscreenListeners = new Set<(active: boolean) => void>();
+	#pipListeners = new Set<(active: boolean) => void>();
 	readonly #listeners: ListenerMap = {
 		status: new Set(),
 		play: new Set(),
@@ -105,11 +127,18 @@ export class VideoJsLocalPlayer implements Player {
 			['loadedmetadata', this.#onLoadedMetadata],
 			['durationchange', this.#onDurationChange],
 			['ended', this.#onEnded],
-			['error', this.#onError]
+			['error', this.#onError],
+			['enterpictureinpicture', this.#onPipChange],
+			['leavepictureinpicture', this.#onPipChange],
+			['webkitpresentationmodechanged', this.#onPipChange],
+			['webkitbeginfullscreen', this.#onFullscreenChange],
+			['webkitendfullscreen', this.#onFullscreenChange]
 		];
 		for (const [event, handler] of this.#nativeHandlers) {
 			video.addEventListener(event, handler);
 		}
+		document.addEventListener('fullscreenchange', this.#onFullscreenChange);
+		document.addEventListener('webkitfullscreenchange', this.#onFullscreenChange);
 	}
 
 	load(source: VideoSource, context?: { file?: File }): Promise<void> {
@@ -248,6 +277,119 @@ export class VideoJsLocalPlayer implements Player {
 		};
 	}
 
+	async enterFullscreen(): Promise<void> {
+		const video = this.#video as WebkitVideoElement;
+		if (typeof video.webkitEnterFullscreen === 'function') {
+			video.webkitEnterFullscreen();
+			return;
+		}
+		const root = this.element as unknown as { requestFullscreen?: () => Promise<void> };
+		if (typeof root.requestFullscreen === 'function') {
+			await root.requestFullscreen();
+			return;
+		}
+		const videoEl = this.#video as HTMLVideoElement & { requestFullscreen?: () => Promise<void> };
+		if (typeof videoEl.requestFullscreen === 'function') {
+			await videoEl.requestFullscreen();
+		}
+	}
+
+	async exitFullscreen(): Promise<void> {
+		const video = this.#video as WebkitVideoElement;
+		const doc = document as WebkitDocument & PipDocument;
+		if (
+			video.webkitPresentationMode === 'fullscreen' &&
+			typeof video.webkitExitFullscreen === 'function'
+		) {
+			video.webkitExitFullscreen();
+			return;
+		}
+		if (document.fullscreenElement) {
+			await document.exitFullscreen();
+			return;
+		}
+		if (doc.webkitFullscreenElement && typeof doc.webkitExitFullscreen === 'function') {
+			await Promise.resolve(doc.webkitExitFullscreen());
+		}
+	}
+
+	async enterPip(): Promise<void> {
+		const video = this.#video as WebkitVideoElement &
+			HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> };
+		if (typeof video.requestPictureInPicture === 'function') {
+			await video.requestPictureInPicture();
+			return;
+		}
+		if (typeof video.webkitSetPresentationMode === 'function') {
+			if (
+				typeof video.webkitSupportsPresentationMode === 'function' &&
+				!video.webkitSupportsPresentationMode('picture-in-picture')
+			) {
+				return;
+			}
+			video.webkitSetPresentationMode('picture-in-picture');
+		}
+	}
+
+	async exitPip(): Promise<void> {
+		const video = this.#video as WebkitVideoElement;
+		const doc = document as PipDocument;
+		if (doc.pictureInPictureElement && typeof doc.exitPictureInPicture === 'function') {
+			await doc.exitPictureInPicture();
+			return;
+		}
+		if (
+			video.webkitPresentationMode === 'picture-in-picture' &&
+			typeof video.webkitSetPresentationMode === 'function'
+		) {
+			video.webkitSetPresentationMode('inline');
+		}
+	}
+
+	onFullscreenChange(callback: (active: boolean) => void): () => void {
+		this.#fullscreenListeners.add(callback);
+		return () => {
+			this.#fullscreenListeners.delete(callback);
+		};
+	}
+
+	onPipChange(callback: (active: boolean) => void): () => void {
+		this.#pipListeners.add(callback);
+		return () => {
+			this.#pipListeners.delete(callback);
+		};
+	}
+
+	#isFullscreenActive(): boolean {
+		const doc = document as WebkitDocument;
+		const root = this.element as unknown as Element;
+		return (
+			document.fullscreenElement === root ||
+			document.fullscreenElement === this.#video ||
+			doc.webkitFullscreenElement === root ||
+			doc.webkitFullscreenElement === this.#video ||
+			(this.#video as WebkitVideoElement).webkitPresentationMode === 'fullscreen'
+		);
+	}
+
+	#isPipActive(): boolean {
+		const doc = document as PipDocument;
+		return (
+			doc.pictureInPictureElement === this.#video ||
+			(this.#video as WebkitVideoElement).webkitPresentationMode === 'picture-in-picture'
+		);
+	}
+
+	readonly #onFullscreenChange = (): void => {
+		const active = this.#isFullscreenActive();
+		for (const cb of this.#fullscreenListeners) cb(active);
+	};
+
+	readonly #onPipChange = (): void => {
+		const active = this.#isPipActive();
+		for (const cb of this.#pipListeners) cb(active);
+	};
+
 	destroy(): void {
 		if (this.#destroyed) return;
 		this.#destroyed = true;
@@ -255,7 +397,11 @@ export class VideoJsLocalPlayer implements Player {
 		for (const [event, handler] of this.#nativeHandlers) {
 			this.#video.removeEventListener(event, handler);
 		}
+		document.removeEventListener('fullscreenchange', this.#onFullscreenChange);
+		document.removeEventListener('webkitfullscreenchange', this.#onFullscreenChange);
 		for (const listeners of Object.values(this.#listeners)) listeners.clear();
+		this.#fullscreenListeners.clear();
+		this.#pipListeners.clear();
 		this.#video.pause();
 		this.#detachSource();
 		this.#revokeBlobUrl();

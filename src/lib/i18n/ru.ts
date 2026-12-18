@@ -199,6 +199,8 @@ export const ru = {
 		mute: 'Выключить звук',
 		unmute: 'Включить звук',
 		fullscreen: 'На весь экран',
+		pip: 'Картинка в картинке',
+		pipExit: 'Выключить картинку в картинке',
 		exitFullscreen: 'Выйти из полноэкранного режима',
 		durationUnknown: '—:—',
 		urlInvalid: 'Не удалось распознать ссылку. Поддерживаются YouTube и VK Видео.',

@@ -29,12 +29,11 @@ describe('getPlatformCapabilities', () => {
 		});
 	});
 
-	it('local mp4 on iOS with webkit fullscreen detects native capability (IOS-1: wiring deferred to IOS-2)', () => {
+	it('local mp4 on iOS with webkit fullscreen uses native fullscreen mode', () => {
 		const video = { webkitEnterFullscreen: () => {} } as unknown as HTMLVideoElement;
 		const caps = getPlatformCapabilities('local_mp4', video, { ua: 'iPhone' });
 		expect(caps.canNativeFullscreen).toBe(true);
-		// IOS-1 keeps existing CSS stage fullscreen for local video; IOS-2 switches to native on iOS.
-		expect(caps.fullscreenMode).toBe('css');
+		expect(caps.fullscreenMode).toBe('native');
 	});
 
 	it('youtube on iOS has no fullscreen/pip and reason', () => {

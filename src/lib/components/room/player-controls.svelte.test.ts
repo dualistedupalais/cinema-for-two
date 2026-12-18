@@ -19,10 +19,12 @@ interface ControllerDouble {
 		pipMode: 'native' | 'none';
 		reason?: 'ios-iframe' | 'vk-embed' | 'youtube-embed' | 'no-video-element';
 	};
+	pipActive: boolean;
 	togglePlay: () => Promise<void>;
 	seekTo: (positionSec: number) => void;
 	setVolume: (volume01: number) => void;
 	toggleMuted: () => void;
+	togglePip: () => Promise<void>;
 }
 
 interface FullscreenDouble {
@@ -45,10 +47,12 @@ function makeController(overrides: Partial<ControllerDouble> = {}): ControllerDo
 			fullscreenMode: 'css',
 			pipMode: 'none'
 		},
+		pipActive: false,
 		togglePlay: vi.fn(),
 		seekTo: vi.fn(),
 		setVolume: vi.fn(),
 		toggleMuted: vi.fn(),
+		togglePip: vi.fn(),
 		...overrides
 	};
 }
@@ -158,5 +162,33 @@ describe('PlayerControls', () => {
 
 		expect(controller.toggleMuted).toHaveBeenCalledOnce();
 		expect(fullscreen.toggle).toHaveBeenCalledOnce();
+	});
+	it('shows PiP button when supported and calls togglePip', async () => {
+		const controller = makeController({
+			platformCapabilities: {
+				canNativeFullscreen: true,
+				canPip: true,
+				fullscreenMode: 'native',
+				pipMode: 'native'
+			}
+		});
+		const screen = await render(PlayerControls, { controller, fullscreen: makeFullscreen() });
+		await screen.getByTestId('player-pip').click();
+		expect(controller.togglePip).toHaveBeenCalledOnce();
+	});
+
+	it('hides PiP button when unsupported', async () => {
+		const screen = await render(PlayerControls, {
+			controller: makeController({
+				platformCapabilities: {
+					canNativeFullscreen: false,
+					canPip: false,
+					fullscreenMode: 'css',
+					pipMode: 'none'
+				}
+			}),
+			fullscreen: makeFullscreen()
+		});
+		expect(screen.getByTestId('player-pip').query()).toBeNull();
 	});
 });

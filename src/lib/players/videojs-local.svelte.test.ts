@@ -202,7 +202,7 @@ describe('VideoJsLocalPlayer adaptation details', () => {
 
 		player.destroy();
 
-		expect(remove).toHaveBeenCalledTimes(9);
+		expect(remove).toHaveBeenCalledTimes(14);
 		const callsAfterDestroy = calls;
 		video.dispatchEvent(new Event('play'));
 		video.dispatchEvent(new Event('pause'));
@@ -275,6 +275,81 @@ describe('VideoJsLocalPlayer adaptation details', () => {
 		expect(player.getStatus()).toBe('error');
 		expect(errors[0]).toMatchObject({ code: 'invalid_media' });
 
+		player.destroy();
+		host.remove();
+	});
+
+	it('uses native fullscreen and PiP APIs and reports state changes', async () => {
+		const host = document.createElement('div');
+		document.body.appendChild(host);
+		const player = new VideoJsLocalPlayer({ host });
+		await player.load(source, { file: tinyFile() });
+		const video = player.element.querySelector('video');
+		if (!video) throw new Error('video element missing');
+
+		const enterFs = vi.fn();
+		const exitFs = vi.fn(() => Promise.resolve());
+		const requestPip = vi.fn(() => Promise.resolve());
+		const exitPip = vi.fn(() => Promise.resolve());
+		(video as unknown as { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen = enterFs;
+		(document as unknown as { exitPictureInPicture?: () => Promise<void> }).exitPictureInPicture =
+			exitPip;
+		(
+			video as unknown as { requestPictureInPicture?: () => Promise<void> }
+		).requestPictureInPicture = requestPip;
+
+		const fsStates: boolean[] = [];
+		const pipStates: boolean[] = [];
+		player.onFullscreenChange?.((active) => fsStates.push(active));
+		player.onPipChange?.((active) => pipStates.push(active));
+
+		await player.enterFullscreen?.();
+		expect(enterFs).toHaveBeenCalledOnce();
+
+		await player.enterPip?.();
+		expect(requestPip).toHaveBeenCalledOnce();
+
+		Object.defineProperty(document, 'pictureInPictureElement', {
+			configurable: true,
+			value: video
+		});
+		video.dispatchEvent(new Event('enterpictureinpicture'));
+		expect(pipStates).toContain(true);
+
+		await player.exitPip?.();
+		expect(exitPip).toHaveBeenCalledOnce();
+		Object.defineProperty(document, 'pictureInPictureElement', {
+			configurable: true,
+			value: null
+		});
+		video.dispatchEvent(new Event('leavepictureinpicture'));
+		expect(pipStates.at(-1)).toBe(false);
+
+		// Standard fullscreen state is driven by document fullscreenchange.
+		Object.defineProperty(document, 'fullscreenElement', {
+			configurable: true,
+			value: video
+		});
+		document.dispatchEvent(new Event('fullscreenchange'));
+		expect(fsStates).toContain(true);
+
+		Object.defineProperty(document, 'fullscreenElement', {
+			configurable: true,
+			value: null
+		});
+		document.dispatchEvent(new Event('fullscreenchange'));
+		expect(fsStates.at(-1)).toBe(false);
+
+		// exitFullscreen uses document.exitFullscreen when active.
+		(document as unknown as { exitFullscreen?: () => Promise<void> }).exitFullscreen = exitFs;
+		Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: video });
+		await player.exitFullscreen?.();
+		expect(exitFs).toHaveBeenCalledOnce();
+
+		Reflect.deleteProperty(document, 'pictureInPictureElement');
+		Reflect.deleteProperty(document, 'fullscreenElement');
+		Reflect.deleteProperty(document, 'exitPictureInPicture');
+		Reflect.deleteProperty(document, 'exitFullscreen');
 		player.destroy();
 		host.remove();
 	});
