@@ -6,8 +6,8 @@ declare
   v_room_id uuid := "roomId";
   v_members_left integer := 0;
   v_state public.room_state%rowtype;
-  v_now bigint := public.server_time_ms();
-  v_anchor bigint;
+  v_now timestamptz := clock_timestamp();
+  v_anchor double precision;
 begin
   if v_user_id is null then
     return jsonb_build_object('ok', true);
@@ -30,18 +30,15 @@ begin
   where room_id = v_room_id;
 
   if found and v_members_left = 0 and v_state.status = 'playing' then
-    v_anchor := v_state.anchor_media_time_ms + greatest(0, v_now - v_state.anchor_server_time_ms);
-    if v_state.duration_ms is not null then
-      v_anchor := least(v_anchor, v_state.duration_ms);
-    end if;
+    v_anchor := v_state.anchor_position
+      + greatest(0, extract(epoch from (v_now - v_state.anchor_at)) * 1000);
     v_anchor := greatest(0, v_anchor);
 
     update public.room_state
     set status = 'paused',
-        anchor_media_time_ms = v_anchor,
-        anchor_server_time_ms = v_now,
+        anchor_position = v_anchor,
+        anchor_at = v_now,
         updated_at = now(),
-        updated_by = v_user_id,
         version = version + 1
     where room_id = v_room_id;
   end if;
@@ -60,23 +57,19 @@ grant execute on function public.leave_room(uuid) to authenticated;
 create or replace function public.prune_stale() returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_now bigint := public.server_time_ms();
+  v_now timestamptz := clock_timestamp();
 begin
   delete from public.rooms where last_active_at < now() - interval '1 hour';
   delete from public.room_members where last_seen_at < now() - interval '15 minutes';
 
   update public.room_state rs
   set status = 'paused',
-      anchor_media_time_ms = greatest(
+      anchor_position = greatest(
         0,
-        case
-          when rs.duration_ms is null then rs.anchor_media_time_ms + greatest(0, v_now - rs.anchor_server_time_ms)
-          else least(rs.duration_ms, rs.anchor_media_time_ms + greatest(0, v_now - rs.anchor_server_time_ms))
-        end
+        rs.anchor_position + greatest(0, extract(epoch from (v_now - rs.anchor_at)) * 1000)
       ),
-      anchor_server_time_ms = v_now,
+      anchor_at = v_now,
       updated_at = now(),
-      updated_by = null,
       version = rs.version + 1
   where rs.status = 'playing'
     and not exists (
