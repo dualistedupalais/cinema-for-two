@@ -2,10 +2,10 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import { onMount } from 'svelte';
 	import BrandMark from '#lib/components/brand-mark.svelte';
-	import Button from '#lib/components/ui/button/button.svelte';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { readDevicePreferences, saveDevicePreferences } from '#lib/rooms/device-preferences';
@@ -21,8 +21,6 @@
 	let joinError = $state<string | null>(null);
 	let recentRooms = $state<RecentRoom[]>([]);
 	let nickname = $state('');
-	let nameEditing = $state(false);
-	let nameInput = $state<HTMLInputElement | null>(null);
 
 	onMount(() => {
 		recentRooms = readRecentRooms();
@@ -31,11 +29,6 @@
 
 	function saveName(): void {
 		saveDevicePreferences({ nickname: nickname.trim() });
-	}
-
-	function startNameEdit(): void {
-		nameEditing = true;
-		queueMicrotask(() => nameInput?.focus());
 	}
 
 	function handleJoin(event: SubmitEvent): void {
@@ -90,50 +83,54 @@
 				onblur={saveName}
 			/>
 
-			<a
-				href={resolve('/new/[[source]]', { source: undefined })}
-				class="cft-cta inline-flex h-14 w-full items-center justify-center rounded-md text-base font-bold text-primary-foreground"
-				data-testid="create-room"
-			>
-				{ru.createRoom}
-			</a>
+			<div class="flex w-full items-start gap-2">
+				<form class="min-w-0 flex-1" novalidate onsubmit={handleJoin} data-testid="join-form">
+					<div class="relative">
+						<Input
+							id="join-link"
+							data-testid="join-link-input"
+							class="h-12 rounded-xl pr-14 text-base"
+							bind:value={joinValue}
+							autocomplete="off"
+							autocapitalize="characters"
+							spellcheck="false"
+							maxlength={64}
+							placeholder={ru.home.joinFieldLabel}
+							aria-label={ru.home.joinFieldLabel}
+							aria-invalid={joinError !== null}
+							aria-describedby={joinError ? 'join-link-error' : undefined}
+						/>
+						<button
+							type="submit"
+							data-testid="join-link-submit"
+							aria-label={ru.home.joinFieldAction}
+							class="cft-cta absolute top-1 right-1 flex size-10 min-h-0 items-center justify-center rounded-[10px] text-primary-foreground shadow-none hover:shadow-none active:shadow-none"
+						>
+							<ArrowRight class="size-5" />
+						</button>
+					</div>
+					{#if joinError}
+						<p
+							id="join-link-error"
+							data-testid="join-link-error"
+							class="mt-1.5 text-sm text-destructive"
+							role="alert"
+						>
+							{joinError}
+						</p>
+					{/if}
+				</form>
 
-			<form class="w-full" novalidate onsubmit={handleJoin} data-testid="join-form">
-				<div class="relative">
-					<Input
-						id="join-link"
-						data-testid="join-link-input"
-						class="h-14 rounded-2xl pr-16 text-base"
-						bind:value={joinValue}
-						autocomplete="off"
-						autocapitalize="characters"
-						spellcheck="false"
-						maxlength={64}
-						placeholder={ru.home.joinFieldLabel}
-						aria-label={ru.home.joinFieldLabel}
-						aria-invalid={joinError !== null}
-						aria-describedby={joinError ? 'join-link-error' : undefined}
-					/>
-					<button
-						type="submit"
-						data-testid="join-link-submit"
-						aria-label={ru.home.joinFieldAction}
-						class="cft-cta absolute top-1.5 right-1.5 flex size-11 min-h-0 items-center justify-center rounded-[12px] text-primary-foreground shadow-none hover:shadow-none active:shadow-none"
-					>
-						<ArrowRight class="size-5" />
-					</button>
-				</div>
-				{#if joinError}
-					<p
-						id="join-link-error"
-						data-testid="join-link-error"
-						class="mt-1.5 text-sm text-destructive"
-						role="alert"
-					>
-						{joinError}
-					</p>
-				{/if}
-			</form>
+				<a
+					href={resolve('/new/[[source]]', { source: undefined })}
+					class="cft-cta inline-flex size-12 shrink-0 items-center justify-center rounded-xl text-primary-foreground"
+					data-testid="create-room"
+					aria-label={ru.createRoom}
+					title={ru.createRoom}
+				>
+					<Plus class="size-5" />
+				</a>
+			</div>
 
 			{#if recentRooms.length > 0}
 				<section
