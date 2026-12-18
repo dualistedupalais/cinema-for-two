@@ -15,6 +15,8 @@ const DEFAULT_PREFERENCES: DevicePreferences = { volume: 1, muted: false, nickna
 // Missing or unknown fields fall back to defaults, so an older or hand-edited blob is not fatal.
 const storedPreferencesSchema = z.object({
 	volume: z.number().default(DEFAULT_PREFERENCES.volume),
+	// Never restore a muted session after reload: it caused silent rooms (bug). The field is
+	// accepted for backward compatibility with older stored blobs.
 	muted: z.boolean().default(DEFAULT_PREFERENCES.muted),
 	nickname: z.string().default(DEFAULT_PREFERENCES.nickname)
 });
@@ -42,7 +44,13 @@ export function readDevicePreferences(): DevicePreferences {
 		const raw = getStorage()?.getItem(DEVICE_PREFERENCES_KEY);
 		if (!raw) return { ...DEFAULT_PREFERENCES };
 		const parsed = storedPreferencesSchema.safeParse(JSON.parse(raw));
-		return parsed.success ? clampPreferences(parsed.data) : { ...DEFAULT_PREFERENCES };
+		if (!parsed.success) return { ...DEFAULT_PREFERENCES };
+		return clampPreferences({
+			volume: parsed.data.volume,
+			// Ignore persisted mute on restore; volume is preserved.
+			muted: false,
+			nickname: parsed.data.nickname
+		});
 	} catch {
 		return { ...DEFAULT_PREFERENCES };
 	}

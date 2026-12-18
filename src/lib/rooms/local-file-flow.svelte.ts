@@ -60,7 +60,7 @@ function durationErrorCode(result: PromiseSettledResult<number>): LocalFileError
 
 /**
  * State machine behind the "choose your copy" input of a local MP4 room
- * (`none → hashing → mismatch | loading → ready | error`, docs/01 §5.3).
+ * (`none -> hashing -> mismatch | loading -> ready | error`, docs/01 §5.3).
  * The input component only calls the methods; all decisions live here.
  */
 export class LocalFileFlow {
@@ -179,7 +179,7 @@ export class LocalFileFlow {
 		return parsed.data;
 	}
 
-	/** Mismatch → load the own copy anyway; sync correctness is then on the user. */
+	/** Mismatch -> load the own copy anyway; sync correctness is then on the user. */
 	useAnyway(): void {
 		if (this.status !== 'mismatch' || this.selection === null) return;
 		const source = this.#options.getSource();

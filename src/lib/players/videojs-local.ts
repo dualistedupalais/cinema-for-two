@@ -39,12 +39,6 @@ interface PendingLoad {
 	reject: (error: Error) => void;
 }
 
-/**
- * Local MP4 adapter built on the Video.js 10 player element with the native video
- * provider inside it. Video.js does not replace the native media API, so playback
- * commands and events come straight from the media element while Video.js owns the
- * surrounding player boundary and store for the UI built in T4.2.
- */
 interface WebkitVideoElement extends HTMLVideoElement {
 	webkitEnterFullscreen?: () => void;
 	webkitExitFullscreen?: () => void;
@@ -65,6 +59,12 @@ type PipDocument = Document & {
 	exitPictureInPicture?: () => Promise<void>;
 };
 
+/**
+ * Local MP4 adapter built on the Video.js 10 player element with the native video
+ * provider inside it. Video.js does not replace the native media API, so playback
+ * commands and events come straight from the media element while Video.js owns the
+ * surrounding player boundary and store for the UI built in T4.2.
+ */
 export class VideoJsLocalPlayer implements Player {
 	readonly capabilities: PlayerCapabilities = VIDEOJS_LOCAL_CAPABILITIES;
 	/** Root element the room UI mounts (docs/04-players.md §3). */

@@ -34,17 +34,17 @@ describe('device-preferences', () => {
 		expect(readDevicePreferences()).toEqual(DEFAULTS);
 	});
 
-	it('round-trips a saved volume, mute flag and nickname', () => {
+	it('persists volume and nickname but never restores muted after reload', () => {
 		saveDevicePreferences({ volume: 0.35, muted: true, nickname: 'Аня' });
 
-		expect(readDevicePreferences()).toEqual({ volume: 0.35, muted: true, nickname: 'Аня' });
+		expect(readDevicePreferences()).toEqual({ volume: 0.35, muted: false, nickname: 'Аня' });
 	});
 
 	it('keeps the untouched fields when saving a partial patch', () => {
 		saveDevicePreferences({ volume: 0.5, muted: true, nickname: 'Аня' });
-		saveDevicePreferences({ muted: false });
+		saveDevicePreferences({ nickname: 'Борис' });
 
-		expect(readDevicePreferences()).toEqual({ volume: 0.5, muted: false, nickname: 'Аня' });
+		expect(readDevicePreferences()).toEqual({ volume: 0.5, muted: false, nickname: 'Борис' });
 	});
 
 	it('clamps a volume outside 0…1 on read and on write', () => {

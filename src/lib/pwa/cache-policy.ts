@@ -15,8 +15,7 @@ export interface ServiceWorkerRequest {
 const SUPABASE_PATHS = /^\/(?:rest|auth|realtime|functions|storage|graphql)(?:\/|$)/;
 
 export function shouldBypassServiceWorker(request: ServiceWorkerRequest): boolean {
-	if (request.method !== 'GET' && request.method !== 'HEAD') return true;
-	if (request.method === 'HEAD') return true;
+	if (request.method !== 'GET') return true;
 	if (request.range) return true;
 	let url: URL;
 	try {

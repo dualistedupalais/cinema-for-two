@@ -89,10 +89,8 @@ async function pickMp4(page: Page, file: string): Promise<void> {
 	});
 }
 
-/** Waits for the YouTube source picked on the "New room" screen to become ready. */
+/** Waits for the YouTube source picked on the new-room screen to become ready. */
 async function publishYoutube(page: Page): Promise<void> {
-	// The queued MP4 is promoted straight into playing and then paused; depending on how
-	// fast the adapter reports the pause, the label may still read "ready" for a moment.
 	await expect
 		.poll(async () => (await page.getByTestId('player-status').textContent())?.trim(), {
 			timeout: ONLINE_TIMEOUT

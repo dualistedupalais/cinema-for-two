@@ -64,5 +64,9 @@ export const LOCAL_MP4_DURATION_MAX_SEC = POSITION_MAX_SEC;
 export const LOCAL_MP4_NAME_MAX_LEN = 255;
 export const LOCAL_MP4_SIZE_MAX_BYTES = 2 ** 40;
 
-/** Room join token: 16 random bytes as lowercase hex. */
-export const JOIN_TOKEN_PATTERN = /^[0-9a-f]{32}$/;
+/** Room join token: 4 digits (new) or legacy 32 lowercase hex. */
+export const JOIN_TOKEN_PATTERN = /^(?:\d{4}|[0-9a-f]{32})$/;
+/** User-facing short room code (new format). */
+export const SHORT_JOIN_CODE_PATTERN = /^\d{4}$/;
+/** Legacy room token kept for backward compatibility. */
+export const LEGACY_JOIN_TOKEN_PATTERN = /^[0-9a-f]{32}$/;

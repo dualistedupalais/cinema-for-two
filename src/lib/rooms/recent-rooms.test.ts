@@ -47,6 +47,7 @@ describe('recent-rooms', () => {
 			{ token: TOKEN_A, lastSourceTitle: 'Interstellar', updatedAt: 10 }
 		]);
 		expect(formatRecentRoomCode(TOKEN_A)).toBe('AAAAAAAA');
+		expect(formatRecentRoomCode('1234')).toBe('1234');
 	});
 
 	it('dedupes by token and moves latest to front', () => {

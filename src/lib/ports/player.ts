@@ -60,11 +60,5 @@ export interface Player {
 		event: K,
 		callback: (payload: PlayerEventMap[K]) => void
 	): () => void;
-	enterFullscreen?(): Promise<void> | void;
-	exitFullscreen?(): Promise<void> | void;
-	enterPip?(): Promise<void> | void;
-	exitPip?(): Promise<void> | void;
-	onFullscreenChange?(callback: (active: boolean) => void): () => void;
-	onPipChange?(callback: (active: boolean) => void): () => void;
 	destroy(): void;
 }

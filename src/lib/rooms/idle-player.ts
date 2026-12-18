@@ -5,6 +5,14 @@ import type {
 	PlayerStatus
 } from '../ports/player';
 
+const NO_VIDEO_CAPABILITIES: PlayerPlatformCapabilities = {
+	canNativeFullscreen: false,
+	canPip: false,
+	fullscreenMode: 'none',
+	pipMode: 'none',
+	reason: 'no-video-element'
+};
+
 /**
  * Stand-in adapter for a room with no media yet. Host commands (`transfer_host`,
  * `set_source`) are server-side and must work before any player is mounted, so the
@@ -45,23 +53,11 @@ export class IdlePlayer implements Player {
 	}
 
 	getPlatformCapabilities(): PlayerPlatformCapabilities {
-		return {
-			canNativeFullscreen: false,
-			canPip: false,
-			fullscreenMode: 'none',
-			pipMode: 'none',
-			reason: 'no-video-element'
-		};
+		return NO_VIDEO_CAPABILITIES;
 	}
 
 	getCapabilities(): PlayerPlatformCapabilities {
-		return {
-			canNativeFullscreen: false,
-			canPip: false,
-			fullscreenMode: 'none',
-			pipMode: 'none',
-			reason: 'no-video-element'
-		};
+		return NO_VIDEO_CAPABILITIES;
 	}
 
 	on(): () => void {

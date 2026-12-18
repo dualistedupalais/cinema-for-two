@@ -7,7 +7,7 @@ const REPORTS_LIMIT = 20;
 const MAX_LINE_LENGTH = 500;
 
 const URL_PATTERN = /https?:\/\/[^\s"'<>]+/g;
-// The trailing query/hash goes with the token: `/r/<token>?…` is a whole invitation.
+// The trailing query/hash goes with the token: `/r/<token>?...` is a whole invitation.
 const ROOM_PATH_PATTERN = /\/r\/[^\s/?#"'<>]+(?:[?#][^\s"'<>]*)?/g;
 
 const reports: string[] = [];

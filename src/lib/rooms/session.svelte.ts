@@ -464,7 +464,7 @@ export class RoomSession {
 	}
 
 	/**
-	 * docs/01 §5.5: a dead transport repeats the full subscribe → snapshot entry; if the
+	 * docs/01 §5.5: a dead transport repeats the full subscribe -> snapshot entry; if the
 	 * socket still reports `online`, a suspended tab only needs a fresh snapshot.
 	 */
 	#wake(): void {
@@ -787,7 +787,7 @@ export class RoomSession {
 		}
 	}
 
-	/** One-shot retry so a lost channel re-enters through subscribe → snapshot (docs/01 §5.5). */
+	/** One-shot retry so a lost channel re-enters through subscribe -> snapshot (docs/01 §5.5). */
 	#scheduleRecover(): void {
 		if (this.#destroyed || this.#recoveryCancel || !this.roomId) return;
 		const base = Math.min(

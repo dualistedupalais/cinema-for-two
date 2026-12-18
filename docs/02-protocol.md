@@ -120,11 +120,13 @@ type PresenceMeta = {
 
 ## 5. RPC (контракт; SQL — в `03-data-and-security.md`)
 
+Join code (видимый код комнаты): новый формат — 4 цифры (`^[0-9]{4}$`), legacy — 32 hex (`^[0-9a-f]{32}$`). Новый код создаётся сервером; `join_room` принимает оба формата (код без регистра, legacy нормализуется к lowercase). В URL используется тот же код (`/r/<code>`).
+
 | RPC | Вход | Ответ | Ошибки |
 |---|---|---|---|
 | `server_time_ms()` | — | `number` | — |
 | `create_room(nickname)` | `nickname ≤ 32` | `{ roomId, joinToken, state, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `invalid_input`, `not_member`, `too_many_rooms` |
-| `join_room(token, nickname)` | токен, ник | `{ roomId, state, serverNowMs }` либо `{ ok: false, code, serverNowMs, state? }` | `room_not_found`, `room_full`, `invalid_input`, `not_member` |
+| `join_room(token, nickname)` | код/токен, ник | `{ roomId, state, serverNowMs }` либо `{ ok: false, code, serverNowMs, state? }` | `room_not_found`, `room_full`, `invalid_input`, `not_member` |
 | `get_room_snapshot(roomId)` | — | `{ state, members, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `room_not_found`, `not_member` |
 | `apply_room_command(roomId, expectedVersion, command)` | см. §3 | `{ ok: true, state, serverNowMs }` либо `{ ok: false, code, state?, serverNowMs }` | `not_host`, `version_conflict`, `invalid_command`, `room_not_found`, `not_member` |
 | `claim_host(roomId)` | — | как `apply_room_command` | `not_eligible`, `room_not_found`, `not_member` |

@@ -157,7 +157,7 @@
 		@apply border-border outline-ring/50;
 	}
 	html {
-		@apply font-sans;
+		@apply font-sans antialiased;
 		/* The app is dark-only; form controls and scrollbars follow it. */
 		color-scheme: dark;
 	}
@@ -165,8 +165,16 @@
 		@apply bg-background text-foreground;
 		/* Two soft burgundy glows from the design; fixed so they do not tile on scroll. */
 		background-image:
-			radial-gradient(900px 520px at 88% -8%, rgb(155 44 69 / 0.38), transparent 60%),
-			radial-gradient(800px 520px at -5% 108%, rgb(123 30 52 / 0.3), transparent 60%);
+			radial-gradient(
+				900px 520px at 88% -8%,
+				color-mix(in oklab, var(--brand-2) 38%, transparent),
+				transparent 60%
+			),
+			radial-gradient(
+				800px 520px at -5% 108%,
+				color-mix(in oklab, var(--brand-3) 30%, transparent),
+				transparent 60%
+			);
 		background-attachment: fixed;
 		min-height: 100dvh;
 		/* Notches in landscape must not clip the controls. */
@@ -201,12 +209,9 @@
 		padding: 0.5rem 1rem;
 		font-weight: 600;
 	}
-	/* Page background from design/design.md: two burgundy glows over the ink canvas. */
+	/* Page background lives on body (fixed). Canvas is a layout hook for pages. */
 	.cft-canvas {
-		background:
-			radial-gradient(900px 520px at 88% -8%, rgb(155 44 69 / 0.38), transparent 60%),
-			radial-gradient(800px 520px at -5% 108%, rgb(123 30 52 / 0.3), transparent 60%),
-			var(--background);
+		min-height: 100%;
 	}
 
 	/* The single primary action: burgundy gradient pill with the mock's glow. */
@@ -214,12 +219,43 @@
 		min-height: 3.5rem;
 		border-radius: 1rem;
 		background-image: linear-gradient(135deg, var(--brand-1), var(--brand-2) 55%, var(--brand-3));
-		box-shadow: 0 12px 32px rgb(155 44 69 / 0.45);
+		box-shadow: 0 12px 32px color-mix(in oklab, var(--brand-2) 45%, transparent);
+		transition-property: transform, box-shadow, filter, opacity, background-color, border-color;
+		transition-duration: 150ms;
+		transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+	}
+	.cft-cta:hover:not(:disabled):not([aria-disabled='true']) {
+		filter: brightness(1.06) saturate(1.02);
+		box-shadow: 0 16px 36px color-mix(in oklab, var(--brand-2) 52%, transparent);
+	}
+	.cft-cta:active:not(:disabled):not([aria-disabled='true']) {
+		transform: scale(0.96);
+	}
+	.cft-cta:disabled,
+	.cft-cta[aria-disabled='true'] {
+		cursor: not-allowed;
+	}
+
+	/* Soft CTA shape used with Button variants; keeps variant colors intact. */
+	.cft-cta-soft {
+		min-height: 3rem;
+		border-radius: 0.875rem;
+		transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+		transition-duration: 150ms;
+		transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+	}
+	.cft-cta-soft:active:not(:disabled):not([aria-disabled='true']) {
+		transform: scale(0.96);
 	}
 
 	/* Modal and sheet surfaces are opaque: only the page can show through the backdrop. */
 	.cft-panel {
-		background: linear-gradient(160deg, #4a0f1e 0%, #241d20 58%, #181416 100%);
+		background: linear-gradient(
+			160deg,
+			var(--brand-deep) 0%,
+			var(--secondary) 58%,
+			var(--card) 100%
+		);
 	}
 
 	/* Brand mark from design/design.md: burgundy gradient tile with a light play glyph. */
@@ -228,9 +264,9 @@
 		place-items: center;
 		flex: none;
 		border-radius: 0.75rem;
-		color: #fff;
-		background: linear-gradient(140deg, #c45a72, #9b2c45 55%, #7b1e34);
-		box-shadow: 0 10px 26px rgb(155 44 69 / 0.35);
+		color: var(--primary-foreground);
+		background: linear-gradient(140deg, var(--brand-1), var(--brand-2) 55%, var(--brand-3));
+		box-shadow: 0 10px 26px color-mix(in oklab, var(--brand-2) 35%, transparent);
 	}
 
 	/* Source card from the mock: burgundy fading into the dark panel; the chosen one
@@ -242,16 +278,49 @@
 		padding: 1.125rem 1.375rem;
 		border-radius: 1.5rem;
 		border: 1.5px solid var(--border);
-		background: linear-gradient(135deg, rgb(123 30 52 / 0.55), rgb(36 29 32 / 0.9));
+		background: linear-gradient(
+			135deg,
+			color-mix(in oklab, var(--brand-3) 55%, transparent),
+			color-mix(in oklab, var(--secondary) 90%, transparent)
+		);
 		text-align: left;
 		cursor: pointer;
+		transition-property: border-color, background-color, box-shadow, transform, opacity;
+		transition-duration: 150ms;
+		transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+	}
+	.cft-source-card:hover:not(:disabled):not([aria-pressed='true']) {
+		border-color: color-mix(in oklab, var(--brand-1) 55%, var(--border));
+		background: linear-gradient(
+			135deg,
+			color-mix(in oklab, var(--brand-2) 45%, transparent),
+			color-mix(in oklab, var(--secondary) 92%, transparent)
+		);
+	}
+	.cft-source-card:active:not(:disabled) {
+		transform: scale(0.96);
 	}
 	.cft-source-card[aria-pressed='true'] {
 		border-color: var(--brand-1);
 	}
+	.cft-source-card:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+		transform: none;
+	}
+
+	/* Neutral surface for list rows/cards that should follow theme tokens. */
+	.cft-surface {
+		border: 1px solid var(--border);
+		background-color: color-mix(in oklab, var(--card) 88%, transparent);
+	}
 
 	.cft-chat-panel {
-		background: linear-gradient(180deg, rgb(123 30 52 / 0.3), rgb(24 20 22 / 0.95));
+		background: linear-gradient(
+			180deg,
+			color-mix(in oklab, var(--brand-3) 30%, transparent),
+			color-mix(in oklab, var(--card) 95%, transparent)
+		);
 	}
 
 	/* Default fullscreen chat (desktop/large): side rail that reserves space. */
@@ -263,7 +332,11 @@
 		width: min(360px, 100dvw);
 		border-left: 1px solid var(--border);
 		padding: 16px;
-		background: linear-gradient(180deg, rgb(74 15 30 / 0.96), rgb(24 20 22 / 0.98));
+		background: linear-gradient(
+			180deg,
+			color-mix(in oklab, var(--brand-deep) 96%, transparent),
+			color-mix(in oklab, var(--card) 98%, transparent)
+		);
 		z-index: 30;
 	}
 
@@ -296,13 +369,17 @@
 			right: max(12px, env(safe-area-inset-right));
 			bottom: max(12px, env(safe-area-inset-bottom));
 			left: auto;
-			width: clamp(300px, 34vw, 420px);
+			width: min(
+				420px,
+				34dvw,
+				calc(100dvw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))
+			);
 			max-width: calc(100dvw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
 			max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 			border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
 			border-radius: 16px;
 			padding: 12px;
-			background: rgb(18 18 20 / 0.75);
+			background: color-mix(in oklab, var(--background) 82%, transparent);
 			-webkit-backdrop-filter: blur(12px);
 			backdrop-filter: blur(12px);
 			box-shadow: 0 18px 50px rgb(0 0 0 / 0.42);
@@ -337,11 +414,11 @@
 		transform: translateY(0);
 	}
 
-	/* Native range inputs render a huge platform thumb; this is the smallest restore of
-	   the design's thin track with a 20 px handle. Keyboard/AT behaviour is untouched. */
+	/* Native range inputs render a huge platform thumb; this keeps the thin track but
+	   gives the input a ~44px hit area. Keyboard/AT behaviour is untouched. */
 	.cft-range {
 		appearance: none;
-		height: 1.25rem;
+		height: 2.75rem;
 		background: transparent;
 		cursor: pointer;
 		touch-action: pan-y;
@@ -383,9 +460,9 @@
 	*,
 	::before,
 	::after {
-		animation-duration: 0.01ms !important;
+		animation-duration: 0ms !important;
 		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
+		transition-duration: 0ms !important;
 		scroll-behavior: auto !important;
 	}
 }

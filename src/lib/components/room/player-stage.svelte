@@ -3,7 +3,11 @@
 	import { FullscreenController } from '#lib/hooks/fullscreen.svelte';
 	import { WakeLockController } from '#lib/hooks/wake-lock.svelte';
 	import { ru } from '#lib/i18n/ru';
-	import { CONTROLS_HIDE_DELAY_MS, SEEK_KEYBOARD_STEP_SEC } from '#lib/rooms/media-config';
+	import {
+		CONTROLS_HIDE_DELAY_MOUSE_MS,
+		CONTROLS_HIDE_DELAY_TOUCH_MS,
+		SEEK_KEYBOARD_STEP_SEC
+	} from '#lib/rooms/media-config';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -43,26 +47,63 @@
 	let controlsShell = $state<HTMLElement | null>(null);
 	let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
 
+	let lastPointerType = $state<'mouse' | 'touch' | 'pen'>('mouse');
+
 	function clearHideTimer(): void {
 		if (!inactivityTimer) return;
 		clearTimeout(inactivityTimer);
 		inactivityTimer = null;
 	}
 
-	function scheduleHide(): void {
+	let hideScheduledAt = 0;
+
+	function scheduleHide(pointerType: 'mouse' | 'touch' | 'pen' = lastPointerType): void {
 		clearHideTimer();
 		// A paused room keeps the bar visible so play/seek stay reachable without a pointer move.
 		if (!controller.roomPlaying) return;
+		const delay =
+			pointerType === 'mouse' ? CONTROLS_HIDE_DELAY_MOUSE_MS : CONTROLS_HIDE_DELAY_TOUCH_MS;
+		hideScheduledAt = performance.now();
 		inactivityTimer = setTimeout(() => {
 			// Keyboard focus inside the bar must keep it visible (WCAG 2.4.7).
 			if (controlsShell?.contains(document.activeElement)) return;
 			controlsVisible = false;
-		}, CONTROLS_HIDE_DELAY_MS);
+		}, delay);
 	}
 
-	function showControls(): void {
-		controlsVisible = true;
-		scheduleHide();
+	function showControls(pointerType: 'mouse' | 'touch' | 'pen' = lastPointerType): void {
+		if (pointerType !== lastPointerType) lastPointerType = pointerType;
+		const wasHidden = !controlsVisible;
+		if (wasHidden) controlsVisible = true;
+		if (!controller.roomPlaying) return;
+		// Pointermove fires continuously; refresh the hide timer at a coarse cadence.
+		if (wasHidden || inactivityTimer === null || performance.now() - hideScheduledAt >= 250) {
+			scheduleHide(pointerType);
+		}
+	}
+
+	function handlePointerMove(event: PointerEvent): void {
+		showControls(
+			event.pointerType === 'touch' ? 'touch' : event.pointerType === 'pen' ? 'pen' : 'mouse'
+		);
+	}
+
+	function handlePointerDown(event: PointerEvent): void {
+		const pointerType =
+			event.pointerType === 'touch' ? 'touch' : event.pointerType === 'pen' ? 'pen' : 'mouse';
+		if (pointerType !== 'mouse') {
+			// Tap toggles visibility on touch; movement still refreshes.
+			if (controlsVisible && controller.roomPlaying) {
+				lastPointerType = pointerType;
+				scheduleHide(pointerType);
+				return;
+			}
+		}
+		showControls(pointerType);
+	}
+
+	function handleMouseLeave(): void {
+		scheduleHide('mouse');
 	}
 
 	onMount(() => {
@@ -111,7 +152,9 @@
 
 	// Both participants watch: the screen must not sleep while the room plays, and the
 	// lock is dropped when the stage unmounts (leaving the room).
-	$effect(() => wakeLock.attach());
+	$effect(() => {
+		return wakeLock.attach();
+	});
 
 	$effect(() => {
 		wakeLock.setPlaying(controller.roomPlaying);
@@ -176,12 +219,7 @@
 </script>
 
 {#snippet controls()}
-	<PlayerControls
-		{controller}
-		{fullscreen}
-		{chatOpen}
-		onChatToggle={() => (chatOpen = !chatOpen)}
-	/>
+	<PlayerControls {controller} {fullscreen} />
 {/snippet}
 
 <!-- The stage itself is the single keyboard focus stop for the player shortcuts. -->
@@ -201,139 +239,149 @@
 	aria-label={ru.player.stageLabel}
 	tabindex="0"
 	onkeydown={handleKeydown}
-	onpointermove={showControls}
-	onpointerdown={showControls}
-	onmouseleave={scheduleHide}
+	onpointermove={handlePointerMove}
+	onpointerdown={handlePointerDown}
+	onmouseleave={handleMouseLeave}
 >
-	<div
-		class="cft-video-area relative w-full overflow-hidden"
-		class:aspect-video={docked}
-		class:min-h-0={!docked}
-		class:flex-1={!docked}
-	>
-		<!-- The adapter mounts itself here; no URL is ever written into this element. -->
+	<div class={fullscreen.active ? 'flex min-h-0 flex-1' : 'contents'}>
 		<div
-			bind:this={mount}
-			data-testid="player-mount"
-			class="cft-player-mount absolute inset-0"
-		></div>
-
-		{#if fullscreen.active}
-			<div class="absolute top-3 right-3 z-30 flex items-center gap-2">
-				<Button
-					type="button"
-					variant={chatOpen ? 'default' : 'secondary'}
-					size={chatOpen ? 'sm' : 'icon-lg'}
-					class={chatOpen ? 'h-9 rounded-full' : 'size-9 rounded-full sm:size-11'}
-					data-testid="fullscreen-chat"
-					aria-pressed={chatOpen}
-					aria-label={ru.room.chatOpen}
-					onclick={() => (chatOpen = !chatOpen)}
-				>
-					<MessageCircle class="size-5" />
-					{#if chatOpen}<span>{ru.room.chatOpen}</span>{/if}
-				</Button>
-				<Button
-					type="button"
-					size="icon-lg"
-					variant="secondary"
-					class="size-9 rounded-full sm:size-11"
-					aria-label={ru.player.exitFullscreen}
-					onclick={() => void fullscreen.toggle()}
-				>
-					<Minimize class="size-5" />
-				</Button>
-			</div>
-		{/if}
-
-		<span
-			data-testid="player-status"
-			role="status"
-			aria-live="polite"
-			class="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-md bg-background/85 px-2 py-1 text-xs text-foreground backdrop-blur"
+			class="cft-video-area relative w-full overflow-hidden"
+			class:aspect-video={docked}
+			class:min-h-0={!docked}
+			class:flex-1={!docked}
 		>
-			{controller.hasSource ? ru.player.status[controller.playerStatus] : ru.player.noSource}
-		</span>
-
-		{#if controller.adapterError}
+			<!-- The adapter mounts itself here; no URL is ever written into this element. -->
 			<div
-				data-testid="player-error"
-				role="alert"
-				class="cft-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col justify-start overflow-y-auto rounded-[28px] border border-border p-4 text-center sm:p-6"
-			>
-				<div class="m-auto flex w-full flex-col items-center">
-					<h2 class="text-xl font-extrabold">{ru.player.mediaError}</h2>
-					<p class="mt-2 text-sm text-muted-foreground">
-						{controller.adapterErrorMessage ?? ru.player.mediaError}
-					</p>
-					<div class="mt-5 flex w-full flex-col gap-2">
-						{#if canChooseSource}
-							<Button
-								type="button"
-								class="cft-cta w-full"
-								data-testid="player-choose-source"
-								onclick={() => onChooseSource?.()}
-							>
-								{ru.player.chooseAnotherSource}
-							</Button>
-						{/if}
-						<div class="flex w-full gap-3">
-							<Button
-								type="button"
-								variant={canChooseSource ? 'outline' : 'default'}
-								class={canChooseSource ? 'cft-cta-soft flex-1' : 'cft-cta flex-1'}
-								onclick={() => void controller.retryAdapter()}
-							>
-								{ru.player.retry}
-							</Button>
-							{#if controller.roomStateSource?.type === 'youtube' || controller.roomStateSource?.type === 'vk'}
+				bind:this={mount}
+				data-testid="player-mount"
+				class="cft-player-mount absolute inset-0"
+			></div>
+
+			{#if fullscreen.active}
+				<div class="absolute top-3 right-3 z-30 flex items-center gap-2">
+					<Button
+						type="button"
+						variant={chatOpen ? 'default' : 'secondary'}
+						size="icon-lg"
+						class={chatOpen
+							? 'h-10 min-w-10 rounded-full px-3 sm:h-11'
+							: 'size-10 rounded-full sm:size-11'}
+						data-testid="fullscreen-chat"
+						aria-pressed={chatOpen}
+						aria-label={ru.room.chatOpen}
+						onclick={() => (chatOpen = !chatOpen)}
+					>
+						<MessageCircle class="size-5" />
+						{#if chatOpen}<span class="text-sm">{ru.room.chatOpen}</span>{/if}
+					</Button>
+					<Button
+						type="button"
+						size="icon-lg"
+						variant="secondary"
+						class="size-10 rounded-full sm:size-11"
+						aria-label={ru.player.exitFullscreen}
+						onclick={() => void fullscreen.toggle()}
+					>
+						<Minimize class="size-5" />
+					</Button>
+				</div>
+			{/if}
+
+			{#if controller.adapterError}
+				<div
+					data-testid="player-error"
+					role="alert"
+					class="cft-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col justify-start overflow-y-auto rounded-[28px] border border-border p-4 text-center sm:p-6"
+				>
+					<div class="m-auto flex w-full flex-col items-center">
+						<h2 class="text-xl font-extrabold">{ru.player.mediaError}</h2>
+						<p class="mt-2 text-sm text-muted-foreground">
+							{controller.adapterErrorMessage ?? ru.player.mediaError}
+						</p>
+						<div class="mt-5 flex w-full flex-col gap-2">
+							{#if canChooseSource}
 								<Button
 									type="button"
-									variant="outline"
-									class="cft-cta-soft flex-1"
-									onclick={openSource}
+									class="cft-cta w-full"
+									data-testid="player-choose-source"
+									onclick={() => onChooseSource?.()}
 								>
-									{ru.player.openSource}
+									{ru.player.chooseAnotherSource}
 								</Button>
 							{/if}
+							<div class="flex w-full gap-3">
+								<Button
+									type="button"
+									variant={canChooseSource ? 'outline' : 'default'}
+									class={canChooseSource ? 'cft-cta-soft flex-1' : 'cft-cta flex-1'}
+									onclick={() => void controller.retryAdapter()}
+								>
+									{ru.player.retry}
+								</Button>
+								{#if controller.roomStateSource?.type === 'youtube' || controller.roomStateSource?.type === 'vk'}
+									<Button
+										type="button"
+										variant="outline"
+										class="cft-cta-soft flex-1"
+										onclick={openSource}
+									>
+										{ru.player.openSource}
+									</Button>
+								{/if}
+							</div>
 						</div>
 					</div>
 				</div>
-			</div>
-		{/if}
+			{/if}
 
-		{#if controller.playBlocked}
-			<div class="absolute inset-0 flex items-center justify-center">
-				<Button data-testid="player-play-blocked" onclick={() => void controller.retryPlayback()}>
-					{ru.player.autoplayBlocked}
-				</Button>
-			</div>
-		{/if}
+			{#if controller.playBlocked}
+				<div class="absolute inset-0 flex items-center justify-center">
+					<Button data-testid="player-play-blocked" onclick={() => void controller.retryPlayback()}>
+						{ru.player.autoplayBlocked}
+					</Button>
+				</div>
+			{/if}
 
-		{#if !docked}
-			<div
-				bind:this={controlsShell}
-				data-testid="player-controls-shell"
-				class="cft-player-controls-shell absolute inset-x-0 bottom-0 z-30 transition-opacity duration-200"
-				class:opacity-0={!controlsVisible}
-				class:pointer-events-none={!controlsVisible}
-				onfocusin={showControls}
-				onfocusout={showControls}
-			>
-				{@render controls()}
-			</div>
-		{/if}
-
+			{#if !docked}
+				<div
+					bind:this={controlsShell}
+					data-testid="player-controls-shell"
+					class="cft-player-controls-shell absolute inset-x-0 bottom-0 z-30 transition-opacity duration-200"
+					class:opacity-0={!controlsVisible}
+					class:pointer-events-none={!controlsVisible}
+					onfocusin={() => showControls(lastPointerType)}
+					onfocusout={() => showControls(lastPointerType)}
+				>
+					{@render controls()}
+				</div>
+			{/if}
+		</div>
 		{#if fullscreen.active && chatOpen}
-			<aside class="cft-fullscreen-chat absolute z-20" data-testid="fullscreen-chat-panel">
+			<aside
+				class="cft-fullscreen-chat hidden min-h-0 w-[min(360px,34vw)] shrink-0 border-l border-border bg-[linear-gradient(180deg,rgb(74_15_30_/_0.96),rgb(24_20_22_/_0.98))] p-4 lg:flex lg:flex-col"
+				data-testid="fullscreen-chat-panel"
+			>
+				<ChatPanel {chat} count={participantCount} />
+			</aside>
+		{/if}
+		{#if fullscreen.active && chatOpen}
+			<aside
+				class="absolute inset-x-3 top-16 bottom-24 z-20 rounded-2xl border border-border bg-[linear-gradient(180deg,rgb(74_15_30_/_0.96),rgb(24_20_22_/_0.98))] p-3 lg:hidden"
+				data-testid="fullscreen-chat-panel-mobile"
+			>
 				<ChatPanel {chat} count={participantCount} />
 			</aside>
 		{/if}
 	</div>
 
 	{#if docked}
-		<!-- Always visible: VK's native controls stay behind it, not under our auto-hiding bar. -->
-		<div class="cft-player-controls-shell z-10 shrink-0 pt-3">
+		<!-- In fullscreen hide docked controls too unless visible; outside fullscreen keep visible. -->
+		<div
+			class="cft-player-controls-shell z-10 shrink-0 pt-3 transition-opacity duration-200"
+			class:opacity-0={fullscreen.active && !controlsVisible}
+			class:pointer-events-none={fullscreen.active && !controlsVisible}
+			onfocusin={() => showControls(lastPointerType)}
+		>
 			{@render controls()}
 		</div>
 	{/if}

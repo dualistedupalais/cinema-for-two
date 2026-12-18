@@ -44,8 +44,8 @@ export interface ChatStoreOptions {
 
 /**
  * Ephemeral chat (docs/02-protocol.md §4): messages live in memory only, in arrival
- * order, and never survive a reload. Sender identity is not authenticated on the wire —
- * an accepted MVP risk documented in docs/03-data-and-security.md §7 — so the UI renders
+ * order, and never survive a reload. Sender identity is not authenticated on the wire -
+ * an accepted MVP risk documented in docs/03-data-and-security.md §7 - so the UI renders
  * nickname and text as plain text, never as markup.
  */
 export class ChatStore {

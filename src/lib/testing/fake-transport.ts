@@ -94,7 +94,10 @@ export class FakeTransportServer {
 		this.idCounter += 1;
 		const idNumber = this.idCounter;
 		const id = `00000000-0000-4000-8000-${idNumber.toString(16).padStart(12, '0')}`;
-		const joinToken = idNumber.toString(16).padStart(32, '0');
+		let joinToken = String(idNumber % 10000).padStart(4, '0');
+		while (this.roomsByToken.has(joinToken)) {
+			joinToken = String((Number(joinToken) + 1) % 10000).padStart(4, '0');
+		}
 		const now = this.serverNowMs;
 		const room: FakeRoom = {
 			id,

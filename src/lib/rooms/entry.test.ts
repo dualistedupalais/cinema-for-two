@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isJoinToken, parseJoinLink, validateNickname } from './entry';
+import {
+	formatRoomCode,
+	isJoinToken,
+	normalizeJoinToken,
+	parseJoinLink,
+	validateNickname
+} from './entry';
 
 describe('validateNickname', () => {
 	it('trims ASCII spaces and accepts a normal nickname', () => {
@@ -21,28 +27,49 @@ describe('validateNickname', () => {
 });
 
 describe('parseJoinLink', () => {
-	const token = '0123456789abcdef0123456789abcdef';
+	const legacyToken = '0123456789abcdef0123456789abcdef';
 
-	it('accepts a bare token and a full invite link', () => {
-		expect(parseJoinLink(token)).toBe(token);
-		expect(parseJoinLink(`  ${token} `)).toBe(token);
-		expect(parseJoinLink(`https://example.com/r/${token}`)).toBe(token);
-		expect(parseJoinLink(`https://example.com/r/${token}/`)).toBe(token);
+	it('accepts a 4-digit code and legacy token', () => {
+		expect(parseJoinLink('1234')).toBe('1234');
+		expect(parseJoinLink(' 0420 ')).toBe('0420');
+		expect(parseJoinLink(legacyToken)).toBe(legacyToken);
+		expect(parseJoinLink(`  ${legacyToken.toUpperCase()} `)).toBe(legacyToken);
 	});
 
-	it('rejects anything that is not a room link: rooms have no short codes', () => {
+	it('accepts full invite links for new and legacy rooms', () => {
+		expect(parseJoinLink('https://example.com/r/1234')).toBe('1234');
+		expect(parseJoinLink('https://example.com/r/1234/')).toBe('1234');
+		expect(parseJoinLink(`https://example.com/r/${legacyToken}`)).toBe(legacyToken);
+	});
+
+	it('rejects anything that is not a room code/link', () => {
 		expect(parseJoinLink('K7M2-QX9')).toBeNull();
-		expect(parseJoinLink(`https://example.com/other/${token}`)).toBeNull();
-		expect(parseJoinLink(`https://example.com/r/${token}extra`)).toBeNull();
+		expect(parseJoinLink('ABC')).toBeNull();
+		expect(parseJoinLink('ABCDE')).toBeNull();
+		expect(parseJoinLink('12A4')).toBeNull();
+		expect(parseJoinLink(`https://example.com/other/${legacyToken}`)).toBeNull();
+		expect(parseJoinLink('https://example.com/r/1234/extra')).toBeNull();
 		expect(parseJoinLink('')).toBeNull();
 	});
 });
 
-describe('isJoinToken', () => {
-	it('accepts 32 lowercase hex characters only', () => {
+describe('isJoinToken / normalizeJoinToken', () => {
+	it('accepts 4 digits and legacy 32 hex, normalizes case', () => {
+		expect(normalizeJoinToken('0123')).toBe('0123');
+		expect(normalizeJoinToken('0123456789ABCDEF0123456789ABCDEF')).toBe(
+			'0123456789abcdef0123456789abcdef'
+		);
+		expect(isJoinToken('1234')).toBe(true);
+		expect(isJoinToken('0000')).toBe(true);
 		expect(isJoinToken('0123456789abcdef0123456789abcdef')).toBe(true);
 		expect(isJoinToken('0123456789abcdef0123456789abcde')).toBe(false);
-		expect(isJoinToken('0123456789ABCDEF0123456789abcdef')).toBe(false);
 		expect(isJoinToken('../../etc/passwd')).toBe(false);
+	});
+});
+
+describe('formatRoomCode', () => {
+	it('shows short code as-is and keeps legacy short prefix for display fallback', () => {
+		expect(formatRoomCode('0420')).toBe('0420');
+		expect(formatRoomCode('0123456789abcdef0123456789abcdef')).toBe('01234567');
 	});
 });

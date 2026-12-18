@@ -7,7 +7,6 @@
 	import VolumeX from '@lucide/svelte/icons/volume-x';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import RotateCw from '@lucide/svelte/icons/rotate-cw';
-	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import type { FullscreenController } from '#lib/hooks/fullscreen.svelte';
 	import { ru } from '#lib/i18n/ru';
@@ -34,11 +33,9 @@
 			| 'togglePip'
 		>;
 		fullscreen: Pick<FullscreenController, 'active' | 'toggle'>;
-		chatOpen?: boolean;
-		onChatToggle?: () => void;
 	}
 
-	let { controller, fullscreen, chatOpen = false, onChatToggle }: Props = $props();
+	let { controller, fullscreen }: Props = $props();
 
 	const max = $derived(Math.max(controller.durationSec ?? 0, 1));
 	// The button acts on the confirmed room state, so it must not follow a local buffer.
@@ -70,11 +67,14 @@
 			aria-label={playing ? ru.player.pause : ru.player.play}
 			onclick={() => void controller.togglePlay()}
 		>
-			{#if playing}
-				<Pause />
-			{:else}
-				<Play />
-			{/if}
+			<span class="relative inline-grid size-5 place-items-center" aria-hidden="true">
+				<Play
+					class={`size-5 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${playing ? 'scale-[0.25] opacity-0' : 'scale-100 opacity-100'}`}
+				/>
+				<Pause
+					class={`absolute inset-0 size-5 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${playing ? 'scale-100 opacity-100' : 'scale-[0.25] opacity-0'}`}
+				/>
+			</span>
 		</Button>
 		<Button
 			variant="ghost"
@@ -143,19 +143,6 @@
 	</div>
 
 	<div class="ml-auto flex items-center gap-0.5 sm:gap-2">
-		{#if fullscreen.active && onChatToggle}
-			<Button
-				variant={chatOpen ? 'default' : 'ghost'}
-				size={chatOpen ? 'sm' : 'icon-lg'}
-				data-testid="player-chat"
-				aria-pressed={chatOpen}
-				aria-label={ru.room.chatOpen}
-				onclick={onChatToggle}
-			>
-				<MessageCircle class="size-5" />
-				{#if chatOpen}<span class="text-sm">{ru.room.chatOpen}</span>{/if}
-			</Button>
-		{/if}
 		<Button
 			variant="ghost"
 			size="icon-lg"
@@ -164,11 +151,14 @@
 			aria-label={controller.muted ? ru.player.unmute : ru.player.mute}
 			onclick={() => controller.toggleMuted()}
 		>
-			{#if controller.muted}
-				<VolumeX />
-			{:else}
-				<Volume2 />
-			{/if}
+			<span class="relative inline-grid size-5 place-items-center" aria-hidden="true">
+				<Volume2
+					class={`size-5 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${controller.muted ? 'scale-[0.25] opacity-0' : 'scale-100 opacity-100'}`}
+				/>
+				<VolumeX
+					class={`absolute inset-0 size-5 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${controller.muted ? 'scale-100 opacity-100' : 'scale-[0.25] opacity-0'}`}
+				/>
+			</span>
 		</Button>
 		<input
 			type="range"
@@ -224,11 +214,14 @@
 				aria-label={fullscreen.active ? ru.player.exitFullscreen : ru.player.fullscreen}
 				onclick={() => void fullscreen.toggle()}
 			>
-				{#if fullscreen.active}
-					<Minimize />
-				{:else}
-					<Maximize />
-				{/if}
+				<span class="relative inline-grid size-5 place-items-center" aria-hidden="true">
+					<Maximize
+						class={`size-5 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${fullscreen.active ? 'scale-[0.25] opacity-0' : 'scale-100 opacity-100'}`}
+					/>
+					<Minimize
+						class={`absolute inset-0 size-5 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${fullscreen.active ? 'scale-100 opacity-100' : 'scale-[0.25] opacity-0'}`}
+					/>
+				</span>
 			</Button>
 		{:else if controller.platformCapabilities?.reason === 'youtube-embed' || controller.platformCapabilities?.reason === 'vk-embed' || controller.platformCapabilities?.reason === 'ios-iframe'}
 			<Button
@@ -247,7 +240,7 @@
 						? ru.player.fullscreenUnavailableVkIos
 						: ru.player.fullscreenUnavailableEmbedIos}
 			>
-				<Maximize />
+				<Maximize class="size-5" />
 			</Button>
 		{/if}
 	</div>

@@ -184,7 +184,19 @@ export default defineConfig(
 		}
 	},
 	{
+		// Production sync code: no clock globals/Date.now() and no test doubles.
 		files: ['src/lib/sync/**/*.{ts,js}'],
+		ignores: testFilePatterns,
+		rules: {
+			'no-restricted-imports': ['error', { patterns: [...syncForbidden, ...testingForbidden] }],
+			'no-restricted-globals': ['error', 'setTimeout', 'setInterval'],
+			'no-restricted-properties': ['error', { object: 'Date', property: 'now' }],
+			'no-restricted-syntax': ['error', ...noSkippedTests, ...syncTimeSyntax]
+		}
+	},
+	{
+		// Sync tests import the fakes by design; the clock/Date restrictions still apply.
+		files: ['src/lib/sync/**/*.test.{ts,js}'],
 		rules: {
 			'no-restricted-imports': ['error', { patterns: syncForbidden }],
 			'no-restricted-globals': ['error', 'setTimeout', 'setInterval'],
@@ -235,15 +247,6 @@ export default defineConfig(
 		}
 	},
 	{
-		// Sync tests import the fakes by design, so the import ban applies to production files only;
-		// the clock/Date restrictions below stay on every sync file.
-		files: ['src/lib/sync/**/*.{ts,js}'],
-		ignores: testFilePatterns,
-		rules: {
-			'no-restricted-imports': ['error', { patterns: [...syncForbidden, ...testingForbidden] }]
-		}
-	},
-	{
 		files: ['src/lib/players/factory.ts'],
 		rules: { 'no-restricted-imports': ['error', { patterns: playersForbidden }] }
 	},
@@ -270,10 +273,5 @@ export default defineConfig(
 	{
 		files: ['src/lib/supabase/database.types.ts'],
 		rules: { '@typescript-eslint/no-redundant-type-constituents': 'off' }
-	},
-	{
-		// Override or add rule settings here, such as:
-		// 'svelte/button-has-type': 'error'
-		rules: {}
 	}
 );

@@ -24,7 +24,12 @@
 	import TransferHostDialog from '#lib/components/room/transfer-host-dialog.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { readDevicePreferences } from '#lib/rooms/device-preferences';
-	import { isJoinToken, validateNickname } from '#lib/rooms/entry';
+	import {
+		formatRoomCode,
+		isJoinToken,
+		normalizeJoinToken,
+		validateNickname
+	} from '#lib/rooms/entry';
 	import { lastSeenAgo, type ParticipantRow } from '#lib/rooms/participants';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { claimHandedOffSession, discardHandedOffSession } from '#lib/rooms/pending-session';
@@ -52,12 +57,16 @@
 	let session = $state.raw<RoomSession | null>(null);
 	let ownedSession = false;
 	let disposed = false;
-	let copied = $state(false);
-	let copyFailed = $state(false);
-	let copyFlashTimer: ReturnType<typeof setTimeout> | null = null;
+	let copiedLink = $state(false);
+	let copiedCode = $state(false);
+	let copyLinkFailed = $state(false);
+	let copyCodeFailed = $state(false);
+	let copyLinkFlashTimer: ReturnType<typeof setTimeout> | null = null;
+	let copyCodeFlashTimer: ReturnType<typeof setTimeout> | null = null;
 	let busy = $state(false);
 	let lockState = $state<TabLockState>('claiming');
 	let tabLock = $state.raw<TabLock | null>(null);
+
 	let joinError = $state<string | null>(null);
 	// undefined = not read yet (SSR/prerender), null = no saved name, string = saved name.
 	let autoJoinName = $state<string | null | undefined>(undefined);
@@ -65,9 +74,9 @@
 	let autoJoining = $state(false);
 	let closed = $state(false);
 	let roomFull = $state(false);
-	let menuOpen = $state(false);
 	let closeDialogOpen = $state(false);
-	let activePanel = $state<'queue' | 'participants' | null>(null);
+	let panelOpen = $state(false);
+	let addVideoOpen = $state(false);
 	let queueSource = $state<'youtube' | 'vk' | 'file' | null>(null);
 	let queueUrl = $state('');
 	let queueError = $state<string | null>(null);
@@ -75,7 +84,6 @@
 	let roomHeading = $state<HTMLElement | null>(null);
 	let panelHeading = $state<HTMLElement | null>(null);
 	let menuButton = $state<HTMLElement | null>(null);
-	let menuFirstItem = $state<HTMLElement | null>(null);
 	/** Set by `RoomMedia`; the queue publishes sources through the same controller. */
 	let mediaController = $state.raw<RoomMediaController | null>(null);
 	const vkEnabled = isVkEnabled();
@@ -141,7 +149,7 @@
 			: null;
 	}
 
-	const roomCode = $derived(token.slice(0, 8).toUpperCase());
+	const roomCode = $derived(formatRoomCode(normalizeJoinToken(token) ?? token));
 	const currentSourceTitle = $derived.by(() => {
 		const source = session?.roomState?.source;
 		if (!source) return null;
@@ -236,34 +244,45 @@
 		return ru.room.lastSeen[ago.unit].replace('{n}', String(ago.value));
 	}
 
-	async function copyLink(): Promise<void> {
+	async function copyText(value: string): Promise<boolean> {
 		try {
-			await navigator.clipboard.writeText(inviteUrl);
-			copied = true;
-			copyFailed = false;
-			if (copyFlashTimer) clearTimeout(copyFlashTimer);
-			copyFlashTimer = setTimeout(() => (copied = false), 900);
+			await navigator.clipboard.writeText(value);
+			return true;
 		} catch {
 			try {
 				const field = document.createElement('textarea');
-				field.value = inviteUrl;
+				field.value = value;
 				field.setAttribute('readonly', '');
 				field.style.position = 'fixed';
 				field.style.opacity = '0';
 				document.body.append(field);
 				field.select();
-				const copiedWithFallback = document.execCommand('copy');
+				const ok = document.execCommand('copy');
 				field.remove();
-				copied = copiedWithFallback;
-				copyFailed = !copiedWithFallback;
-				if (copiedWithFallback) {
-					if (copyFlashTimer) clearTimeout(copyFlashTimer);
-					copyFlashTimer = setTimeout(() => (copied = false), 900);
-				}
+				return ok;
 			} catch {
-				copied = false;
-				copyFailed = true;
+				return false;
 			}
+		}
+	}
+
+	async function copyLink(): Promise<void> {
+		const ok = await copyText(inviteUrl);
+		copiedLink = ok;
+		copyLinkFailed = !ok;
+		if (ok) {
+			if (copyLinkFlashTimer) clearTimeout(copyLinkFlashTimer);
+			copyLinkFlashTimer = setTimeout(() => (copiedLink = false), 900);
+		}
+	}
+
+	async function copyCode(): Promise<void> {
+		const ok = await copyText(roomCode);
+		copiedCode = ok;
+		copyCodeFailed = !ok;
+		if (ok) {
+			if (copyCodeFlashTimer) clearTimeout(copyCodeFlashTimer);
+			copyCodeFlashTimer = setTimeout(() => (copiedCode = false), 900);
 		}
 	}
 
@@ -337,7 +356,10 @@
 			queueError = code === 'publish_failed' ? ru.player.publishFailed : ru.player.fileReadError;
 			return;
 		}
-		activePanel = null;
+		panelOpen = false;
+		addVideoOpen = false;
+		queueSource = null;
+		queueError = null;
 	}
 
 	async function playQueueItem(index: number): Promise<void> {
@@ -349,7 +371,10 @@
 			return;
 		}
 		// The player sits behind the panel backdrop: get out of the way once it starts.
-		activePanel = null;
+		panelOpen = false;
+		addVideoOpen = false;
+		queueSource = null;
+		queueError = null;
 	}
 
 	async function removeQueueItem(index: number): Promise<void> {
@@ -492,9 +517,9 @@
 	let overlayWasOpen = false;
 
 	$effect(() => {
-		if (activePanel !== null || menuOpen) {
+		if (panelOpen) {
 			overlayWasOpen = true;
-			(activePanel !== null ? panelHeading : menuFirstItem)?.focus();
+			panelHeading?.focus();
 			return;
 		}
 		if (!overlayWasOpen) return;
@@ -502,13 +527,15 @@
 		menuButton?.focus();
 	});
 
-	// Escape is the expected way out of both overlays.
+	// Escape is the expected way out of the panel.
 	$effect(() => {
-		if (activePanel === null && !menuOpen) return;
+		if (!panelOpen) return;
 		const handleKeydown = (event: KeyboardEvent): void => {
 			if (event.key !== 'Escape') return;
-			if (activePanel !== null) activePanel = null;
-			else menuOpen = false;
+			panelOpen = false;
+			addVideoOpen = false;
+			queueSource = null;
+			queueError = null;
 		};
 		window.addEventListener('keydown', handleKeydown);
 		return () => window.removeEventListener('keydown', handleKeydown);
@@ -538,13 +565,28 @@
 
 	onDestroy(() => {
 		disposed = true;
-		if (copyFlashTimer) clearTimeout(copyFlashTimer);
+		if (copyLinkFlashTimer) clearTimeout(copyLinkFlashTimer);
+		if (copyCodeFlashTimer) clearTimeout(copyCodeFlashTimer);
 		if (ownedSession) session?.destroy();
 	});
 </script>
 
 <svelte:head>
-	<title>{ru.appName}</title>
+	<title
+		>{!tokenValid
+			? `${ru.room.errors.roomNotFound} — ${ru.appName}`
+			: lockState === 'blocked' || lockState === 'taking-over'
+				? `${ru.room.tabLock.title} — ${ru.appName}`
+				: lockState === 'transferred'
+					? `${ru.room.tabLock.transferredTitle} — ${ru.appName}`
+					: roomFull
+						? `${ru.room.errors.roomFull} — ${ru.appName}`
+						: closed || status === 'closed'
+							? `${ru.room.errors.roomNotFound} — ${ru.appName}`
+							: session
+								? `${roomTitle} — ${ru.appName}`
+								: `${ru.room.joinHeading} — ${ru.appName}`}</title
+	>
 </svelte:head>
 
 <main
@@ -554,7 +596,7 @@
 >
 	<header
 		class="relative grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-3 px-1 py-1 sm:px-2"
-		inert={activePanel !== null || menuOpen}
+		inert={panelOpen}
 	>
 		{#if session}
 			<Button
@@ -580,22 +622,10 @@
 				<p
 					class="mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 text-xs text-muted-foreground sm:text-sm"
 				>
-					<button
-						type="button"
-						class="inline-flex items-center gap-1 rounded-md px-1 py-0.5 font-semibold text-brand-tint transition-colors hover:bg-primary/15"
-						aria-label={`${ru.room.roomCode} ${roomCode} — ${ru.room.copyLink}`}
-						onclick={copyLink}
-						data-testid="room-code"
-					>
-						<Link2 class="size-3.5" aria-hidden="true" />
-						{ru.room.roomCode}
-						{roomCode}
-					</button>
 					{#if currentSourceTitle}
-						<span aria-hidden="true">·</span>
 						<span class="max-w-[40vw] truncate" data-testid="room-source-name">{sourceLabel}</span>
+						<span aria-hidden="true">·</span>
 					{/if}
-					<span aria-hidden="true">·</span>
 					<span>{roomCount} {ru.room.inRoom}</span>
 					<span aria-hidden="true">•</span>
 					<span data-testid="room-status" role="status" aria-live="polite">
@@ -609,10 +639,10 @@
 				variant="secondary"
 				class="rounded-full"
 				aria-label={ru.room.roomMenu}
-				aria-expanded={menuOpen}
-				aria-controls="room-menu"
+				aria-expanded={panelOpen}
+				aria-controls="room-panel"
 				bind:ref={menuButton}
-				onclick={() => (menuOpen = !menuOpen)}
+				onclick={() => (panelOpen = !panelOpen)}
 				data-testid="room-menu"
 			>
 				<EllipsisVertical />
@@ -728,7 +758,7 @@
 		<div
 			data-testid="room-view"
 			class="grid flex-1 items-stretch gap-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_392px] lg:gap-6"
-			inert={activePanel !== null || menuOpen}
+			inert={panelOpen}
 		>
 			<div class="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
 				{#if status === 'reconnecting'}
@@ -740,13 +770,27 @@
 					</p>
 				{/if}
 
-				<RoomMedia
-					{session}
-					onChooseSource={() => (activePanel = 'queue')}
-					onController={(controller: RoomMediaController) => {
-						mediaController = controller;
-					}}
-				/>
+				<div class="flex flex-col gap-2">
+					<button
+						type="button"
+						class="inline-flex min-h-11 items-center self-start rounded-md px-2 py-2 text-sm font-semibold tracking-[0.18em] text-brand-tint transition-[color,background-color,opacity] hover:bg-primary/15"
+						aria-label={copiedCode ? ru.room.copiedCode : `${ru.room.copyCode}: ${roomCode}`}
+						data-testid="room-code-main"
+						onclick={copyCode}
+					>
+						{copiedCode ? ru.room.copiedCode : roomCode}
+					</button>
+					<RoomMedia
+						{session}
+						onChooseSource={() => {
+							panelOpen = true;
+							addVideoOpen = false;
+						}}
+						onController={(controller: RoomMediaController) => {
+							mediaController = controller;
+						}}
+					/>
+				</div>
 
 				{#if debugEnabled}
 					<DebugPanel
@@ -768,70 +812,302 @@
 			</aside>
 		</div>
 
-		{#if menuOpen}
+		{#if panelOpen}
 			<button
 				type="button"
+				class="fixed inset-0 z-40 bg-background/72"
 				tabindex="-1"
-				class="fixed inset-0 z-40 bg-background/72 lg:bg-transparent"
 				aria-label={ru.room.close}
-				onclick={() => (menuOpen = false)}
+				onclick={() => {
+					panelOpen = false;
+					addVideoOpen = false;
+					queueSource = null;
+					queueError = null;
+				}}
 			></button>
 			<div
-				id="room-menu"
-				class="fixed right-0 bottom-0 left-0 z-50 rounded-t-[28px] border border-border bg-secondary p-3 pb-[max(1.75rem,env(safe-area-inset-bottom))] lg:absolute lg:top-[76px] lg:right-5 lg:bottom-auto lg:left-auto lg:w-[260px] lg:rounded-[20px] lg:p-2 lg:pb-2"
-				role="group"
-				aria-label={ru.room.roomMenu}
+				class="cft-panel fixed inset-x-0 bottom-0 z-50 flex max-h-[min(42dvh,calc(100dvh-1rem-env(safe-area-inset-bottom)))] flex-col overflow-hidden rounded-t-[28px] border border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="room-panel-heading"
+				data-testid="room-panel"
 			>
-				<div class="mx-auto mb-2 h-[5px] w-11 rounded-full bg-border lg:hidden"></div>
-				<button
-					bind:this={menuFirstItem}
-					type="button"
-					class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold transition-colors hover:bg-primary/15"
-					class:bg-primary={copied}
-					class:text-primary-foreground={copied}
-					onclick={copyLink}
-					data-testid="room-copy-link"
-				>
-					{copied ? ru.room.copiedLink : ru.room.copyLink}
-				</button>
-				<button
-					type="button"
-					class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold hover:bg-primary/15"
-					onclick={() => {
-						menuOpen = false;
-						activePanel = 'queue';
-					}}
-					data-testid="room-queue"
-				>
-					{ru.room.queue}
-				</button>
-				<button
-					type="button"
-					class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold hover:bg-primary/15"
-					onclick={() => {
-						menuOpen = false;
-						activePanel = 'participants';
-					}}
-					data-testid="room-participants"
-				>
-					{ru.room.participants}
-				</button>
-				{#if host}
-					<button
-						type="button"
-						class="h-12 w-full rounded-xl px-3 text-left text-base font-semibold text-destructive hover:bg-destructive/15"
-						onclick={() => {
-							menuOpen = false;
-							closeDialogOpen = true;
-						}}
-						data-testid="room-close"
-					>
-						{ru.room.closeRoom}
-					</button>
-				{/if}
-				{#if copyFailed}
-					<p class="px-3 py-2 text-sm text-destructive" role="alert">{ru.room.copyFailed}</p>
-				{/if}
+				<div class="mx-auto mb-3 h-[5px] w-11 shrink-0 rounded-full bg-border"></div>
+				<div class="min-h-0 overflow-y-auto px-1">
+					<header class="mb-4 flex items-center justify-between gap-3">
+						<h2
+							id="room-panel-heading"
+							bind:this={panelHeading}
+							tabindex="-1"
+							class="text-2xl font-extrabold tracking-tight"
+						>
+							{ru.room.roomMenu}
+						</h2>
+						<Button
+							type="button"
+							size="icon-lg"
+							variant="secondary"
+							class="rounded-full"
+							aria-label={ru.room.close}
+							onclick={() => {
+								panelOpen = false;
+								addVideoOpen = false;
+							}}
+						>
+							<X />
+						</Button>
+					</header>
+
+					<section class="space-y-3">
+						<p class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
+							{ru.room.participantsHeading}
+						</p>
+						<ul class="space-y-2" data-testid="room-members">
+							{#each participants as member (member.userId)}
+								<li
+									class="flex items-center justify-between gap-3 rounded-[20px] border border-border bg-secondary p-3"
+								>
+									<div class="min-w-0">
+										<p class="truncate font-bold">{member.nickname}</p>
+										<p class="text-xs text-muted-foreground">
+											{memberStatus(member)}
+											{#if member.fileStatus === 'mismatch'}
+												· {ru.player.fileStatus.mismatch}
+											{/if}
+										</p>
+									</div>
+									<div class="flex shrink-0 items-center gap-2">
+										{#if member.isHost}<Badge variant="secondary">{ru.room.hostBadge}</Badge>{/if}
+										{#if host && member.userId !== selfId}
+											<TransferHostDialog {member} onTransfer={transferHost} />
+										{/if}
+									</div>
+								</li>
+							{/each}
+						</ul>
+					</section>
+
+					<div class="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+						<button
+							type="button"
+							class="flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-border bg-secondary px-4 py-3 text-left transition-colors hover:bg-primary/10"
+							aria-label={copiedCode ? ru.room.copiedCode : `${ru.room.copyCode}: ${roomCode}`}
+							data-testid="room-code-panel"
+							onclick={copyCode}
+						>
+							<span class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
+								{ru.room.roomCode}
+							</span>
+							<span class="text-base font-extrabold tracking-[0.18em] text-brand-tint">
+								{copiedCode ? ru.room.copiedCode : roomCode}
+							</span>
+						</button>
+						<Button
+							type="button"
+							variant="outline"
+							size="icon-lg"
+							class={copiedLink
+								? 'rounded-full bg-primary text-primary-foreground'
+								: 'rounded-full'}
+							aria-label={copiedLink ? ru.room.copiedLink : ru.room.copyLink}
+							data-testid="room-copy-link"
+							onclick={copyLink}
+						>
+							<Link2 class="size-5" />
+						</Button>
+					</div>
+					{#if copyLinkFailed}
+						<p class="mt-2 text-sm text-destructive" role="alert">{ru.room.copyFailed}</p>
+					{/if}
+					{#if copyCodeFailed}
+						<p class="mt-2 text-sm text-destructive" role="alert">{ru.room.copyCodeFailed}</p>
+					{/if}
+
+					<section class="mt-5 space-y-3">
+						<div class="flex items-center justify-between gap-3">
+							<p class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
+								{ru.room.queueHeading}
+							</p>
+							<Button
+								type="button"
+								class="cft-cta-soft"
+								variant="outline"
+								data-testid="room-add-video"
+								onclick={() => (addVideoOpen = !addVideoOpen)}
+							>
+								{ru.room.addVideo}
+							</Button>
+						</div>
+
+						{#if addVideoOpen}
+							<input
+								bind:this={localFileInput}
+								class="sr-only"
+								tabindex="-1"
+								type="file"
+								accept="video/mp4,.mp4"
+								data-testid="queue-source-file-input"
+								aria-label={ru.player.chooseLocalFile}
+								onchange={handleQueueFile}
+								oncancel={() => (queueSource = null)}
+							/>
+							{#if queueSource === null}
+								<div class="grid gap-3 sm:grid-cols-3">
+									<button
+										type="button"
+										class="cft-source-card min-h-[96px]"
+										data-testid="queue-source-youtube"
+										onclick={() => openQueueSource('youtube')}
+									>
+										<span class="text-xl font-extrabold">{ru.room.sources.youtube.title}</span>
+										<span class="text-sm text-brand-tint">{ru.room.sources.youtube.hint}</span>
+									</button>
+									<button
+										type="button"
+										class="cft-source-card min-h-[96px]"
+										data-testid="queue-source-vk"
+										disabled={!vkEnabled}
+										onclick={() => openQueueSource('vk')}
+									>
+										<span class="text-xl font-extrabold">{ru.room.sources.vk.title}</span>
+										<span class="text-sm text-brand-tint">
+											{vkEnabled ? ru.room.sources.vk.hint : ru.room.queuePanel.soon}
+										</span>
+									</button>
+									<button
+										type="button"
+										class="cft-source-card min-h-[96px]"
+										data-testid="queue-source-file"
+										onclick={() => openQueueSource('file')}
+									>
+										<span class="text-xl font-extrabold">{ru.room.sources.file.title}</span>
+										<span class="text-sm text-brand-tint">{ru.room.sources.file.hint}</span>
+									</button>
+								</div>
+							{:else if queueSource !== 'file'}
+								<form
+									class="space-y-3"
+									novalidate
+									onsubmit={(event) => {
+										event.preventDefault();
+										if (queueSource === 'youtube' || queueSource === 'vk')
+											void addQueueLink(queueSource);
+									}}
+								>
+									<label class="text-sm font-medium" for="queue-source-url">
+										{ru.room.linkLabel}
+									</label>
+									<input
+										id="queue-source-url"
+										data-testid="queue-source-url"
+										class="h-14 w-full rounded-2xl border border-border bg-secondary px-4 text-base"
+										bind:value={queueUrl}
+										aria-invalid={queueError !== null}
+										aria-describedby={queueError === null ? undefined : 'queue-source-error'}
+									/>
+									<div class="flex gap-3">
+										<Button
+											type="button"
+											variant="outline"
+											class="cft-cta-soft flex-1"
+											onclick={() => (queueSource = null)}
+										>
+											{ru.room.back}
+										</Button>
+										<Button type="submit" class="cft-cta flex-1" data-testid="queue-source-submit">
+											{ru.room.queueAdd}
+										</Button>
+									</div>
+								</form>
+							{/if}
+						{/if}
+						{#if queueError}
+							<p
+								id="queue-source-error"
+								class="text-sm text-destructive"
+								role="alert"
+								data-testid="queue-error"
+							>
+								{queueError}
+							</p>
+						{/if}
+
+						<p class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
+							{ru.room.queueNext}
+						</p>
+						{#if queue.length === 0}
+							<p class="text-base text-muted-foreground">{ru.room.queueEmpty}</p>
+						{:else}
+							<ul class="space-y-2">
+								{#each queue as item, index (index)}
+									<li
+										class="flex min-h-[80px] items-center gap-3 rounded-[20px] border border-border bg-secondary p-3"
+										data-testid="queue-item"
+									>
+										<button
+											type="button"
+											class="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-50"
+											aria-label={`${ru.room.queuePanel.play}: ${sourceTitle(item)}`}
+											disabled={!host}
+											onclick={() => void playQueueItem(index)}
+											data-testid="queue-play"
+										>
+											{#if sourceThumbnail(item)}
+												<img
+													src={sourceThumbnail(item)}
+													alt=""
+													width="96"
+													height="56"
+													loading="lazy"
+													decoding="async"
+													class="h-14 w-24 shrink-0 rounded-[8px] object-cover outline outline-1 -outline-offset-1 outline-white/10"
+												/>
+											{:else}
+												<div
+													class="flex h-14 w-24 shrink-0 items-center justify-center rounded-[8px] bg-brand-deep"
+												>
+													<BrandMark class="size-10" />
+												</div>
+											{/if}
+											<p class="line-clamp-3 min-w-0 flex-1 text-[13px] leading-snug font-bold">
+												{sourceTitle(item)}
+											</p>
+										</button>
+										<Button
+											type="button"
+											size="icon-lg"
+											variant="ghost"
+											class="rounded-full"
+											aria-label={ru.room.queueRemove}
+											disabled={!host}
+											onclick={() => void removeQueueItem(index)}
+											data-testid="queue-remove"
+										>
+											<X />
+										</Button>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</section>
+
+					{#if host}
+						<div class="mt-6 border-t border-border pt-4">
+							<Button
+								type="button"
+								variant="outline"
+								class="w-full text-destructive"
+								data-testid="room-close"
+								onclick={() => {
+									panelOpen = false;
+									closeDialogOpen = true;
+								}}
+							>
+								{ru.room.closeRoom}
+							</Button>
+						</div>
+					{/if}
+				</div>
 			</div>
 		{/if}
 
@@ -855,267 +1131,5 @@
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
-
-		{#if activePanel !== null}
-			<button
-				type="button"
-				class="fixed inset-0 z-40 bg-background/72"
-				tabindex="-1"
-				aria-label={ru.room.close}
-				onclick={() => (activePanel = null)}
-			></button>
-			<div
-				class="cft-panel fixed right-0 bottom-0 left-0 z-50 flex h-[520px] flex-col gap-4 overflow-y-auto rounded-t-[28px] border border-border p-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] lg:absolute lg:top-1/2 lg:right-auto lg:bottom-auto lg:left-1/2 lg:h-auto lg:max-h-[520px] lg:w-[640px] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-[28px]"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="room-panel-heading"
-			>
-				<div class="mx-auto h-[5px] w-11 rounded-full bg-border lg:hidden"></div>
-				<header class="flex items-center justify-between">
-					<h2
-						id="room-panel-heading"
-						bind:this={panelHeading}
-						tabindex="-1"
-						class="text-[30px] font-extrabold tracking-tight lg:text-[34px]"
-					>
-						{activePanel === 'queue' ? ru.room.queueHeading : ru.room.participantsHeading}
-					</h2>
-					<Button
-						type="button"
-						size="icon-lg"
-						variant="secondary"
-						class="rounded-full"
-						aria-label={ru.room.close}
-						onclick={() => (activePanel = null)}
-					>
-						<X />
-					</Button>
-				</header>
-
-				{#if activePanel === 'queue'}
-					<p class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
-						{ru.room.queueNow}
-					</p>
-					{@const currentSource = session?.roomState?.source ?? null}
-					{@const currentThumb = currentSource ? sourceThumbnail(currentSource) : null}
-					<div
-						class="flex items-center gap-3 rounded-[20px] border border-border bg-secondary p-3"
-						data-testid="queue-current"
-					>
-						{#if currentThumb}
-							<img
-								src={currentThumb}
-								alt=""
-								class="h-14 w-24 shrink-0 rounded-xl object-cover sm:h-[68px] sm:w-[120px]"
-							/>
-						{:else}
-							<div
-								class="flex h-14 w-24 shrink-0 items-center justify-center rounded-xl bg-brand-deep sm:h-[68px] sm:w-[120px]"
-							>
-								<BrandMark class="size-10" />
-							</div>
-						{/if}
-						<div class="min-w-0">
-							<p class="line-clamp-2 text-[15px] leading-snug font-bold">{roomTitle}</p>
-							<p class="mt-1 text-sm text-brand-tint">{sourceLabel}</p>
-						</div>
-					</div>
-					<input
-						bind:this={localFileInput}
-						class="sr-only"
-						tabindex="-1"
-						type="file"
-						accept="video/mp4,.mp4"
-						data-testid="queue-source-file-input"
-						aria-label={ru.player.chooseLocalFile}
-						onchange={handleQueueFile}
-						oncancel={() => (queueSource = null)}
-					/>
-					{#if queueError}
-						<p
-							id="queue-source-error"
-							class="text-sm text-destructive"
-							role="alert"
-							data-testid="queue-error"
-						>
-							{queueError}
-						</p>
-					{/if}
-					{#if queueSource === null}
-						{#if host}
-							<div class="grid gap-3 sm:grid-cols-3">
-								<button
-									type="button"
-									class="cft-source-card min-h-[96px]"
-									data-testid="queue-source-youtube"
-									onclick={() => openQueueSource('youtube')}
-								>
-									<span class="text-xl font-extrabold">{ru.room.sources.youtube.title}</span>
-									<span class="text-sm text-brand-tint">{ru.room.sources.youtube.hint}</span>
-								</button>
-								<button
-									type="button"
-									class="cft-source-card min-h-[96px]"
-									data-testid="queue-source-vk"
-									disabled={!vkEnabled}
-									onclick={() => openQueueSource('vk')}
-								>
-									<span class="text-xl font-extrabold">{ru.room.sources.vk.title}</span>
-									<span class="text-sm text-brand-tint">
-										{vkEnabled ? ru.room.sources.vk.hint : ru.room.queuePanel.soon}
-									</span>
-								</button>
-								<button
-									type="button"
-									class="cft-source-card min-h-[96px]"
-									data-testid="queue-source-file"
-									onclick={() => openQueueSource('file')}
-								>
-									<span class="text-xl font-extrabold">{ru.room.sources.file.title}</span>
-									<span class="text-sm text-brand-tint">{ru.room.sources.file.hint}</span>
-								</button>
-							</div>
-						{:else if session?.roomState?.source?.type === 'local_mp4'}
-							<button
-								type="button"
-								class="cft-source-card min-h-[96px]"
-								data-testid="queue-source-file"
-								onclick={() => openQueueSource('file')}
-							>
-								<span class="text-xl font-extrabold">{ru.room.queuePanel.chooseMp4}</span>
-								<span class="text-sm text-brand-tint">{ru.room.queuePanel.fileStaysLocal}</span>
-							</button>
-						{/if}
-					{:else if queueSource !== 'file'}
-						<form
-							class="space-y-3"
-							novalidate
-							onsubmit={(event) => {
-								event.preventDefault();
-								if (queueSource === 'youtube' || queueSource === 'vk') {
-									void addQueueLink(queueSource);
-								}
-							}}
-						>
-							<label class="text-sm font-medium" for="queue-source-url">
-								{ru.room.linkLabel}
-							</label>
-							<input
-								id="queue-source-url"
-								data-testid="queue-source-url"
-								class="h-14 w-full rounded-2xl border border-border bg-secondary px-4 text-base"
-								bind:value={queueUrl}
-								aria-invalid={queueError !== null}
-								aria-describedby={queueError === null ? undefined : 'queue-source-error'}
-							/>
-							<div class="flex gap-3">
-								<Button
-									type="button"
-									variant="outline"
-									class="cft-cta-soft flex-1"
-									onclick={() => (queueSource = null)}
-								>
-									{ru.room.back}
-								</Button>
-								<Button type="submit" class="cft-cta flex-1" data-testid="queue-source-submit">
-									{ru.room.queueAdd}
-								</Button>
-							</div>
-						</form>
-					{/if}
-					<p class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
-						{ru.room.queueNext}
-					</p>
-					{#if queue.length === 0}
-						<p class="text-base text-muted-foreground">{ru.room.queueEmpty}</p>
-					{:else}
-						<ul class="space-y-2">
-							{#each queue as item, index (index)}
-								<li
-									class="flex min-h-[80px] items-center gap-3 rounded-[20px] border border-border bg-secondary p-3"
-									data-testid="queue-item"
-								>
-									<button
-										type="button"
-										class="flex min-w-0 flex-1 items-center gap-3 text-left disabled:opacity-50"
-										aria-label={`${ru.room.queuePanel.play}: ${sourceTitle(item)}`}
-										disabled={!host}
-										onclick={() => void playQueueItem(index)}
-										data-testid="queue-play"
-									>
-										{#if sourceThumbnail(item)}
-											<img
-												src={sourceThumbnail(item)}
-												alt=""
-												class="h-14 w-24 shrink-0 rounded-xl object-cover"
-											/>
-										{:else}
-											<div
-												class="flex h-14 w-24 shrink-0 items-center justify-center rounded-xl bg-brand-deep"
-											>
-												<BrandMark class="size-10" />
-											</div>
-										{/if}
-										<p class="line-clamp-3 min-w-0 flex-1 text-[13px] leading-snug font-bold">
-											{sourceTitle(item)}
-										</p>
-									</button>
-									<Button
-										type="button"
-										size="icon-lg"
-										variant="ghost"
-										class="rounded-full"
-										aria-label={ru.room.queueRemove}
-										disabled={!host}
-										onclick={() => void removeQueueItem(index)}
-										data-testid="queue-remove"
-									>
-										<X />
-									</Button>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				{:else}
-					<ul class="space-y-2" data-testid="room-members">
-						{#each participants as member (member.userId)}
-							<li
-								class="flex items-center justify-between gap-3 rounded-[20px] border border-border bg-secondary p-3"
-							>
-								<div class="min-w-0">
-									<p class="truncate font-bold">{member.nickname}</p>
-									<p class="text-xs text-muted-foreground">
-										{memberStatus(member)}
-										{#if member.fileStatus === 'mismatch'}
-											· {ru.player.fileStatus.mismatch}
-										{/if}
-									</p>
-								</div>
-								<div class="flex shrink-0 items-center gap-2">
-									{#if member.isHost}<Badge variant="secondary">{ru.room.hostBadge}</Badge>{/if}
-									{#if host && member.userId !== selfId}
-										<TransferHostDialog {member} onTransfer={transferHost} />
-									{/if}
-								</div>
-							</li>
-						{/each}
-					</ul>
-					<Button
-						type="button"
-						variant="outline"
-						class={copied
-							? 'cft-cta-soft w-full bg-primary text-primary-foreground'
-							: 'cft-cta-soft w-full'}
-						onclick={copyLink}
-					>
-						<Link2 class="size-5" />
-						{copied ? ru.room.copiedLink : ru.room.copyLink}
-					</Button>
-					{#if copyFailed}
-						<p class="text-sm text-destructive" role="alert">{ru.room.copyFailed}</p>
-					{/if}
-				{/if}
-			</div>
-		{/if}
 	{/if}
 </main>

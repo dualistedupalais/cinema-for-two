@@ -233,7 +233,7 @@ describe('RoomSession (FakeTransport)', () => {
 		expect(session.roomState?.anchorPosition).toBe(9);
 	});
 
-	it('re-enters through subscribe → snapshot after a channel drop', async () => {
+	it('re-enters through subscribe -> snapshot after a channel drop', async () => {
 		const { clock, hostTransport, hostRoom, guestTransport, session } = await joinedGuestSession();
 		guestTransport.simulateDrop();
 		expect(session.status).toBe('reconnecting');

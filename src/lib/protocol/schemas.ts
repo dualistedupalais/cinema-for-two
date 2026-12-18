@@ -8,7 +8,8 @@ import {
 	NICKNAME_MAX_LEN,
 	POSITION_MAX_SEC,
 	PROTOCOL_VERSION,
-	QUEUE_MAX_LEN
+	QUEUE_MAX_LEN,
+	SHORT_JOIN_CODE_PATTERN
 } from './constants';
 
 function hasControlCharacters(value: string): boolean {
@@ -173,8 +174,16 @@ export const createRoomInputSchema = z.strictObject({
 	nickname: nicknameSchema
 });
 
+const joinTokenSchema = z
+	.string()
+	.trim()
+	.transform((value) =>
+		SHORT_JOIN_CODE_PATTERN.test(value.toUpperCase()) ? value.toUpperCase() : value.toLowerCase()
+	)
+	.refine((value) => JOIN_TOKEN_PATTERN.test(value), 'invalid join token');
+
 export const joinRoomInputSchema = z.strictObject({
-	token: z.string().regex(JOIN_TOKEN_PATTERN),
+	token: joinTokenSchema,
 	nickname: nicknameSchema
 });
 

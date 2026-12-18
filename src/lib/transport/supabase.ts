@@ -385,7 +385,7 @@ export class SupabaseTransport implements Transport {
 	/**
 	 * A request issued just as the network drops can stay pending forever; an unbounded
 	 * snapshot or clock sample used to leave the session in `syncing` with no retry
-	 * (docs/02-protocol.md §1). The abandoned promise is ignored — its caller already failed.
+	 * (docs/02-protocol.md §1). The abandoned promise is ignored; its caller already failed.
 	 */
 	async #bounded<T>(request: PromiseLike<T>): Promise<T> {
 		let timer: ReturnType<typeof setTimeout> | undefined;

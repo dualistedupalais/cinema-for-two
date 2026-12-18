@@ -11,9 +11,8 @@ export interface OpenRoomSessionOptions {
 }
 
 /**
- * One browser session: anonymous auth → authenticated RPC/Realtime transport → room
- * session state machine. The player is attached later by the room UI (T4.2), so entry
- * works before any media is mounted.
+ * One browser session: anonymous auth, authenticated transport, and room session state.
+ * The player is attached later by the room UI, so entry works before media is mounted.
  */
 export async function openRoomSession(
 	nickname: string,

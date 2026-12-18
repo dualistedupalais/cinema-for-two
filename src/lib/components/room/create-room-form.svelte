@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { ru } from '#lib/i18n/ru';
+	import { isVkEnabled } from '#lib/players/flags';
 	import type { CreateRoomFormValue, LinkSourceKind } from '#lib/rooms/entry';
 
 	interface Props {
@@ -13,6 +14,7 @@
 
 	let { busy = false, errorMessage = null, onCreate, onPickLink }: Props = $props();
 
+	const vkEnabled = isVkEnabled();
 	// A File is a class instance: deep proxies cannot wrap it (AGENTS.md §4).
 	let file = $state.raw<File | null>(null);
 	let fileInput: HTMLInputElement | null = $state(null);
@@ -50,12 +52,15 @@
 			type="button"
 			class="cft-source-card sm:h-[220px]"
 			data-testid="source-vk"
+			disabled={!vkEnabled}
 			onclick={() => onPickLink('vk')}
 		>
 			<span class="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">
 				{ru.room.sources.vk.title}
 			</span>
-			<span class="text-sm text-brand-tint sm:text-base">{ru.room.sources.vk.hint}</span>
+			<span class="text-sm text-brand-tint sm:text-base">
+				{vkEnabled ? ru.room.sources.vk.hint : ru.room.queuePanel.soon}
+			</span>
 		</button>
 
 		<button

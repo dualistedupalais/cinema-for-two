@@ -296,7 +296,7 @@ test.describe('sync accuracy', () => {
 
 			// Playwright exposes no tab-visibility switch, and a real second tab is not reliable in
 			// headless mode. Shadow the read-only getter and fire the event the page listens to:
-			// the same handler path (`handleVisibilityChange` → `#wake`) as a real tab switch.
+			// the same handler path (`handleVisibilityChange` -> `#wake`) as a real tab switch.
 			await setVisibility(guest.page, 'hidden');
 			await expect(guest.page.getByTestId('room-reconnecting')).toHaveCount(0);
 

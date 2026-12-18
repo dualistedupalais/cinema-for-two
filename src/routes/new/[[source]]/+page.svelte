@@ -169,10 +169,10 @@
 				onsubmit={handleLink}
 			>
 				<div class="space-y-1.5">
-					<h2 class="text-5xl font-extrabold tracking-[-0.03em]">
+					<h2 class="text-5xl font-extrabold tracking-[-0.03em] text-balance">
 						{ru.room.sources[linkKind].title}
 					</h2>
-					<p class="text-muted-foreground">{ru.room.sourceIntro}</p>
+					<p class="text-pretty text-muted-foreground">{ru.room.sourceIntro}</p>
 				</div>
 				<div class="space-y-1.5">
 					<label class="text-sm font-medium" for="video-url">{ru.room.linkLabel}</label>
@@ -209,7 +209,7 @@
 					disabled={busy}
 				>
 					{ru.room.openInRoom}
-					<ArrowRight />
+					<ArrowRight data-icon="inline-end" />
 				</Button>
 			</form>
 		{/if}

@@ -16,7 +16,7 @@
 -- Комнаты
 create table public.rooms (
   id               uuid primary key default gen_random_uuid(),
-  join_token       text not null unique check (join_token ~ '^[0-9a-f]{32}$'), -- 32 hex (replace(gen_random_uuid()::text,'-','')), секрет доступа
+  join_token       text not null unique check (join_token ~ '^(\d{4}|[0-9a-f]{32})$'), -- новый видимый код: 4 цифры; legacy: 32 hex
   host_id          uuid not null,                              -- auth.uid(); без FK, чтобы очистка анонимов не ломала комнаты
   max_participants int  not null default 2 check (max_participants = 2),
   created_at       timestamptz not null default now(),
@@ -121,8 +121,8 @@ create policy "room members write live" on realtime.messages
 | Функция | Ключевая логика |
 |---|---|
 | `server_time_ms() → bigint` | `floor(extract(epoch from clock_timestamp()) * 1000)` |
-| `create_room(nickname)` | Валидация ника; квота: не больше 2 открытых комнат на `auth.uid()` под `pg_advisory_xact_lock` → `too_many_rooms`; `join_token` = 32 hex; вставка `rooms` (ровно 2 места, без title), `room_members` (хост), `room_state`; возврат `roomId`, `joinToken`, состояние |
-| `join_room(token, nickname)` | Найти комнату по токену; `select … for update` по строке комнаты (защита от гонки за последнее место); посчитать **активных** участников (`last_seen_at > now() − 5 мин`, исключая себя); `room_full` при достижении лимита; upsert участника; обновить `last_active_at`, `last_seen_at` |
+| `create_room(nickname)` | Валидация ника; квота: не больше 2 открытых комнат на `auth.uid()` под `pg_advisory_xact_lock` → `too_many_rooms`; `join_token` = 4-цифровой код (retry при коллизии, legacy 32 hex остаётся валидным); вставка `rooms` (ровно 2 места, без title), `room_members` (хост), `room_state`; возврат `roomId`, `joinToken`, состояние |
+| `join_room(token, nickname)` | Нормализовать код (`\d{4}` как есть, legacy 32 hex в lowercase), иначе `invalid_input`; найти комнату по токену; `select … for update` по строке комнаты (защита от гонки за последнее место); посчитать **активных** участников (`last_seen_at > now() − 5 мин`, исключая себя); `room_full` при достижении лимита; upsert участника; обновить `last_active_at`, `last_seen_at` |
 | `get_room_snapshot(roomId)` | Проверка членства; обновить `last_seen_at` / `last_active_at`; вернуть состояние + список участников |
 | `apply_room_command(roomId, expectedVersion, cmd)` | См. §4.1 |
 | `claim_host(roomId)` | Проверки: членство; хоста нет среди участников **или** его `last_seen_at < now() − 3 мин`; вызывающий — активный участник (`last_seen_at > now() − 90 с`) с минимальным `joined_at` (tie-break по `user_id`), иначе `not_eligible`. Затем `host_id := auth.uid()`, `version+1`, рассылка состояния |

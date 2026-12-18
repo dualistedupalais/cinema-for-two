@@ -1,4 +1,4 @@
-import { JOIN_TOKEN_PATTERN, NICKNAME_MAX_LEN } from '../protocol/constants';
+import { NICKNAME_MAX_LEN, SHORT_JOIN_CODE_PATTERN } from '../protocol/constants';
 import { nicknameSchema } from '../protocol/schemas';
 
 export type NicknameError = 'nickname_empty' | 'nickname_too_long' | 'nickname_invalid';
@@ -28,22 +28,41 @@ export function validateNickname(raw: string): EntryFieldResult<string> {
 	return { ok: true, value: parsed.data };
 }
 
-/** Room tokens are 32 lowercase hex characters; never log the value (AGENTS.md §5). */
+/** Normalizes a visible room code (new 4-letter) or a legacy 32-hex token. */
+export function normalizeJoinToken(raw: string): string | null {
+	const value = raw.trim();
+	if (SHORT_JOIN_CODE_PATTERN.test(value)) return value;
+	const lower = value.toLowerCase();
+	if (/^[0-9a-f]{32}$/.test(lower)) return lower;
+	return null;
+}
+
+/** Room tokens are a 4-letter code (new) or 32 lowercase hex characters (legacy). */
 export function isJoinToken(value: string): boolean {
-	return JOIN_TOKEN_PATTERN.test(value);
+	return normalizeJoinToken(value) !== null;
 }
 
 /**
- * The home field accepts either a bare token or a full invite link (`…/r/<token>`);
- * rooms have no short codes (design.md §5.01). Returns the token or null.
+ * The home field accepts either a bare code/token or a full invite link (`…/r/<token>`).
+ * Returns the canonical token or null. Never log the value (AGENTS.md §5).
  */
 export function parseJoinLink(raw: string): string | null {
 	const value = raw.trim();
-	if (isJoinToken(value)) return value;
+	const direct = normalizeJoinToken(value);
+	if (direct !== null) return direct;
 	try {
 		const url = new URL(value);
-		return /\/r\/([0-9a-f]{32})\/?$/.exec(url.pathname)?.[1] ?? null;
+		const segment = /\/r\/([^/]+)\/?$/.exec(url.pathname)?.[1];
+		return segment ? normalizeJoinToken(segment) : null;
 	} catch {
 		return null;
 	}
+}
+
+/** User-facing room code: 4-letter codes stay as-is, legacy tokens keep a short prefix. */
+export function formatRoomCode(token: string): string {
+	const normalized = normalizeJoinToken(token);
+	if (normalized === null) return token.trim().slice(0, 8).toUpperCase();
+	if (SHORT_JOIN_CODE_PATTERN.test(normalized)) return normalized;
+	return normalized.slice(0, 8).toUpperCase();
 }

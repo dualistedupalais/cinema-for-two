@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { JOIN_TOKEN_PATTERN } from '../protocol/constants';
+import { formatRoomCode, normalizeJoinToken } from './entry';
 
 export const RECENT_ROOMS_KEY = 'cft:recent-rooms';
 const MAX_RECENT_ROOMS = 5;
@@ -37,9 +38,11 @@ function normalizeTitle(title: string | undefined): string | undefined {
 function normalizeRoom(value: unknown): RecentRoom | null {
 	const parsed = storedRecentRoomSchema.safeParse(value);
 	if (!parsed.success) return null;
+	const token = normalizeJoinToken(parsed.data.token);
+	if (token === null) return null;
 	const title = normalizeTitle(parsed.data.lastSourceTitle);
 	return {
-		token: parsed.data.token,
+		token,
 		...(title ? { lastSourceTitle: title } : {}),
 		updatedAt: parsed.data.updatedAt
 	};
@@ -81,22 +84,24 @@ export function rememberRecentRoom(entry: {
 	lastSourceTitle?: string;
 	updatedAt?: number;
 }): void {
-	if (!tokenSchema.safeParse(entry.token).success) return;
-	const existing = readRecentRooms().find((room) => room.token === entry.token);
+	const token = normalizeJoinToken(entry.token);
+	if (token === null) return;
+	const existing = readRecentRooms().find((room) => room.token === token);
 	const title = normalizeTitle(entry.lastSourceTitle ?? existing?.lastSourceTitle);
 	const next: RecentRoom = {
-		token: entry.token,
+		token,
 		...(title ? { lastSourceTitle: title } : {}),
 		updatedAt: entry.updatedAt ?? Date.now()
 	};
-	writeRecentRooms([next, ...readRecentRooms().filter((room) => room.token !== entry.token)]);
+	writeRecentRooms([next, ...readRecentRooms().filter((room) => room.token !== token)]);
 }
 
 export function forgetRecentRoom(token: string): void {
-	if (!tokenSchema.safeParse(token).success) return;
-	writeRecentRooms(readRecentRooms().filter((room) => room.token !== token));
+	const normalized = normalizeJoinToken(token);
+	if (normalized === null) return;
+	writeRecentRooms(readRecentRooms().filter((room) => room.token !== normalized));
 }
 
 export function formatRecentRoomCode(token: string): string {
-	return token.slice(0, 8).toUpperCase();
+	return formatRoomCode(token);
 }

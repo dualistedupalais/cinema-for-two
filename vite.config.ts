@@ -51,7 +51,7 @@ export default defineConfig(({ mode }) => {
 				// back to the same static shell.
 				adapter: adapter({ fallback: 'index.html' }),
 				// Prerendered pages get the policy as a `<meta http-equiv>` tag with
-				// hashes ('auto' + prerender ⇒ hashes); `frame-ancestors` is not
+				// hashes ('auto' + prerender => hashes); `frame-ancestors` is not
 				// supported in meta, so Vercel sends `X-Frame-Options: DENY` instead.
 				csp: {
 					mode: 'auto',

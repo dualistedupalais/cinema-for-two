@@ -140,5 +140,4 @@ export function isIOSLikeDevice(env: PlatformEnv = {}): boolean {
 	return detectIOS(env);
 }
 
-/** Roadmap IOS-1 name alias. */
 export const getCapabilities = getPlatformCapabilities;

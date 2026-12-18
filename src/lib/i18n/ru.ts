@@ -4,10 +4,11 @@ export const ru = {
 	join: 'Присоединиться',
 	joinRoom: 'Присоединиться к комнате',
 	home: {
-		joinFieldLabel: 'Код или ссылка комнаты',
+		joinFieldLabel: 'Код комнаты',
 		joinFieldAction: 'Войти в комнату',
 		recentRooms: 'Ваши комнаты',
-		recentRoom: 'Комната'
+		recentRoom: 'Комната',
+		removeRecentRoom: 'Убрать комнату из списка'
 	},
 	room: {
 		newHeading: 'Новая комната',
@@ -28,7 +29,8 @@ export const ru = {
 		fileChosen: 'Файл выбран',
 		sourceIntro: 'Вставьте ссылку на ролик — он откроется в комнате.',
 		linkLabel: 'Ссылка на видео',
-		openInRoom: 'Открыть в комнате ↗',
+		openInRoom: 'Открыть в комнате',
+		nicknameLabel: 'Имя',
 		/** Name for a creator who skipped the name field (design.md §5.02). */
 		guestFallback: 'Гость',
 		joinHeading: 'Присоединиться к комнате',
@@ -72,7 +74,10 @@ export const ru = {
 		copyLink: 'Копировать ссылку',
 		copiedLink: 'Ссылка скопирована',
 		roomCode: 'Код комнаты',
-		copyFailed: 'Не удалось скопировать ссылку. Выделите её вручную.',
+		copyCode: 'Скопировать код',
+		copiedCode: 'Код скопирован',
+		copyCodeFailed: 'Не удалось скопировать код.',
+		copyFailed: 'Не удалось скопировать ссылку.',
 		leave: 'Выйти из комнаты',
 		roomMenu: 'Меню комнаты',
 		queue: 'Очередь',
@@ -85,6 +90,7 @@ export const ru = {
 			publishFailed: 'Не удалось включить видео в комнате. Попробуйте ещё раз.'
 		},
 		queueHeading: 'Видео и очередь',
+		addVideo: 'Добавить видео',
 		queueAdd: 'В очередь',
 		queueNow: 'СЕЙЧАС',
 		queueNext: 'СЛЕДУЮЩЕЕ',
@@ -102,7 +108,7 @@ export const ru = {
 		closeRoomTitle: 'Завершить комнату',
 		closeRoomConfirm: 'Комната закроется для обоих участников. Продолжить?',
 		closeRoomFailed: 'Не удалось завершить комнату. Попробуйте ещё раз.',
-		invalidLink: 'Ссылка на комнату неверна. Проверьте, что скопировали её целиком.',
+		invalidLink: 'Неверный код. Введите 4 буквы кода комнаты.',
 		tabLock: {
 			title: 'Комната уже открыта в другой вкладке',
 			detail: 'Продолжите здесь — в другой вкладке комната закроется.',

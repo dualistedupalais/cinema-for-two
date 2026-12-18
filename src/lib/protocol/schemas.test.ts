@@ -361,21 +361,19 @@ describe('RPC input schemas', () => {
 	});
 
 	it('validates join token shape and nickname trimming', () => {
-		expect(
-			joinRoomInputSchema.safeParse({ token: 'a'.repeat(32), nickname: ' Аня ' }).success
-		).toBe(true);
+		expect(joinRoomInputSchema.safeParse({ token: '1234', nickname: ' Аня ' }).success).toBe(true);
+		expect(joinRoomInputSchema.safeParse({ token: 'a'.repeat(32), nickname: 'Аня' }).success).toBe(
+			true
+		);
+		expect(joinRoomInputSchema.safeParse({ token: 'A'.repeat(32), nickname: 'Аня' }).success).toBe(
+			true
+		);
 		expect(joinRoomInputSchema.safeParse({ token: 'a'.repeat(31), nickname: 'Аня' }).success).toBe(
 			false
 		);
-		expect(joinRoomInputSchema.safeParse({ token: 'a'.repeat(33), nickname: 'Аня' }).success).toBe(
-			false
-		);
-		expect(joinRoomInputSchema.safeParse({ token: 'A'.repeat(32), nickname: 'Аня' }).success).toBe(
-			false
-		);
-		expect(
-			joinRoomInputSchema.safeParse({ token: `${'a'.repeat(31)}\n`, nickname: 'Аня' }).success
-		).toBe(false);
+		expect(joinRoomInputSchema.safeParse({ token: '123', nickname: 'Аня' }).success).toBe(false);
+		expect(joinRoomInputSchema.safeParse({ token: '12345', nickname: 'Аня' }).success).toBe(false);
+		expect(joinRoomInputSchema.safeParse({ token: '12A4', nickname: 'Аня' }).success).toBe(false);
 	});
 });
 
