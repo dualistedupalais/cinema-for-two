@@ -9,7 +9,9 @@ export const ru = {
 		recentRooms: 'Ваши комнаты',
 		recentRoom: 'Комната',
 		removeRecentRoom: 'Убрать комнату из списка',
-		changeName: 'Сменить имя'
+		changeName: 'Сменить имя',
+		roomsLoading: 'Загружаем комнаты…',
+		roomsLoadError: 'Не удалось загрузить комнаты.'
 	},
 	room: {
 		newHeading: 'Новая комната',
@@ -130,6 +132,7 @@ export const ru = {
 			nicknameEmpty: 'Введите имя.',
 			nicknameTooLong: 'Имя длиннее 32 символов.',
 			nicknameInvalid: 'В имени есть недопустимые символы.',
+			invalidRoomCode: 'Неверный код',
 			roomNotFound: 'Комната не найдена',
 			roomNotFoundDetail: 'Комната живёт 1 час после последней активности.',
 			roomFull: 'В комнате уже двое.',

@@ -317,6 +317,12 @@
 				await leave();
 				return;
 			}
+			// Already gone (closed by our own RPC broadcast race, or by another tab).
+			if (result.code === 'room_not_found' || result.code === 'not_member') {
+				forgetRecentRoom(token);
+				await leave();
+				return;
+			}
 		} catch {
 			// Reported below; the room stays open for a retry.
 		}
@@ -1233,7 +1239,7 @@
 		{/if}
 
 		<Dialog bind:open={closeDialogOpen}>
-			<DialogContent>
+			<DialogContent showCloseButton={false}>
 				<DialogHeader>
 					<DialogTitle>{ru.room.closeRoomTitle}</DialogTitle>
 					<DialogDescription>{ru.room.closeRoomConfirm}</DialogDescription>

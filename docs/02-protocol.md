@@ -72,8 +72,7 @@ type RoomCommand =
   | { type: 'transfer_host'; userId: string }
   | { type: 'queue_add'; source: VideoSource }     // в конец очереди
   | { type: 'queue_remove'; index: number }        // 0 ≤ index < queue.length
-  | { type: 'queue_play_next'; index?: number }    // по умолчанию 0; элемент становится source
-  | { type: 'queue_move'; fromIndex: number; toIndex: number }; // перестановка в очереди
+  | { type: 'queue_play_next'; index?: number };   // по умолчанию 0; элемент становится source
 ```
 
 Позиция в любой момент:
@@ -133,15 +132,17 @@ Join code (видимый код комнаты): новый формат — 4 
 | `claim_host(roomId)` | — | как `apply_room_command` | `not_eligible`, `room_not_found`, `not_member` |
 | `leave_room(roomId)` | — | `{ ok: true }` | — |
 | `close_room(roomId)` | — | `{ ok: true }` либо `{ ok: false, code, state?, serverNowMs }` | `not_host`, `not_member`, `room_not_found` |
+| `list_my_rooms()` | — | `{ ok: true, rooms: [{ roomId, joinToken, hostId, lastActiveAtMs, source }], serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `not_member` |
+| `peek_room(token)` | код/токен | `{ ok: true, roomId, serverNowMs }` либо `{ ok: false, code, serverNowMs }` | `room_not_found`, `not_member` |
 
-Каждый ответ с `serverNowMs` — это ещё и замер для `ClockSync`. `get_room_snapshot`, `join_room`, `apply_room_command` обновляют `rooms.last_active_at` и `room_members.last_seen_at`. Если ответ содержит `state`, это полный `RoomState`: `source` присутствует всегда и равен `null`, когда источник не выбран; `queue` присутствует всегда и в пустой очереди равен `[]` (клиентские Zod-схемы strict и не допускают отсутствующий ключ).
+Каждый ответ с `serverNowMs` — это ещё и замер для `ClockSync`. `get_room_snapshot`, `join_room`, `apply_room_command` обновляют `rooms.last_active_at` и `room_members.last_seen_at`. Если ответ содержит `state`, это полный `RoomState`: `source` присутствует всегда и равен `null`, когда источник не выбран; `queue` присутствует всегда и в пустой очереди равен `[]` (клиентские Zod-схемы strict и не допускают отсутствующий ключ). `leave_room` удаляет только свою строку участника; если после этого в комнате не осталось участников и состояние было `playing`, сервер переводит комнату в `paused` (с замороженным якорем на момент ухода) — пустая комната не должна продолжать воспроизведение.
 
 ## 6. Правила применения и коррекции (SyncEngine)
 
 ### 6.1 Принятие состояния
 - Локальное состояние заменяется, только если `incoming.version > local.version`. Дубликаты и «старые» события игнорируются.
 - Если после снимка/переподключения `incoming.version > local.version + 1` для события — это нормально (события могли потеряться): просто применяем последнее, снимок уже сверен.
-- При смене `source` (по `version`) плеер пересоздаётся/перезагружается; последующие правила действуют после статуса `ready`. Неподтверждённые команды `play`/`pause`/`seek`/`queue_play_next` отбрасываются, а `set_source`, `queue_add`, `queue_remove`, `queue_move` и `transfer_host` сохраняются.
+- При смене `source` (по `version`) плеер пересоздаётся/перезагружается; последующие правила действуют после статуса `ready`. Неподтверждённые команды `play`/`pause`/`seek`/`queue_play_next` отбрасываются, а `set_source`, `queue_add`, `queue_remove` и `transfer_host` сохраняются.
 
 ### 6.2 Часы (ClockSync)
 - Замер: `t0 = clock.mono()` перед RPC, `t1` после, `s = serverNowMs` из ответа; `offset = s − (t0 + t1)/2`, `rtt = t1 − t0`.

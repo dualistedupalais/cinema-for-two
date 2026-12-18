@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StateEvent } from '../protocol/schemas';
 import { FakeClock } from './fake-clock';
-import { FakeTransport } from './fake-transport';
+import { FakeTransport, FakeTransportServer } from './fake-transport';
 
 const userId = '00000000-0000-4000-8000-000000000001';
 
@@ -72,5 +72,57 @@ describe('FakeTransport deterministic delivery', () => {
 		clock.advance(1000);
 		await flush();
 		expect(events.length).toBe(count);
+	});
+});
+
+const HOST = '00000000-0000-4000-8000-000000000001';
+const GUEST = '00000000-0000-4000-8000-000000000002';
+const OTHER = '00000000-0000-4000-8000-000000000003';
+
+describe('FakeTransportServer room discovery', () => {
+	it('lists active host and member rooms without local state', () => {
+		const clock = new FakeClock();
+		const server = new FakeTransportServer(clock);
+		const hostRoom = server.createRoom(HOST, { nickname: 'Host' });
+		const guestRoom = server.createRoom(GUEST, { nickname: 'Guest' });
+		guestRoom.members.set(HOST, { nickname: 'Host2', joinedAtMs: 0, lastSeenAtMs: 0 });
+
+		const result = server.listMyRooms(HOST);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.rooms.map((room) => room.roomId).sort()).toEqual(
+			[hostRoom.id, guestRoom.id].sort()
+		);
+		expect(result.rooms.find((room) => room.roomId === hostRoom.id)).toMatchObject({
+			joinToken: hostRoom.joinToken,
+			hostId: HOST,
+			source: null
+		});
+	});
+
+	it('keeps a left but still-active host room and hides stale or foreign rooms', () => {
+		const clock = new FakeClock();
+		const server = new FakeTransportServer(clock);
+		const room = server.createRoom(HOST, { nickname: 'Host' });
+		server.leaveRoom(HOST, room.id);
+
+		const stale = server.createRoom(HOST, { nickname: 'Host' });
+		stale.lastActiveAtMs = clock.mono() - 3_600_001;
+
+		server.createRoom(OTHER, { nickname: 'Other' });
+
+		const result = server.listMyRooms(HOST);
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.rooms.map((entry) => entry.roomId)).toEqual([room.id]);
+	});
+
+	it('peeks an existing room token and rejects a missing token', () => {
+		const clock = new FakeClock();
+		const server = new FakeTransportServer(clock);
+		const room = server.createRoom(HOST, { nickname: 'Host' });
+
+		expect(server.peekRoom(room.joinToken)).toMatchObject({ ok: true, roomId: room.id });
+		expect(server.peekRoom('0000')).toMatchObject({ ok: false, code: 'room_not_found' });
 	});
 });

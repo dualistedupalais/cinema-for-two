@@ -45,15 +45,14 @@ test.describe('recent rooms', () => {
 		const host = await openUser(browser);
 		try {
 			const token = await createRoom(host.page, 'Хозяин');
-			const code = token.length === 4 ? token.toUpperCase() : token.slice(0, 8).toUpperCase();
 
 			await host.page.goto('/');
-			const item = host.page.getByTestId('recent-room-item').filter({ hasText: code });
+			const item = host.page.locator(`a[data-testid="recent-room-item"][href="/r/${token}"]`);
 			await expect(item).toBeVisible();
 
 			await host.page.reload();
 			await expect(
-				host.page.getByTestId('recent-room-item').filter({ hasText: code })
+				host.page.locator(`a[data-testid="recent-room-item"][href="/r/${token}"]`)
 			).toBeVisible();
 
 			await host.page.evaluate((name) => {
@@ -63,7 +62,7 @@ test.describe('recent rooms', () => {
 				);
 			}, 'Хозяин');
 			await host.page.goto('/');
-			await host.page.getByTestId('recent-room-item').filter({ hasText: code }).click();
+			await host.page.locator(`a[data-testid="recent-room-item"][href="/r/${token}"]`).click();
 			const joinInput = host.page.getByTestId('join-nickname-input');
 			const status = host.page.getByTestId('room-status');
 			await expect(joinInput.or(status)).toBeVisible({ timeout: ONLINE_TIMEOUT });
@@ -84,15 +83,14 @@ test.describe('recent rooms', () => {
 		try {
 			const token = await createRoom(host.page, 'Хозяин');
 			const path = `/r/${token}`;
-			const code = token.length === 4 ? token.toUpperCase() : token.slice(0, 8).toUpperCase();
 			await joinRoom(guest.page, path, 'Гость');
 
 			await guest.page.goto('/');
 			await expect(
-				guest.page.getByTestId('recent-room-item').filter({ hasText: code })
+				guest.page.locator(`a[data-testid="recent-room-item"][href="/r/${token}"]`)
 			).toBeVisible();
 
-			await guest.page.getByTestId('recent-room-item').filter({ hasText: code }).click();
+			await guest.page.locator(`a[data-testid="recent-room-item"][href="/r/${token}"]`).click();
 			await expect(guest.page.getByTestId('room-status')).toHaveText('В сети', {
 				timeout: ONLINE_TIMEOUT
 			});
@@ -107,16 +105,15 @@ test.describe('recent rooms', () => {
 		const host = await openUser(browser);
 		try {
 			const token = await createRoom(host.page, 'Хозяин');
-			const code = token.length === 4 ? token.toUpperCase() : token.slice(0, 8).toUpperCase();
 
 			await host.page.getByTestId('room-menu').click();
 			await host.page.getByTestId('room-close').click();
 			await host.page.getByTestId('close-room-confirm').click();
 			await expect(host.page).toHaveURL('/');
 
-			await expect(host.page.getByTestId('recent-room-item').filter({ hasText: code })).toHaveCount(
-				0
-			);
+			await expect(
+				host.page.locator(`a[data-testid="recent-room-item"][href="/r/${token}"]`)
+			).toHaveCount(0);
 		} finally {
 			await host.context.close();
 		}
@@ -124,7 +121,6 @@ test.describe('recent rooms', () => {
 
 	test('unknown room is removed after navigation attempt', async ({ page }) => {
 		const token = randomUUID().replaceAll('-', '');
-		const code = token.length === 4 ? token.toUpperCase() : token.slice(0, 8).toUpperCase();
 		await page.goto('/');
 		await page.evaluate((t) => {
 			localStorage.setItem(
@@ -133,14 +129,18 @@ test.describe('recent rooms', () => {
 			);
 		}, token);
 		await page.reload();
-		await expect(page.getByTestId('recent-room-item').filter({ hasText: code })).toBeVisible();
+		await expect(
+			page.locator(`a[data-testid="recent-room-item"][href="/r/${token}"]`)
+		).toBeVisible();
 
-		await page.getByTestId('recent-room-item').filter({ hasText: code }).click();
+		await page.locator(`a[data-testid="recent-room-item"][href="/r/${token}"]`).click();
 		await page.getByTestId('join-nickname-input').fill('Гость');
 		await page.getByTestId('join-submit').click();
 		await expect(page.getByTestId('room-closed')).toBeVisible({ timeout: ONLINE_TIMEOUT });
 
 		await page.goto('/');
-		await expect(page.getByTestId('recent-room-item').filter({ hasText: code })).toHaveCount(0);
+		await expect(page.locator(`a[data-testid="recent-room-item"][href="/r/${token}"]`)).toHaveCount(
+			0
+		);
 	});
 });

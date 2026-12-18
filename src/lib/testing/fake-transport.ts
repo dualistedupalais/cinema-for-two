@@ -17,6 +17,8 @@ import {
 	type JoinRoomInput,
 	type JoinRoomResult,
 	type LeaveRoomResult,
+	type ListMyRoomsResult,
+	type PeekRoomResult,
 	type PresenceMeta,
 	type RoomCommand,
 	type RoomState,
@@ -29,6 +31,7 @@ interface FakeRoom {
 	joinToken: string;
 	hostId: string;
 	maxParticipants: number;
+	lastActiveAtMs: number;
 	members: Map<string, { nickname: string; joinedAtMs: number; lastSeenAtMs: number }>;
 	state: RoomState;
 }
@@ -104,6 +107,7 @@ export class FakeTransportServer {
 			joinToken,
 			hostId: userId,
 			maxParticipants: MAX_PARTICIPANTS_DEFAULT,
+			lastActiveAtMs: now,
 			members: new Map([
 				[userId, { nickname: input.nickname, joinedAtMs: now, lastSeenAtMs: now }]
 			]),
@@ -213,33 +217,10 @@ export class FakeTransportServer {
 				state.updatedAtMs = now;
 				break;
 			}
-			case 'queue_move': {
-				const { fromIndex, toIndex } = command;
-				if (
-					!Number.isInteger(fromIndex) ||
-					fromIndex < 0 ||
-					fromIndex >= state.queue.length ||
-					!Number.isInteger(toIndex) ||
-					toIndex < 0 ||
-					toIndex >= state.queue.length ||
-					fromIndex === toIndex
-				) {
-					return this.failure('invalid_command', room);
-				}
-				const next = [...state.queue];
-				const [moved] = next.splice(fromIndex, 1);
-				if (!moved) return this.failure('invalid_command', room);
-				next.splice(toIndex, 0, { ...moved });
-				state.queue = next;
-				state.version += 1;
-				state.updatedAtMs = now;
-				break;
-			}
-			default:
-				return this.failure('invalid_command', room);
 		}
 
 		room.members.get(userId)!.lastSeenAtMs = now;
+		room.lastActiveAtMs = now;
 		this.publishState(roomId);
 		return { ok: true, state: cloneState(state), serverNowMs: this.serverNowMs };
 	}
@@ -280,6 +261,45 @@ export class FakeTransportServer {
 		this.rooms.delete(roomId);
 		this.publishClosed(roomId, { v: PROTOCOL_VERSION });
 		return { ok: true };
+	}
+
+	leaveRoom(userId: string, roomId: string): LeaveRoomResult {
+		const room = this.rooms.get(roomId);
+		if (!room) return { ok: true };
+		room.members.delete(userId);
+		// Match SQL: touch last_active_at, do not transfer host, do not delete room.
+		room.lastActiveAtMs = this.serverNowMs;
+		return { ok: true };
+	}
+
+	listMyRooms(userId: string): ListMyRoomsResult {
+		const rooms = [...this.rooms.values()]
+			.filter(
+				(room) =>
+					room.lastActiveAtMs > this.serverNowMs - 3_600_000 &&
+					(room.hostId === userId || room.members.has(userId))
+			)
+			.sort((a, b) => b.lastActiveAtMs - a.lastActiveAtMs || a.id.localeCompare(b.id))
+			.map((room) => ({
+				roomId: room.id,
+				joinToken: room.joinToken,
+				hostId: room.hostId,
+				lastActiveAtMs: room.lastActiveAtMs,
+				source: cloneSource(room.state.source)
+			}));
+		return { ok: true, rooms, serverNowMs: this.serverNowMs };
+	}
+
+	peekRoom(token: string): PeekRoomResult {
+		const normalized = token.trim().toLowerCase();
+		if (!normalized || (!/^[0-9a-f]{32}$/.test(normalized) && !/^\d{4}$/.test(normalized))) {
+			return { ok: false, code: 'room_not_found', serverNowMs: this.serverNowMs };
+		}
+		const room = this.roomForToken(normalized);
+		if (!room) {
+			return { ok: false, code: 'room_not_found', serverNowMs: this.serverNowMs };
+		}
+		return { ok: true, roomId: room.id, serverNowMs: this.serverNowMs };
 	}
 
 	publishClosed(roomId: string, event: ClosedEvent): void {
@@ -479,6 +499,7 @@ export class FakeTransport implements Transport {
 		}
 		const now = this.server.serverNowMs;
 		room.members.set(this.userId, { nickname: input.nickname, joinedAtMs: now, lastSeenAtMs: now });
+		room.lastActiveAtMs = now;
 		return Promise.resolve({
 			roomId: room.id,
 			state: cloneState(room.state),
@@ -516,20 +537,19 @@ export class FakeTransport implements Transport {
 	}
 
 	leaveRoom(roomId: string): Promise<LeaveRoomResult> {
-		const room = this.server.rooms.get(roomId);
-		room?.members.delete(this.userId);
-		if (room && room.hostId === this.userId && room.members.size > 0) {
-			const nextHostId = [...room.members.keys()][0];
-			if (nextHostId) {
-				room.hostId = nextHostId;
-				room.state.hostId = nextHostId;
-			}
-		}
-		return Promise.resolve({ ok: true } as const);
+		return Promise.resolve(this.server.leaveRoom(this.userId, roomId));
 	}
 
 	closeRoom(roomId: string): Promise<CloseRoomResult> {
 		return Promise.resolve(this.server.closeRoom(this.userId, roomId));
+	}
+
+	listMyRooms(): Promise<ListMyRoomsResult> {
+		return Promise.resolve(this.server.listMyRooms(this.userId));
+	}
+
+	peekRoom(token: string): Promise<PeekRoomResult> {
+		return Promise.resolve(this.server.peekRoom(token));
 	}
 
 	receiveClosed(event: ClosedEvent): void {
