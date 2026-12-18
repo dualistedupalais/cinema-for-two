@@ -442,4 +442,15 @@ describe('YouTubePlayer adaptation details', () => {
 		element.simulateResume();
 		expect(statuses).toBe(0);
 	});
+
+	it('exposes platform capabilities without claiming iOS iframe fullscreen/PiP', () => {
+		const { player } = createHarness();
+		const caps = player.getPlatformCapabilities?.();
+		expect(caps).toBeTruthy();
+		expect(caps?.pipMode).toBe('none');
+		if (caps?.fullscreenMode === 'none') {
+			expect(caps.reason).toBe('youtube-embed');
+		}
+		player.destroy();
+	});
 });
