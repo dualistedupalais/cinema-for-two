@@ -72,7 +72,8 @@ type RoomCommand =
   | { type: 'transfer_host'; userId: string }
   | { type: 'queue_add'; source: VideoSource }     // в конец очереди
   | { type: 'queue_remove'; index: number }        // 0 ≤ index < queue.length
-  | { type: 'queue_play_next'; index?: number };   // по умолчанию 0; элемент становится source
+  | { type: 'queue_play_next'; index?: number }    // по умолчанию 0; элемент становится source
+  | { type: 'queue_move'; fromIndex: number; toIndex: number }; // перестановка в очереди
 ```
 
 Позиция в любой момент:
@@ -140,7 +141,7 @@ Join code (видимый код комнаты): новый формат — 4 
 ### 6.1 Принятие состояния
 - Локальное состояние заменяется, только если `incoming.version > local.version`. Дубликаты и «старые» события игнорируются.
 - Если после снимка/переподключения `incoming.version > local.version + 1` для события — это нормально (события могли потеряться): просто применяем последнее, снимок уже сверен.
-- При смене `source` (по `version`) плеер пересоздаётся/перезагружается; последующие правила действуют после статуса `ready`. Неподтверждённые команды `play`/`pause`/`seek`/`queue_play_next` отбрасываются, а `set_source`, `queue_add`, `queue_remove` и `transfer_host` сохраняются.
+- При смене `source` (по `version`) плеер пересоздаётся/перезагружается; последующие правила действуют после статуса `ready`. Неподтверждённые команды `play`/`pause`/`seek`/`queue_play_next` отбрасываются, а `set_source`, `queue_add`, `queue_remove`, `queue_move` и `transfer_host` сохраняются.
 
 ### 6.2 Часы (ClockSync)
 - Замер: `t0 = clock.mono()` перед RPC, `t1` после, `s = serverNowMs` из ответа; `offset = s − (t0 + t1)/2`, `rtt = t1 − t0`.

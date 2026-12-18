@@ -247,6 +247,58 @@ select is(
   'queue stays at 20 after rejection'
 );
 
+-- queue_move reorders without changing the current source.
+create temp table move_item as
+select public.apply_room_command(
+  (select room_id from ctx),
+  24,
+  jsonb_build_object('type', 'queue_move', 'fromIndex', 0, 'toIndex', 19)
+) as value;
+
+select ok((select value->'state'->>'version' from move_item)::int = 25, 'queue_move increments version');
+select is(
+  (select value->'state'->'queue'->0->>'videoId' from move_item),
+  'ccccccccccc',
+  'queue_move moved the previous head away from index 0'
+);
+select is(
+  (select value->'state'->'queue'->19->>'videoId' from move_item),
+  'bbbbbbbbbbb',
+  'queue_move placed the item at the requested index'
+);
+
+create temp table move_back as
+select public.apply_room_command(
+  (select room_id from ctx),
+  25,
+  jsonb_build_object('type', 'queue_move', 'fromIndex', 19, 'toIndex', 0)
+) as value;
+
+select ok((select value->'state'->>'version' from move_back)::int = 26, 'queue_move works in reverse direction');
+select is(
+  (select value->'state'->'queue'->0->>'videoId' from move_back),
+  'bbbbbbbbbbb',
+  'queue_move restored original head'
+);
+
+create temp table invalid_move_same as
+select public.apply_room_command(
+  (select room_id from ctx),
+  26,
+  jsonb_build_object('type', 'queue_move', 'fromIndex', 1, 'toIndex', 1)
+) as value;
+
+select is((select value->>'code' from invalid_move_same), 'invalid_command', 'queue_move rejects no-op same index');
+
+create temp table invalid_move_oob as
+select public.apply_room_command(
+  (select room_id from ctx),
+  26,
+  jsonb_build_object('type', 'queue_move', 'fromIndex', 0, 'toIndex', 20)
+) as value;
+
+select is((select value->>'code' from invalid_move_oob), 'invalid_command', 'queue_move rejects out-of-range index');
+
 reset role;
 select * from finish();
 rollback;
