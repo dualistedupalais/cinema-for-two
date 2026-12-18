@@ -1,0 +1,23 @@
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"strict": true,
+		"types": ["$app/types", "node"],
+		"paths": {
+			"#lib": ["./src/lib"],
+			"#lib/*": ["./src/lib/*"]
+		},
+		"noUncheckedIndexedAccess": true
+	},
+	"exclude": ["src/service-worker"],
+	"include": [
+		"src",
+		"tests",
+		"vite.config.ts",
+		"vitest.integration.config.ts",
+		"vitest.soak.config.ts",
+		"prettier.config.js",
+		"eslint.config.js",
+		"playwright.config.ts"
+	]
+}
