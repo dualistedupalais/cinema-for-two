@@ -73,7 +73,7 @@
 			<Input
 				id="home-nickname"
 				data-testid="home-nickname-input"
-				class="h-12 rounded-xl text-base"
+				class="h-12 rounded-xl border-border bg-card text-base dark:bg-card"
 				bind:value={nickname}
 				autocomplete="nickname"
 				maxlength={32}
@@ -89,7 +89,7 @@
 						<Input
 							id="join-link"
 							data-testid="join-link-input"
-							class="h-12 rounded-xl pr-14 text-base"
+							class="h-12 rounded-xl border-border bg-card pr-14 text-base dark:bg-card"
 							bind:value={joinValue}
 							autocomplete="off"
 							autocapitalize="characters"
@@ -123,7 +123,7 @@
 
 				<a
 					href={resolve('/new/[[source]]', { source: undefined })}
-					class="cft-cta inline-flex size-12 shrink-0 items-center justify-center rounded-xl text-primary-foreground"
+					class="cft-cta inline-flex h-12 min-h-0 w-12 shrink-0 items-center justify-center rounded-xl text-primary-foreground shadow-none hover:shadow-none active:shadow-none"
 					data-testid="create-room"
 					aria-label={ru.createRoom}
 					title={ru.createRoom}
