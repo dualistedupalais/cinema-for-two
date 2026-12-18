@@ -52,7 +52,10 @@ test.describe('room entry', () => {
 		await page.getByTestId('room-menu').click();
 		await expect(page.getByTestId('room-members').getByRole('listitem')).toHaveCount(1);
 		await page.getByTestId('room-copy-link').click();
-		await expect(page.getByTestId('room-copy-link')).toHaveAttribute('aria-label', 'Ссылка скопирована');
+		await expect(page.getByTestId('room-copy-link')).toHaveAttribute(
+			'aria-label',
+			'Ссылка скопирована'
+		);
 	});
 
 	test('a second participant joins and appears in the member list', async ({ browser }) => {

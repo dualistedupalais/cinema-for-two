@@ -24,6 +24,8 @@ import {
 	joinRoomInputSchema,
 	joinRoomResultSchema,
 	leaveRoomResultSchema,
+	listMyRoomsResultSchema,
+	peekRoomResultSchema,
 	roomCommandSchema,
 	serverTimeMsSchema,
 	snapshotResultSchema,
@@ -36,6 +38,8 @@ import {
 	type JoinRoomInput,
 	type JoinRoomResult,
 	type LeaveRoomResult,
+	type ListMyRoomsResult,
+	type PeekRoomResult,
 	type PresenceMeta,
 	type RoomCommand,
 	type SnapshotResult,
@@ -379,6 +383,22 @@ export class SupabaseTransport implements Transport {
 		if (error) throw error;
 		const parsed = closeRoomResultSchema.safeParse(data);
 		if (!parsed.success) throw new Error('invalid_close_room_result');
+		return parsed.data;
+	}
+
+	async listMyRooms(): Promise<ListMyRoomsResult> {
+		const { data, error } = await this.#bounded(this.#client.rpc('list_my_rooms'));
+		if (error) throw error;
+		const parsed = listMyRoomsResultSchema.safeParse(data);
+		if (!parsed.success) throw new Error('invalid_list_my_rooms_result');
+		return parsed.data;
+	}
+
+	async peekRoom(token: string): Promise<PeekRoomResult> {
+		const { data, error } = await this.#bounded(this.#client.rpc('peek_room', { token }));
+		if (error) throw error;
+		const parsed = peekRoomResultSchema.safeParse(data);
+		if (!parsed.success) throw new Error('invalid_peek_room_result');
 		return parsed.data;
 	}
 

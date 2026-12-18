@@ -722,6 +722,65 @@ describe('SupabaseTransport RPC wrappers', () => {
 		await expect(broken.closeRoom(ROOM_ID)).rejects.toThrow('rpc_down');
 	});
 
+	it('calls list_my_rooms and validates the typed result', async () => {
+		const calls: Array<{ name: string; args: unknown }> = [];
+		const room = {
+			roomId: ROOM_ID,
+			joinToken: '1234',
+			hostId: '00000000-0000-4000-8000-0000000000aa',
+			lastActiveAtMs: 100,
+			source: null
+		};
+		const transport = transportWith((name, args) => {
+			calls.push({ name, args });
+			return Promise.resolve({ data: { ok: true, rooms: [room], serverNowMs: 9 }, error: null });
+		});
+		await expect(transport.listMyRooms()).resolves.toEqual({
+			ok: true,
+			rooms: [room],
+			serverNowMs: 9
+		});
+		expect(calls).toEqual([{ name: 'list_my_rooms', args: undefined }]);
+
+		const failure = transportWith(() =>
+			Promise.resolve({ data: { ok: false, code: 'not_member', serverNowMs: 9 }, error: null })
+		);
+		await expect(failure.listMyRooms()).resolves.toMatchObject({ ok: false, code: 'not_member' });
+
+		const broken = transportWith(() =>
+			Promise.resolve({ data: { ok: true, rooms: 'nope' }, error: null })
+		);
+		await expect(broken.listMyRooms()).rejects.toThrow('invalid_list_my_rooms_result');
+	});
+
+	it('calls peek_room and validates the typed result', async () => {
+		const calls: Array<{ name: string; args: unknown }> = [];
+		const transport = transportWith((name, args) => {
+			calls.push({ name, args });
+			return Promise.resolve({ data: { ok: true, roomId: ROOM_ID, serverNowMs: 9 }, error: null });
+		});
+		await expect(transport.peekRoom('ABCD')).resolves.toEqual({
+			ok: true,
+			roomId: ROOM_ID,
+			serverNowMs: 9
+		});
+		expect(calls).toEqual([{ name: 'peek_room', args: { token: 'ABCD' } }]);
+
+		const missing = transportWith(() =>
+			Promise.resolve({
+				data: { ok: false, code: 'room_not_found', serverNowMs: 9 },
+				error: null
+			})
+		);
+		await expect(missing.peekRoom('0000')).resolves.toMatchObject({
+			ok: false,
+			code: 'room_not_found'
+		});
+
+		const broken = transportWith(() => Promise.resolve({ data: { ok: true }, error: null }));
+		await expect(broken.peekRoom('ABCD')).rejects.toThrow('invalid_peek_room_result');
+	});
+
 	it('stops delivering broadcast events after unsubscribe', async () => {
 		const { transport, stateChannel } = await connected();
 		const events: unknown[] = [];

@@ -8,7 +8,10 @@ export const ru = {
 		joinFieldAction: 'Войти в комнату',
 		recentRooms: 'Ваши комнаты',
 		recentRoom: 'Комната',
-		removeRecentRoom: 'Убрать комнату из списка'
+		removeRecentRoom: 'Убрать комнату из списка',
+		changeName: 'Сменить имя',
+		roomsLoading: 'Загружаем комнаты…',
+		roomsLoadError: 'Не удалось загрузить комнаты.'
 	},
 	room: {
 		newHeading: 'Новая комната',
@@ -96,7 +99,6 @@ export const ru = {
 		queueNext: 'СЛЕДУЮЩЕЕ',
 		queueEmpty: 'Очередь пустая. Добавьте видео, чтобы смотреть дальше без паузы.',
 		queueRemove: 'Удалить из очереди',
-		queueMove: 'Перетащить',
 		participantsHeading: 'Участники',
 		inRoom: 'в комнате',
 		chatOpen: 'Чат',

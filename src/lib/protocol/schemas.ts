@@ -116,22 +116,7 @@ export const roomCommandSchema = z.discriminatedUnion('type', [
 			.min(0)
 			.max(QUEUE_MAX_LEN - 1)
 			.optional()
-	}),
-	z
-		.strictObject({
-			type: z.literal('queue_move'),
-			fromIndex: z
-				.number()
-				.int()
-				.min(0)
-				.max(QUEUE_MAX_LEN - 1),
-			toIndex: z
-				.number()
-				.int()
-				.min(0)
-				.max(QUEUE_MAX_LEN - 1)
-		})
-		.refine((cmd) => cmd.fromIndex !== cmd.toIndex)
+	})
 ]);
 
 export const fileStatusSchema = z.enum([
@@ -275,6 +260,33 @@ export const closeRoomResultSchema = z.union([
 	failureSchema
 ]);
 
+/** Active room owned by the current user (quota predicate). */
+export const myActiveRoomSchema = z.strictObject({
+	roomId: z.uuid(),
+	joinToken: z.string().regex(JOIN_TOKEN_PATTERN),
+	hostId: z.uuid(),
+	lastActiveAtMs: z.number().int().nonnegative(),
+	source: videoSourceSchema.nullable()
+});
+
+export const listMyRoomsResultSchema = z.discriminatedUnion('ok', [
+	z.strictObject({
+		ok: z.literal(true),
+		rooms: z.array(myActiveRoomSchema),
+		serverNowMs: serverNowMsSchema
+	}),
+	failureSchema
+]);
+
+export const peekRoomResultSchema = z.discriminatedUnion('ok', [
+	z.strictObject({
+		ok: z.literal(true),
+		roomId: z.uuid(),
+		serverNowMs: serverNowMsSchema
+	}),
+	failureSchema
+]);
+
 export const serverTimeMsSchema = serverNowMsSchema;
 
 export type VideoSource = z.infer<typeof videoSourceSchema>;
@@ -296,3 +308,6 @@ export type SnapshotResult = z.infer<typeof snapshotResultSchema>;
 export type CommandResult = z.infer<typeof commandResultSchema>;
 export type LeaveRoomResult = z.infer<typeof leaveRoomResultSchema>;
 export type CloseRoomResult = z.infer<typeof closeRoomResultSchema>;
+export type MyActiveRoom = z.infer<typeof myActiveRoomSchema>;
+export type ListMyRoomsResult = z.infer<typeof listMyRoomsResultSchema>;
+export type PeekRoomResult = z.infer<typeof peekRoomResultSchema>;
