@@ -23,7 +23,7 @@ async function createRoom(page: Page, nickname: string): Promise<void> {
 
 /** Waits for the source picked on the "New room" screen to reach the player. */
 async function publishSource(page: Page): Promise<void> {
-	await expect(page.getByTestId('player-status')).toHaveText('Готово', { timeout: ONLINE_TIMEOUT });
+	await expect(page.getByTestId('room-status')).toHaveText('В сети', { timeout: ONLINE_TIMEOUT });
 }
 
 async function horizontalOverflow(page: Page): Promise<number> {
