@@ -225,6 +225,7 @@ export class VkPlayer implements Player {
 		this.#rejectPending(new PlayerLoadError('load_superseded', ru.player.loadSuperseded));
 		this.#teardownApi();
 		this.#clearInitTimer();
+		this.#stopPolling();
 		// The widget API cannot be re-initialized on a destroyed iframe, so an
 		// owned iframe is replaced for every source.
 		if (this.#ownsIframe) {

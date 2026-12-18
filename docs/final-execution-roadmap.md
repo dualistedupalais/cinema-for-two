@@ -50,7 +50,7 @@
 | IOS-1 | `agent/ios-1-fullscreen-pip-contract` | iOS fullscreen/PiP: capability layer + platform contract | U5.5 | DONE (#53) |
 | IOS-2 | `agent/ios-2-local-video-pip` | iOS local HTMLVideo: native fullscreen + PiP/custom controls | IOS-1 | DONE (#54) |
 | IOS-3 | `agent/ios-3-youtube-embed-fallback` | iOS YouTube: embed fallback + честный UX fullscreen/PiP | IOS-1 | DONE (#55) |
-| IOS-4 | `agent/ios-4-vk-stable-fallback` | VK: стабильный playback + postMessage control plane (без ложного PiP) | IOS-1 | IN PROGRESS (PR TBD) |
+| IOS-4 | `agent/ios-4-vk-stable-fallback` | VK: стабильный playback + postMessage control plane (без ложного PiP) | IOS-1 | IN PROGRESS (PR #56) |
 | IOS-5 | `agent/ios-5-tests-docs-pip` | Тесты/доки/матрица ручной проверки iOS fullscreen/PiP | IOS-2, IOS-3, IOS-4 | TODO |
 
 Рекомендуемый порядок: **U5.1 → U5.2 → U5.3 → U5.4 → (U5.5 и U5.6 параллельно после U5.4) → U5.7 → IOS-1 → (IOS-2, IOS-3, IOS-4 после IOS-1) → IOS-5**.
