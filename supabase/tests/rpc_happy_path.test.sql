@@ -31,7 +31,7 @@ set
   join_token = (select value->>'joinToken' from created_room);
 
 select ok((select value->>'roomId' from created_room)::uuid is not null, 'create_room returns roomId');
-select ok((select value->>'joinToken' from created_room) ~ '^[0-9a-f]{32}$', 'join token is 32 hex');
+select ok((select value->>'joinToken' from created_room) ~ '^([0-9]{4}|[0-9a-f]{32})$', 'join token is short code or legacy 32 hex');
 select ok((select value->'state'->>'version' from created_room)::int = 0, 'initial version is zero');
 select ok((select value->'state'->>'status' from created_room) = 'paused', 'initial status is paused');
 select ok((select value->'state'->>'hostId' from created_room) = (select host_id::text from ctx), 'creator is host');
