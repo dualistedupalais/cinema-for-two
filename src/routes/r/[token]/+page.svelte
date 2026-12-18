@@ -85,6 +85,7 @@
 	let dragQueueIndex = $state<number | null>(null);
 	let dragOverQueueIndex = $state<number | null>(null);
 	let queueBusy = $state(false);
+	let pointerDragId = $state<number | null>(null);
 	let localFileInput = $state<HTMLInputElement | null>(null);
 	let roomHeading = $state<HTMLElement | null>(null);
 	let panelHeading = $state<HTMLElement | null>(null);
@@ -427,6 +428,43 @@
 	}
 
 	function handleQueueDragEnd(): void {
+		dragQueueIndex = null;
+		dragOverQueueIndex = null;
+	}
+
+	function handleQueuePointerDown(index: number, event: PointerEvent): void {
+		if (!host || queueBusy) return;
+		if (event.pointerType === 'mouse') return;
+		if (event.button !== 0) return;
+		event.preventDefault();
+		dragQueueIndex = index;
+		dragOverQueueIndex = index;
+		pointerDragId = event.pointerId;
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+	}
+
+	function handleQueuePointerMove(event: PointerEvent): void {
+		if (pointerDragId !== event.pointerId || dragQueueIndex === null) return;
+		const el = document.elementFromPoint(event.clientX, event.clientY);
+		const li = el?.closest<HTMLElement>('[data-queue-index]');
+		if (!li) return;
+		const over = Number(li.dataset.queueIndex);
+		if (Number.isInteger(over)) dragOverQueueIndex = over;
+	}
+
+	function handleQueuePointerUp(event: PointerEvent): void {
+		if (pointerDragId !== event.pointerId) return;
+		const from = dragQueueIndex;
+		const to = dragOverQueueIndex;
+		pointerDragId = null;
+		dragQueueIndex = null;
+		dragOverQueueIndex = null;
+		if (from !== null && to !== null && from !== to) void moveQueueItem(from, to);
+	}
+
+	function handleQueuePointerCancel(event: PointerEvent): void {
+		if (pointerDragId !== event.pointerId) return;
+		pointerDragId = null;
 		dragQueueIndex = null;
 		dragOverQueueIndex = null;
 	}
@@ -1096,6 +1134,7 @@
 												: 'border-border'
 										} ${dragQueueIndex === index ? 'opacity-60' : ''}`}
 										data-testid="queue-item"
+										data-queue-index={index}
 										draggable={host && !queueBusy}
 										ondragstart={(event) => handleQueueDragStart(index, event)}
 										ondragover={(event) => handleQueueDragOver(index, event)}
@@ -1107,11 +1146,15 @@
 									>
 										<button
 											type="button"
-											class="shrink-0 rounded-md p-1 text-muted-foreground enabled:cursor-grab enabled:active:cursor-grabbing disabled:opacity-40"
+											class="shrink-0 touch-none rounded-md p-1 text-muted-foreground enabled:cursor-grab enabled:active:cursor-grabbing disabled:opacity-40"
 											aria-label={ru.room.queueMove}
 											data-testid="queue-drag-handle"
 											disabled={!host || queueBusy}
 											title={ru.room.queueMove}
+											onpointerdown={(event) => handleQueuePointerDown(index, event)}
+											onpointermove={handleQueuePointerMove}
+											onpointerup={handleQueuePointerUp}
+											onpointercancel={handleQueuePointerCancel}
 										>
 											<GripVertical class="size-4" />
 										</button>
