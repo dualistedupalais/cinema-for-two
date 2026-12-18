@@ -8,7 +8,6 @@ import type {
 import type { VideoSource } from '../protocol/schemas';
 import type { Clock, ClockCanceller } from '../ports/clock';
 import { POSITION_MAX_SEC } from '../protocol/constants';
-import { getPlatformCapabilities } from '../players/capabilities';
 
 export type FakePlayerPreset = 'mp4' | 'youtube' | 'vk';
 
@@ -50,6 +49,7 @@ type ListenerMap = {
 export interface FakePlayerOptions {
 	preset?: FakePlayerPreset;
 	capabilities?: PlayerCapabilities;
+	platformCapabilities?: PlayerPlatformCapabilities;
 	durationSec?: number | null;
 }
 
@@ -78,6 +78,8 @@ export class FakePlayer implements Player {
 	private rate = 1;
 	private muted = false;
 	private volume01 = 1;
+	private readonly preset: FakePlayerPreset;
+	private readonly platformCapabilities: PlayerPlatformCapabilities | null;
 	private readonly listeners: ListenerMap = {
 		status: new Set(),
 		play: new Set(),
@@ -91,9 +93,11 @@ export class FakePlayer implements Player {
 		private readonly clock: Clock,
 		options: FakePlayerOptions = {}
 	) {
+		this.preset = options.preset ?? 'mp4';
 		this.capabilities = {
-			...(options.capabilities ?? FAKE_PLAYER_CAPABILITIES[options.preset ?? 'mp4'])
+			...(options.capabilities ?? FAKE_PLAYER_CAPABILITIES[this.preset])
 		};
+		this.platformCapabilities = options.platformCapabilities ?? null;
 		this.initialDurationSec = options.durationSec === undefined ? 120 : options.durationSec;
 		this.durationSec = this.initialDurationSec;
 		this.playingSinceMs = clock.mono();
@@ -190,8 +194,31 @@ export class FakePlayer implements Player {
 	}
 
 	getPlatformCapabilities(): PlayerPlatformCapabilities {
-		const type = this.source?.type ?? 'local_mp4';
-		return getPlatformCapabilities(type, null);
+		if (this.platformCapabilities) return this.platformCapabilities;
+		const type = this.source?.type ?? this.preset;
+		// E2E uses FakePlayer for YouTube/VK (PUBLIC_E2E). Keep this deterministic and
+		// within testing module boundaries (no players/* runtime import).
+		if (type === 'local_mp4') {
+			return { canNativeFullscreen: false, canPip: false, fullscreenMode: 'css', pipMode: 'none' };
+		}
+		const isIOS =
+			typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent ?? '');
+		if (isIOS) {
+			return {
+				canNativeFullscreen: false,
+				canPip: false,
+				fullscreenMode: 'none',
+				pipMode: 'none',
+				reason: type === 'youtube' ? 'youtube-embed' : 'vk-embed'
+			};
+		}
+		return {
+			canNativeFullscreen: false,
+			canPip: false,
+			fullscreenMode: 'css',
+			pipMode: 'none',
+			reason: type === 'youtube' ? 'youtube-embed' : 'vk-embed'
+		};
 	}
 
 	getCapabilities(): PlayerPlatformCapabilities {

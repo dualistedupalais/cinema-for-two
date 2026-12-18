@@ -245,7 +245,8 @@ test.describe('room player', () => {
 	});
 
 	test('fullscreen toggle is unavailable for YouTube on an iPhone profile', async ({ browser }) => {
-		const context = await browser.newContext({ ...devices['iPhone 13'] });
+		const { userAgent, viewport, deviceScaleFactor } = devices['iPhone 13'];
+		const context = await browser.newContext({ userAgent, viewport, deviceScaleFactor });
 		const page = await context.newPage();
 		try {
 			await createRoom(page, 'Хозяин');
