@@ -1,4 +1,4 @@
-import type { Player } from '../ports/player';
+import type { Player, PlayerPlatformCapabilities } from '../ports/player';
 import type { Transport, TransportStatus, Unsubscribe } from '../ports/transport';
 import type { Clock } from '../ports/clock';
 import {
@@ -85,6 +85,12 @@ export class RoomSession {
 	#clock: Clock;
 	#player: Player | null;
 	#loadContextResolver: LoadContextResolver | null = null;
+	playerCapabilities = $state<PlayerPlatformCapabilities>({
+		canNativeFullscreen: false,
+		canPip: false,
+		fullscreenMode: 'css',
+		pipMode: 'none'
+	});
 	#clockSync: ClockSync;
 	#engine: SyncEngine | null = $state.raw(null);
 	#unsubscribers: Unsubscribe[] = [];
@@ -187,6 +193,7 @@ export class RoomSession {
 	setPlayer(player: Player): void {
 		if (this.#player === player) return;
 		this.#player = player;
+		this.playerCapabilities = player.getPlatformCapabilities?.() ?? this.playerCapabilities;
 		if (this.#destroyed || this.status === 'closed' || !this.roomId) return;
 		const engine = this.#engine;
 		if (engine) {

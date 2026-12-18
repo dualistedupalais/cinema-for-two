@@ -1,5 +1,12 @@
 import { ru } from '../i18n/ru';
-import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '../ports/player';
+import type {
+	Player,
+	PlayerCapabilities,
+	PlayerEventMap,
+	PlayerPlatformCapabilities,
+	PlayerStatus
+} from '../ports/player';
+import { getPlatformCapabilities } from './capabilities';
 import type { VideoSource } from '../protocol/schemas';
 import {
 	PLAYER_END_TOLERANCE_SEC,
@@ -322,6 +329,14 @@ export class VkPlayer implements Player {
 
 	getStatus(): PlayerStatus {
 		return this.#status;
+	}
+
+	getPlatformCapabilities(): PlayerPlatformCapabilities {
+		return getPlatformCapabilities('vk');
+	}
+
+	getCapabilities(): PlayerPlatformCapabilities {
+		return getPlatformCapabilities('vk');
 	}
 
 	on<K extends keyof PlayerEventMap>(

@@ -1,4 +1,9 @@
-import type { Player, PlayerCapabilities, PlayerStatus } from '../ports/player';
+import type {
+	Player,
+	PlayerCapabilities,
+	PlayerPlatformCapabilities,
+	PlayerStatus
+} from '../ports/player';
 
 /**
  * Stand-in adapter for a room with no media yet. Host commands (`transfer_host`,
@@ -37,6 +42,26 @@ export class IdlePlayer implements Player {
 
 	getStatus(): PlayerStatus {
 		return 'idle';
+	}
+
+	getPlatformCapabilities(): PlayerPlatformCapabilities {
+		return {
+			canNativeFullscreen: false,
+			canPip: false,
+			fullscreenMode: 'none',
+			pipMode: 'none',
+			reason: 'no-video-element'
+		};
+	}
+
+	getCapabilities(): PlayerPlatformCapabilities {
+		return {
+			canNativeFullscreen: false,
+			canPip: false,
+			fullscreenMode: 'none',
+			pipMode: 'none',
+			reason: 'no-video-element'
+		};
 	}
 
 	on(): () => void {

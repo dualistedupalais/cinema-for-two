@@ -13,6 +13,14 @@ export interface PlayerCapabilities {
 	reliableSeekEvent: boolean;
 }
 
+export type PlayerPlatformCapabilities = {
+	canNativeFullscreen: boolean;
+	canPip: boolean;
+	fullscreenMode: 'native' | 'css' | 'none';
+	pipMode: 'native' | 'none';
+	reason?: 'ios-iframe' | 'vk-embed' | 'youtube-embed' | 'no-video-element';
+};
+
 export type PlayerEventMap = {
 	status: { status: PlayerStatus };
 	play: void;
@@ -28,6 +36,16 @@ export type PlayerEventMap = {
  */
 export interface Player {
 	readonly capabilities: PlayerCapabilities;
+	/** Platform/UI capabilities (fullscreen/PiP). Optional for backward compat. */
+	getPlatformCapabilities?(): PlayerPlatformCapabilities;
+	/** Alias for roadmap naming. */
+	getCapabilities?(): PlayerPlatformCapabilities;
+	enterFullscreen?(): Promise<void> | void;
+	exitFullscreen?(): Promise<void> | void;
+	enterPip?(): Promise<void> | void;
+	exitPip?(): Promise<void> | void;
+	onFullscreenChange?(callback: (active: boolean) => void): () => void;
+	onPipChange?(callback: (active: boolean) => void): () => void;
 	load(source: VideoSource, context?: { file?: File }): Promise<void>;
 	play(): Promise<void>;
 	pause(): void;
@@ -42,5 +60,11 @@ export interface Player {
 		event: K,
 		callback: (payload: PlayerEventMap[K]) => void
 	): () => void;
+	enterFullscreen?(): Promise<void> | void;
+	exitFullscreen?(): Promise<void> | void;
+	enterPip?(): Promise<void> | void;
+	exitPip?(): Promise<void> | void;
+	onFullscreenChange?(callback: (active: boolean) => void): () => void;
+	onPipChange?(callback: (active: boolean) => void): () => void;
 	destroy(): void;
 }

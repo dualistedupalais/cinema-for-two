@@ -12,6 +12,13 @@ interface ControllerDouble {
 	durationSec: number | null;
 	volume: number;
 	muted: boolean;
+	platformCapabilities: {
+		canNativeFullscreen: boolean;
+		canPip: boolean;
+		fullscreenMode: 'native' | 'css' | 'none';
+		pipMode: 'native' | 'none';
+		reason?: 'ios-iframe' | 'vk-embed' | 'youtube-embed' | 'no-video-element';
+	};
 	togglePlay: () => Promise<void>;
 	seekTo: (positionSec: number) => void;
 	setVolume: (volume01: number) => void;
@@ -32,6 +39,12 @@ function makeController(overrides: Partial<ControllerDouble> = {}): ControllerDo
 		durationSec: 90,
 		volume: 0.5,
 		muted: false,
+		platformCapabilities: {
+			canNativeFullscreen: false,
+			canPip: false,
+			fullscreenMode: 'css',
+			pipMode: 'none'
+		},
 		togglePlay: vi.fn(),
 		seekTo: vi.fn(),
 		setVolume: vi.fn(),

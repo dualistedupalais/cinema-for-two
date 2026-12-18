@@ -130,6 +130,7 @@
 				controller.toggleMuted();
 				break;
 			case 'f':
+				if (controller.platformCapabilities?.fullscreenMode === 'none') return;
 				void fullscreen.toggle();
 				break;
 			default:

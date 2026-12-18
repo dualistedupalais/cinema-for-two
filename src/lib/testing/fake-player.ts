@@ -1,4 +1,10 @@
-import type { Player, PlayerCapabilities, PlayerEventMap, PlayerStatus } from '../ports/player';
+import type {
+	Player,
+	PlayerCapabilities,
+	PlayerEventMap,
+	PlayerPlatformCapabilities,
+	PlayerStatus
+} from '../ports/player';
 import type { VideoSource } from '../protocol/schemas';
 import type { Clock, ClockCanceller } from '../ports/clock';
 import { POSITION_MAX_SEC } from '../protocol/constants';
@@ -180,6 +186,34 @@ export class FakePlayer implements Player {
 
 	getStatus(): PlayerStatus {
 		return this.statusValue;
+	}
+
+	getPlatformCapabilities(): PlayerPlatformCapabilities {
+		const type = this.source?.type ?? 'local_mp4';
+		if (type === 'local_mp4') {
+			return { canNativeFullscreen: false, canPip: false, fullscreenMode: 'css', pipMode: 'none' };
+		}
+		return {
+			canNativeFullscreen: false,
+			canPip: false,
+			fullscreenMode: 'css',
+			pipMode: 'none',
+			reason: type === 'youtube' ? 'youtube-embed' : 'vk-embed'
+		};
+	}
+
+	getCapabilities(): PlayerPlatformCapabilities {
+		const type = this.source?.type ?? 'local_mp4';
+		if (type === 'local_mp4') {
+			return { canNativeFullscreen: false, canPip: false, fullscreenMode: 'css', pipMode: 'none' };
+		}
+		return {
+			canNativeFullscreen: false,
+			canPip: false,
+			fullscreenMode: 'css',
+			pipMode: 'none',
+			reason: type === 'youtube' ? 'youtube-embed' : 'vk-embed'
+		};
 	}
 
 	getRate(): number {
