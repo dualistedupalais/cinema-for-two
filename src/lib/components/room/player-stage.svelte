@@ -255,19 +255,29 @@
 						class="watchin-player-mount absolute inset-0"
 					></div>
 
-					<div class="absolute top-3 right-3 z-40 flex items-center gap-2">
-						<Button
+					<div class="fs-top-actions">
+						<button
 							type="button"
-							variant={chatOpen ? 'default' : 'secondary'}
-							size="icon-lg"
-							class="size-10 rounded-full sm:size-11"
+							class="chat-toggle-btn"
 							data-testid="fullscreen-chat"
 							aria-pressed={chatOpen}
 							aria-label={ru.room.chatOpen}
+							title={ru.room.chatOpen}
 							onclick={() => (chatOpen = !chatOpen)}
 						>
-							<MessageCircle class="size-5" />
-						</Button>
+							<svg
+								class="svg-icon"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+							</svg>
+						</button>
 					</div>
 
 					{#if controller.adapterError}
@@ -357,23 +367,17 @@
 			</div>
 
 			{#if chatOpen}
+				<aside class="watchin-fullscreen-chat" data-testid="fullscreen-chat-panel">
+					<ChatPanel {chat} count={participantCount} />
+				</aside>
 				<aside
-					class="watchin-fullscreen-chat hidden min-h-0 w-[min(360px,34vw)] shrink-0 border-l border-border bg-[linear-gradient(180deg,rgb(74_15_30_/_0.96),rgb(24_20_22_/_0.98))] p-4 lg:flex lg:flex-col"
-					data-testid="fullscreen-chat-panel"
+					class="absolute top-16 right-3 bottom-24 left-auto z-30 w-[min(420px,calc(100dvw-1.5rem))] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-overlay)] shadow-[var(--shadow-overlay)] lg:hidden"
+					data-testid="fullscreen-chat-panel-mobile"
 				>
 					<ChatPanel {chat} count={participantCount} />
 				</aside>
 			{/if}
 		</div>
-
-		{#if chatOpen}
-			<aside
-				class="absolute top-16 right-3 bottom-24 left-auto z-30 w-[min(420px,calc(100dvw-1.5rem))] rounded-2xl border border-border bg-[linear-gradient(180deg,color-mix(in_oklab,var(--brand-deep)_72%,transparent),color-mix(in_oklab,var(--card)_78%,transparent))] p-3 shadow-lg backdrop-blur-md lg:hidden"
-				data-testid="fullscreen-chat-panel-mobile"
-			>
-				<ChatPanel {chat} count={participantCount} />
-			</aside>
-		{/if}
 	{:else}
 		<div
 			class="watchin-video-area"
