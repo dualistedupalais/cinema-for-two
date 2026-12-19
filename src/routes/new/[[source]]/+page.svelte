@@ -6,8 +6,6 @@
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import X from '@lucide/svelte/icons/x';
-	import Button from '#lib/components/ui/button/button.svelte';
-	import Input from '#lib/components/ui/input/input.svelte';
 	import CreateRoomForm from '#lib/components/room/create-room-form.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { isVkEnabled } from '#lib/players/flags';
@@ -134,65 +132,48 @@
 	<title>{ru.room.newHeading} — {ru.appName}</title>
 </svelte:head>
 
-<main
-	id="main"
-	tabindex="-1"
-	class="watchin-canvas flex min-h-dvh w-full flex-col gap-6 px-6 pt-7 [padding-bottom:max(2rem,env(safe-area-inset-bottom))] pb-8"
->
-	<div class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 sm:max-w-[1040px]">
-		<header class="grid grid-cols-[44px_1fr_44px] items-center gap-3 sm:px-2">
-			<Button
-				size="icon-lg"
+<main id="main" tabindex="-1" class="new-canvas">
+	<div class="new-shell">
+		<header class="top-bar">
+			<button
 				type="button"
-				variant="secondary"
-				class="rounded-full"
+				class="back-btn"
 				aria-label={linkKind ? ru.room.back : ru.room.close}
+				title={linkKind ? ru.room.back : ru.room.close}
 				data-testid={linkKind ? 'new-back' : 'new-close'}
 				onclick={() =>
 					void goto(linkKind ? resolve('/new/[[source]]', { source: undefined }) : resolve('/'))}
 			>
 				{#if linkKind}
-					<ArrowLeft />
+					<ArrowLeft class="svg-icon" />
 				{:else}
-					<X />
+					<X class="svg-icon" />
 				{/if}
-			</Button>
-			<h1 class="text-center text-lg font-bold tracking-tight sm:text-xl">{ru.room.newHeading}</h1>
+			</button>
+			<h1 class="page-title">{ru.room.newHeading}</h1>
+			<span aria-hidden="true"></span>
 		</header>
 
 		{#if linkKind === null}
 			<CreateRoomForm {busy} {errorMessage} onCreate={handleCreate} onPickLink={handlePickLink} />
 		{:else}
-			<form
-				class="sm:watchin-panel flex flex-1 flex-col gap-6 sm:mx-auto sm:w-[640px] sm:flex-none sm:rounded-[28px] sm:border sm:border-border sm:p-10"
-				novalidate
-				onsubmit={handleLink}
-			>
-				<div class="space-y-1.5">
-					<h2 class="text-5xl font-extrabold tracking-[-0.03em] text-balance">
-						{ru.room.sources[linkKind].title}
-					</h2>
-					<p class="text-pretty text-muted-foreground">{ru.room.sourceIntro}</p>
-				</div>
-				<div class="space-y-1.5">
-					<label class="text-sm font-medium" for="video-url">{ru.room.linkLabel}</label>
-					<Input
+			<form class="new-form" novalidate onsubmit={handleLink}>
+				<h2 class="section-heading">{ru.room.sources[linkKind].title}</h2>
+				<div class="field-group">
+					<label class="field-label" for="video-url">{ru.room.linkLabel}</label>
+					<input
 						id="video-url"
 						data-testid="video-url-input"
-						class="h-14 rounded-2xl text-base"
+						class="watchin-input"
 						bind:value={url}
 						autocomplete="off"
 						inputmode="url"
+						placeholder="https://..."
 						aria-invalid={urlError !== null}
 						aria-describedby={urlError ? 'video-url-error' : undefined}
 					/>
 					{#if urlError}
-						<p
-							id="video-url-error"
-							data-testid="video-url-error"
-							class="text-sm text-destructive"
-							role="alert"
-						>
+						<p id="video-url-error" data-testid="video-url-error" class="join-hint" role="alert">
 							{urlError}
 						</p>
 					{/if}
@@ -202,15 +183,10 @@
 						{errorMessage}
 					</p>
 				{/if}
-				<Button
-					type="submit"
-					data-testid="create-submit"
-					class="watchin-cta mt-auto h-14 w-full text-base font-bold"
-					disabled={busy}
-				>
+				<button type="submit" data-testid="create-submit" class="new-submit" disabled={busy}>
 					{ru.room.openInRoom}
-					<ArrowRight data-icon="inline-end" />
-				</Button>
+					<ArrowRight class="svg-icon" />
+				</button>
 			</form>
 		{/if}
 	</div>
