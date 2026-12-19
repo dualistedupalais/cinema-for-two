@@ -1279,12 +1279,12 @@
 }
 .volume-popover {
 	position: absolute;
-	bottom: 100%;
+	bottom: calc(100% + var(--sp-8));
 	left: 50%;
 	transform: translateX(-50%);
 	width: 40px;
-	height: 140px;
-	padding: var(--sp-12) 0 20px;
+	height: 128px;
+	padding: var(--sp-12) 0;
 	background: var(--bg-overlay);
 	border: 1px solid var(--border-subtle);
 	border-radius: var(--r-sm);
@@ -1294,6 +1294,14 @@
 	opacity: 0;
 	visibility: hidden;
 	z-index: 40;
+}
+.volume-wrap::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 100%;
+	height: var(--sp-8);
 }
 .volume-wrap:hover .volume-popover,
 .volume-wrap:focus-within .volume-popover,
