@@ -31,7 +31,7 @@
 			| 'platformCapabilities'
 			| 'pipActive'
 			| 'togglePip'
-		>;
+		> & { roomStateSource?: RoomMediaController['roomStateSource'] };
 		fullscreen: Pick<FullscreenController, 'active' | 'toggle'>;
 	}
 
@@ -39,6 +39,7 @@
 
 	const max = $derived(Math.max(controller.durationSec ?? 0, 1));
 	const playing = $derived(controller.roomPlaying);
+	const isVk = $derived(controller.roomStateSource?.type === 'vk');
 	let draft = $state<number | null>(null);
 	let moreOpen = $state(false);
 	let moreWrap = $state<HTMLElement | null>(null);
@@ -57,7 +58,7 @@
 <svelte:window onpointerdown={onWindowPointerDown} />
 
 <div data-testid="player-controls" class="player-controls">
-	{#if controller.isHost}
+	{#if controller.isHost && !isVk}
 		<button
 			type="button"
 			class="ctrl-btn ctrl-secondary"
@@ -68,6 +69,8 @@
 		>
 			<RotateCcw class="svg-icon" />
 		</button>
+	{/if}
+	{#if controller.isHost}
 		<button
 			type="button"
 			class="ctrl-btn"
@@ -82,6 +85,8 @@
 				<Play class="svg-icon" />
 			{/if}
 		</button>
+	{/if}
+	{#if controller.isHost && !isVk}
 		<button
 			type="button"
 			class="ctrl-btn ctrl-secondary"
@@ -186,7 +191,7 @@
 		</div>
 	</div>
 
-	{#if controller.isHost}
+	{#if controller.isHost && !isVk}
 		<div class="more-wrap" class:is-open={moreOpen} bind:this={moreWrap}>
 			<button
 				type="button"
