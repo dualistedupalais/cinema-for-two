@@ -80,21 +80,21 @@ describe('getPlatformCapabilities', () => {
 		});
 	});
 
-	it('youtube on iOS has no fullscreen/pip and reason', () => {
+	it('youtube on iOS uses css fullscreen but no native fullscreen/pip', () => {
 		expect(getPlatformCapabilities('youtube', null, { ua: 'iPhone' })).toEqual({
 			canNativeFullscreen: false,
 			canPip: false,
-			fullscreenMode: 'none',
+			fullscreenMode: 'css',
 			pipMode: 'none',
 			reason: 'youtube-embed'
 		});
 	});
 
-	it('vk on iOS has no fullscreen/pip and reason', () => {
+	it('vk on iOS uses css fullscreen but no native fullscreen/pip', () => {
 		expect(getPlatformCapabilities('vk', null, { ua: 'iPhone' })).toEqual({
 			canNativeFullscreen: false,
 			canPip: false,
-			fullscreenMode: 'none',
+			fullscreenMode: 'css',
 			pipMode: 'none',
 			reason: 'vk-embed'
 		});

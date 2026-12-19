@@ -40,11 +40,59 @@ export interface ChatStoreOptions {
 	createId?: () => string;
 }
 
+const CHAT_STORAGE_PREFIX = 'watchin:chat:';
+
+interface StoredChat {
+	entries: ChatMessageEntry[];
+	ownIds: string[];
+}
+
+function getStorage(): Storage | null {
+	try {
+		return typeof localStorage === 'undefined' ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+
+function readStoredChat(key: string): StoredChat | null {
+	try {
+		const raw = getStorage()?.getItem(key);
+		if (!raw) return null;
+		const parsed = JSON.parse(raw) as unknown;
+		if (typeof parsed !== 'object' || parsed === null) return null;
+		const obj = parsed as Record<string, unknown>;
+		const ownIds = Array.isArray(obj.ownIds)
+			? obj.ownIds
+					.filter((value): value is string => typeof value === 'string')
+					.slice(-CHAT_BUFFER_MAX)
+			: [];
+		const rawEntries = Array.isArray(obj.entries) ? obj.entries : [];
+		const entries: ChatMessageEntry[] = [];
+		for (const item of rawEntries) {
+			if (typeof item !== 'object' || item === null || Array.isArray(item)) continue;
+			const rawItem = item as Record<string, unknown>;
+			// Rebuild the strict ChatEvent shape (stored entries may carry an extra `kind` field).
+			const result = parseChatEvent({
+				v: rawItem.v,
+				id: rawItem.id,
+				nickname: rawItem.nickname,
+				text: rawItem.text,
+				ts: rawItem.ts
+			});
+			if (result.ok) entries.push({ ...result.value, kind: 'message' });
+		}
+		return { entries: entries.slice(-CHAT_BUFFER_MAX), ownIds };
+	} catch {
+		return null;
+	}
+}
+
 /**
- * Ephemeral chat (docs/02-protocol.md §4): messages live in memory only, in arrival
- * order, and never survive a reload. Sender identity is not authenticated on the wire -
- * an accepted MVP risk documented in docs/03-data-and-security.md §7 - so the UI renders
- * nickname and text as plain text, never as markup.
+ * Room chat (docs/02-protocol.md §4): messages are broadcast-only on the wire (no server
+ * replay), but the local buffer is persisted per room so re-entering the room keeps history.
+ * Sender identity is not authenticated on the wire - an accepted MVP risk documented in
+ * docs/03-data-and-security.md §7 - so the UI renders nickname and text as plain text.
  */
 export class ChatStore {
 	/** Messages and local system notices in arrival order; the panel renders both. */
@@ -64,6 +112,7 @@ export class ChatStore {
 	 * participant; a flat array also keeps untrusted nicknames out of object keys.
 	 */
 	#receivedAt: number[] = [];
+	#storageKey: string | null = null;
 
 	constructor(options: ChatStoreOptions) {
 		this.#nickname = options.nickname;
@@ -151,18 +200,52 @@ export class ChatStore {
 		});
 	}
 
-	/** A room switch starts with an empty buffer: chat is never history. */
+	/**
+	 * Binds the store to a room and restores its local message history.
+	 * Idempotent for the same room: repeated calls do not duplicate or reload messages.
+	 */
+	attachRoom(roomId: string): void {
+		const key = CHAT_STORAGE_PREFIX + roomId;
+		if (this.#storageKey === key) return;
+		this.#storageKey = key;
+		this.#restore();
+	}
+
+	/** Clears in-memory state for a room switch; persisted history is kept per room. */
 	reset(): void {
 		this.entries = [];
 		this.#ownIds = [];
 		this.#sentAt = [];
 		this.#receivedAt = [];
+		this.#storageKey = null;
+	}
+
+	#restore(): void {
+		if (!this.#storageKey) return;
+		const stored = readStoredChat(this.#storageKey);
+		if (!stored) return;
+		this.entries = stored.entries;
+		this.#ownIds = stored.ownIds;
+	}
+
+	#save(): void {
+		if (!this.#storageKey) return;
+		try {
+			const payload: StoredChat = {
+				entries: this.messages,
+				ownIds: this.#ownIds
+			};
+			getStorage()?.setItem(this.#storageKey, JSON.stringify(payload));
+		} catch {
+			// Best effort: persistence loss must not block chat.
+		}
 	}
 
 	#append(entry: ChatEntry): void {
 		// The transport may echo our own message before `send` resolves.
 		if (this.entries.some((existing) => existing.id === entry.id)) return;
 		this.entries = [...this.entries, entry].slice(-CHAT_BUFFER_MAX);
+		this.#save();
 	}
 
 	#inWindow(timestamps: readonly number[], now: number, windowMs: number): number[] {

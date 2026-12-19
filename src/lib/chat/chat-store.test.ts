@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	CHAT_BUFFER_MAX,
 	CHAT_FLOOD_MAX,
@@ -243,5 +243,77 @@ describe('ChatStore', () => {
 
 		expect(store.entries).toHaveLength(0);
 		expect(store.isOwn(sent.event)).toBe(false);
+	});
+
+	describe('persistence', () => {
+		function createStorage(): Storage {
+			const data = new Map<string, string>();
+			return {
+				get length() {
+					return data.size;
+				},
+				clear: () => data.clear(),
+				getItem: (name) => data.get(name) ?? null,
+				key: (index) => [...data.keys()][index] ?? null,
+				removeItem: (name) => void data.delete(name),
+				setItem: (name, value) => void data.set(name, String(value))
+			};
+		}
+
+		beforeEach(() => {
+			vi.stubGlobal('localStorage', createStorage());
+		});
+
+		afterEach(() => {
+			vi.unstubAllGlobals();
+			vi.restoreAllMocks();
+		});
+
+		it('restores persisted messages when re-attaching to the same room', async () => {
+			const first = makeStore();
+			first.store.attachRoom('room-1');
+			await first.store.send('Привет');
+			first.store.receive(event({ nickname: 'Друг', text: 'Ответ' }));
+
+			// Simulate leaving the page: a new store starts empty until it attaches.
+			const second = makeStore();
+			expect(second.store.messages).toHaveLength(0);
+			second.store.attachRoom('room-1');
+
+			expect(second.store.messages.map((message) => message.text)).toEqual(['Привет', 'Ответ']);
+			// Own-message marker survives so the sender keeps the "out" bubble.
+			const [own, foreign] = second.store.messages;
+			if (!own || !foreign) throw new Error('expected two messages');
+			expect(second.store.isOwn(own)).toBe(true);
+			expect(second.store.isOwn(foreign)).toBe(false);
+		});
+
+		it('keeps history across reset when the same room is attached again', async () => {
+			const first = makeStore();
+			first.store.attachRoom('room-1');
+			await first.store.send('До выхода');
+
+			// A room switch/reset clears in-memory state but not the room's local history.
+			first.store.reset();
+			expect(first.store.messages).toHaveLength(0);
+
+			first.store.attachRoom('room-1');
+			expect(first.store.messages.map((message) => message.text)).toEqual(['До выхода']);
+		});
+
+		it('does not mix histories between different rooms', async () => {
+			const roomA = makeStore();
+			roomA.store.attachRoom('room-a');
+			await roomA.store.send('Сообщение A');
+
+			const roomB = makeStore();
+			roomB.store.attachRoom('room-b');
+			expect(roomB.store.messages).toHaveLength(0);
+			await roomB.store.send('Сообщение B');
+
+			const roomAAgain = makeStore();
+			roomAAgain.store.attachRoom('room-a');
+			expect(roomAAgain.store.messages.map((message) => message.text)).toEqual(['Сообщение A']);
+		});
 	});
 });

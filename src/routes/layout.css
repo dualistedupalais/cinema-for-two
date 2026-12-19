@@ -1425,16 +1425,17 @@
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
+	overscroll-behavior: contain;
 	padding: var(--sp-12) var(--sp-16);
 	display: flex;
 	flex-direction: column;
-	justify-content: flex-end;
 }
 .chat-list {
 	display: flex;
 	flex-direction: column;
 	gap: var(--sp-12);
 	list-style: none;
+	margin-top: auto;
 }
 .msg-system {
 	font-size: var(--fs-12);

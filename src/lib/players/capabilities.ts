@@ -116,11 +116,12 @@ export function getPlatformCapabilities(
 	}
 
 	// YouTube/VK are iframe embeds: no safe cross-origin native fullscreen/PiP control on iOS.
+	// CSS pseudo-fullscreen is still safe because it only affects our container, not the iframe.
 	if (isIOS) {
 		return {
 			canNativeFullscreen: false,
 			canPip: false,
-			fullscreenMode: 'none',
+			fullscreenMode: 'css',
 			pipMode: 'none',
 			reason: kind === 'youtube' ? 'youtube-embed' : 'vk-embed'
 		};
