@@ -257,23 +257,6 @@
 					class="watchin-player-mount absolute inset-0"
 				></div>
 
-				{#if fullscreen.active}
-					<div class="absolute top-3 right-3 z-40 flex items-center gap-2">
-						<Button
-							type="button"
-							variant={chatOpen ? 'default' : 'secondary'}
-							size="icon-lg"
-							class="size-10 rounded-full sm:size-11"
-							data-testid="fullscreen-chat"
-							aria-pressed={chatOpen}
-							aria-label={ru.room.chatOpen}
-							onclick={() => (chatOpen = !chatOpen)}
-						>
-							<MessageCircle class="size-5" />
-						</Button>
-					</div>
-				{/if}
-
 				{#if controller.adapterError}
 					<div
 						data-testid="player-error"
@@ -362,7 +345,7 @@
 
 		{#if fullscreen.active && chatOpen}
 			<aside
-				class="watchin-fullscreen-chat hidden min-h-0 w-[min(360px,34vw)] shrink-0 border-l border-border bg-[linear-gradient(180deg,rgb(74_15_30_/_0.96),rgb(24_20_22_/_0.98))] p-4 lg:flex lg:flex-col"
+				class="watchin-fullscreen-chat hidden min-h-0 w-[min(360px,34vw)] shrink-0 border-l border-border bg-[linear-gradient(180deg,rgb(74_15_30_/_0.96),rgb(24_20_22_/_0.98))] p-4 pt-16 lg:flex lg:flex-col"
 				data-testid="fullscreen-chat-panel"
 			>
 				<ChatPanel {chat} count={participantCount} />
@@ -375,6 +358,22 @@
 			>
 				<ChatPanel {chat} count={participantCount} />
 			</aside>
+		{/if}
+		{#if fullscreen.active}
+			<div class="pointer-events-none absolute top-3 right-3 z-50 flex items-center gap-2">
+				<Button
+					type="button"
+					variant={chatOpen ? 'default' : 'secondary'}
+					size="icon-lg"
+					class="pointer-events-auto size-10 rounded-full sm:size-11"
+					data-testid="fullscreen-chat"
+					aria-pressed={chatOpen}
+					aria-label={ru.room.chatOpen}
+					onclick={() => (chatOpen = !chatOpen)}
+				>
+					<MessageCircle class="size-5" />
+				</Button>
+			</div>
 		{/if}
 	</div>
 </div>

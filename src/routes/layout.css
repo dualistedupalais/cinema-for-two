@@ -163,21 +163,7 @@
 	}
 	body {
 		@apply bg-background text-foreground;
-		/* Two soft burgundy glows from the design; fixed so they do not tile on scroll. */
-		background-image:
-			radial-gradient(
-				900px 520px at 88% -8%,
-				color-mix(in oklab, var(--brand-2) 38%, transparent),
-				transparent 60%
-			),
-			radial-gradient(
-				800px 520px at -5% 108%,
-				color-mix(in oklab, var(--brand-3) 30%, transparent),
-				transparent 60%
-			);
-		background-attachment: fixed;
 		min-height: 100dvh;
-		/* Notches in landscape must not clip the controls. */
 		padding-left: env(safe-area-inset-left);
 		padding-right: env(safe-area-inset-right);
 	}
@@ -212,6 +198,22 @@
 	/* Page background lives on body (fixed). Canvas is a layout hook for pages. */
 	.watchin-canvas {
 		min-height: 100%;
+	}
+	.home-canvas {
+		min-height: 100dvh;
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		padding: 24px 16px max(32px, env(safe-area-inset-bottom));
+		gap: 24px;
+	}
+	@media (min-width: 768px) {
+		.home-canvas {
+			padding: 32px 24px;
+			gap: 32px;
+		}
 	}
 
 	/* The single primary action: burgundy gradient pill with the mock's glow. */
@@ -260,13 +262,14 @@
 
 	/* Brand mark from design/design.md: burgundy gradient tile with a light play glyph. */
 	.watchin-logo {
-		display: inline-grid;
-		place-items: center;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		flex: none;
-		border-radius: 0.75rem;
-		color: var(--primary-foreground);
-		background: linear-gradient(140deg, var(--brand-1), var(--brand-2) 55%, var(--brand-3));
-		box-shadow: 0 10px 26px color-mix(in oklab, var(--brand-2) 35%, transparent);
+		color: var(--foreground);
+		background: transparent;
+		box-shadow: none;
+		border-radius: 0;
 	}
 
 	/* Source card from the mock: burgundy fading into the dark panel; the chosen one
@@ -408,7 +411,8 @@
 	text-align: center;
 	gap: 8px;
 }
-.cft-logo {
+.watchin-logo,
+.watchin-logo {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -446,7 +450,7 @@
 	.cards-grid {
 		grid-template-columns: 360px minmax(0, 1fr);
 		gap: 24px;
-		align-items: start;
+		align-items: stretch;
 	}
 }
 .panel {
@@ -476,7 +480,8 @@
 	font-weight: 500;
 	color: var(--muted-foreground);
 }
-.cft-input {
+.watchin-input,
+.watchin-input {
 	width: 100%;
 	min-width: 0;
 	height: 44px !important;
@@ -488,16 +493,20 @@
 	font-size: 16px;
 	line-height: 24px;
 }
-.cft-input::placeholder {
+.watchin-input::placeholder,
+.watchin-input::placeholder {
 	color: #8e8185;
 }
-.cft-input:hover {
+.watchin-input:hover,
+.watchin-input:hover {
 	border-color: rgba(255, 255, 255, 0.14) !important;
 }
-.cft-input:focus-visible {
+.watchin-input:focus-visible,
+.watchin-input:focus-visible {
 	border-color: var(--ring) !important;
 }
-.cft-cta {
+.watchin-cta,
+.watchin-cta {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -516,13 +525,16 @@
 		opacity 150ms;
 	text-decoration: none;
 }
-.cft-cta:hover {
+.watchin-cta:hover,
+.watchin-cta:hover {
 	background: #ac3650;
 }
-.cft-cta:active {
+.watchin-cta:active,
+.watchin-cta:active {
 	background: #852339;
 }
-.cft-cta:disabled {
+.watchin-cta:disabled,
+.watchin-cta:disabled {
 	opacity: 0.45;
 	cursor: not-allowed;
 }
@@ -605,6 +617,7 @@
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
+	min-height: 100%;
 }
 .recent-head {
 	display: flex;
@@ -636,7 +649,8 @@
 	display: flex;
 	flex-direction: column;
 }
-.cft-surface {
+.watchin-surface,
+.watchin-surface {
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -644,10 +658,12 @@
 	border-bottom: 1px solid var(--border);
 	transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.cft-surface:last-child {
+.watchin-surface:last-child,
+.watchin-surface:last-child {
 	border-bottom: 0;
 }
-.cft-surface:hover {
+.watchin-surface:hover,
+.watchin-surface:hover {
 	background: var(--secondary);
 }
 .room-link {
@@ -733,17 +749,21 @@
 	}
 }
 .recent-empty {
-	padding: 32px 24px;
+	padding: 24px;
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	align-items: flex-start;
-	gap: 16px;
+	justify-content: flex-start;
+	gap: 12px;
 	color: var(--muted-foreground);
 	font-size: 14px;
 	line-height: 20px;
+	min-height: 160px;
 }
 .recent-empty p {
-	max-width: 60ch;
+	max-width: 32ch;
+	margin: 0;
 }
 .empty-action {
 	display: inline-flex;
@@ -917,4 +937,29 @@
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
+}
+
+/* Home wordmark (redesign) */
+.wordmark-svg {
+	width: 168px;
+	height: auto;
+	display: block;
+}
+@media (min-width: 768px) {
+	.wordmark-svg {
+		width: 196px;
+	}
+}
+.brand-mark {
+	width: 72px;
+	height: auto;
+	display: block;
+}
+@media (min-width: 768px) {
+	.brand-mark {
+		width: 88px;
+	}
+}
+.home-title {
+	line-height: 0;
 }
