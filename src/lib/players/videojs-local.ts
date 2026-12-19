@@ -11,7 +11,7 @@ import type {
 	PlayerStatus
 } from '../ports/player';
 import type { VideoSource } from '../protocol/schemas';
-import { getPlatformCapabilities } from './capabilities';
+import { getPlatformCapabilities, isIOSLikeDevice } from './capabilities';
 
 /** docs/04-players.md §2: native HTML video supports every playback feature. */
 export const VIDEOJS_LOCAL_CAPABILITIES: PlayerCapabilities = {
@@ -80,6 +80,7 @@ export class VideoJsLocalPlayer implements Player {
 	#loadTimer: ReturnType<typeof setTimeout> | null = null;
 	#pendingSeek: number | null = null;
 	#fullscreenListeners = new Set<(active: boolean) => void>();
+	#suppressPauseUntilMs = 0;
 	#pipListeners = new Set<(active: boolean) => void>();
 	readonly #listeners: ListenerMap = {
 		status: new Set(),
@@ -382,6 +383,10 @@ export class VideoJsLocalPlayer implements Player {
 
 	readonly #onFullscreenChange = (): void => {
 		const active = this.#isFullscreenActive();
+		if (!active && isIOSLikeDevice()) {
+			// iOS pauses <video> when leaving native fullscreen; suppress that synthetic pause.
+			this.#suppressPauseUntilMs = performance.now() + 750;
+		}
 		for (const cb of this.#fullscreenListeners) cb(active);
 	};
 
@@ -496,6 +501,15 @@ export class VideoJsLocalPlayer implements Player {
 
 	readonly #onPause: EventListener = () => {
 		if (this.#destroyed || this.#loading || this.#video.ended) return;
+		if (performance.now() < this.#suppressPauseUntilMs) {
+			// Keep playing through the iOS fullscreen-exit auto-pause.
+			void this.#video.play().catch(() => {
+				// If the browser refuses, the normal paused state is reported below.
+				this.#setStatus('paused');
+				this.#emit('pause', undefined);
+			});
+			return;
+		}
 		this.#setStatus('paused');
 		this.#emit('pause', undefined);
 	};

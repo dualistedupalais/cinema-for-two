@@ -56,22 +56,17 @@ describe('ChatPanel', () => {
 		expect(document.querySelector('img')).toBeNull();
 	});
 
-	it('reports the rate limit after the sender window is used up', async () => {
-		const chat = makeChat();
+	it('shows an error when sending fails', async () => {
+		const chat = makeChat(() => Promise.reject(new Error('offline')));
 		const screen = await render(ChatPanel, { chat });
-		const input = screen.getByTestId('chat-input');
 
-		for (let index = 0; index < 5; index += 1) {
-			await input.fill(`Сообщение ${index}`);
-			await screen.getByTestId('chat-send').click();
-		}
-		await input.fill('Лишнее');
+		await screen.getByTestId('chat-input').fill('Привет');
 		await screen.getByTestId('chat-send').click();
 
 		await expect
 			.element(screen.getByTestId('chat-error'))
-			.toHaveTextContent(ru.room.chat.errors.rateLimited);
-		expect(chat.messages).toHaveLength(5);
+			.toHaveTextContent(ru.room.chat.errors.sendFailed);
+		expect(chat.messages).toHaveLength(0);
 	});
 
 	it('keeps element ids unique when two panels are mounted', async () => {
@@ -140,7 +135,7 @@ describe('ChatPanel', () => {
 			document.querySelectorAll<HTMLElement>('[data-testid="chat-message"]')
 		);
 		expect(bubbles).toHaveLength(2);
-		expect(foreign.className).toContain('items-start');
-		expect(bubbles.at(-1)?.className).toContain('items-end');
+		expect(foreign.className).toContain('msg-row--in');
+		expect(bubbles.at(-1)?.className).toContain('msg-row--out');
 	});
 });

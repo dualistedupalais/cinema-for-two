@@ -76,6 +76,7 @@
 	let roomFull = $state(false);
 	let closeDialogOpen = $state(false);
 	let panelOpen = $state(false);
+	let participantsOpen = $state(false);
 	let addVideoOpen = $state(false);
 	let queueSource = $state<'youtube' | 'vk' | 'file' | null>(null);
 	let queueUrl = $state('');
@@ -628,6 +629,16 @@
 		return () => window.removeEventListener('keydown', handleKeydown);
 	});
 
+	$effect(() => {
+		if (!participantsOpen) return;
+		const handleKeydown = (event: KeyboardEvent): void => {
+			if (event.key !== 'Escape') return;
+			participantsOpen = false;
+		};
+		window.addEventListener('keydown', handleKeydown);
+		return () => window.removeEventListener('keydown', handleKeydown);
+	});
+
 	onMount(() => {
 		const handleOnline = (): void => session?.handleOnline();
 		const handleOffline = (): void => session?.handleOffline();
@@ -683,7 +694,7 @@
 		? 'room-canvas--inroom mx-auto w-full max-w-[1600px]'
 		: 'mx-auto w-full max-w-md justify-center'}"
 >
-	<header class="room-header" inert={panelOpen}>
+	<header class="room-header" inert={panelOpen || participantsOpen}>
 		{#if session}
 			<button
 				type="button"
@@ -698,10 +709,10 @@
 			<button
 				type="button"
 				class="hdr-title-wrap hdr-title-btn"
-				aria-label={ru.room.roomMenu}
-				aria-expanded={panelOpen}
-				aria-controls="room-panel"
-				onclick={() => (panelOpen = true)}
+				aria-label={ru.room.participantsHeading}
+				aria-expanded={participantsOpen}
+				aria-controls="participants-panel"
+				onclick={() => (participantsOpen = true)}
 			>
 				<h1 class="hdr-title" tabindex="-1" bind:this={roomHeading} data-testid="room-title">
 					{roomTitle}
@@ -862,7 +873,7 @@
 			{/if}
 		{/if}
 	{:else}
-		<div data-testid="room-view" class="room-view" inert={panelOpen}>
+		<div data-testid="room-view" class="room-view" inert={panelOpen || participantsOpen}>
 			<div class="player-col">
 				{#if status === 'reconnecting'}
 					<p
@@ -903,6 +914,85 @@
 			</aside>
 		</div>
 
+		{#if participantsOpen}
+			<button
+				type="button"
+				class="sheet-backdrop"
+				tabindex="-1"
+				aria-label={ru.room.close}
+				onclick={() => (participantsOpen = false)}
+			></button>
+			<div
+				class="watchin-panel"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="participants-panel-heading"
+				id="participants-panel"
+				data-testid="participants-panel"
+			>
+				<header class="panel-head">
+					<div>
+						<h2 id="participants-panel-heading" tabindex="-1" class="panel-title">
+							{ru.room.participantsHeading}
+						</h2>
+						<p class="text-sm text-muted-foreground">{roomCount} {ru.room.inRoom}</p>
+					</div>
+					<button
+						type="button"
+						class="panel-close"
+						aria-label={ru.room.close}
+						title={ru.room.close}
+						onclick={() => (participantsOpen = false)}
+					>
+						<X class="svg-icon" />
+					</button>
+				</header>
+				<div class="panel-body">
+					<div class="invite-row">
+						<button
+							type="button"
+							class="invite-code-btn"
+							aria-label={copiedCode ? ru.room.copiedCode : `${ru.room.copyCode}: ${roomCode}`}
+							title={copiedCode ? ru.room.copiedCode : `${ru.room.copyCode}: ${roomCode}`}
+							data-testid="participants-code"
+							onclick={copyCode}
+						>
+							<span>{ru.room.roomCode}</span>
+							<span class="invite-val">{copiedCode ? ru.room.copiedCode : roomCode}</span>
+						</button>
+						<button
+							type="button"
+							class="invite-link-btn"
+							aria-label={copiedLink ? ru.room.copiedLink : ru.room.copyLink}
+							title={copiedLink ? ru.room.copiedLink : ru.room.copyLink}
+							data-testid="participants-copy-link"
+							onclick={copyLink}
+						>
+							<Link2 class="svg-icon" />
+						</button>
+					</div>
+
+					<section class="sec-block">
+						<ul class="flat-list" data-testid="participants-list">
+							{#each participants as member (member.userId)}
+								<li class="member-row">
+									<div class="member-info">
+										<p class="member-name">{member.nickname}</p>
+										<p class="member-status">{memberStatus(member)}</p>
+									</div>
+									<div class="flex shrink-0 items-center gap-2">
+										{#if member.isHost}<span class="host-marker">{ru.room.hostBadge}</span>{/if}
+										{#if host && member.userId !== selfId}
+											<TransferHostDialog {member} onTransfer={transferHost} />
+										{/if}
+									</div>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				</div>
+			</div>
+		{/if}
 		{#if panelOpen}
 			<button
 				type="button"

@@ -499,6 +499,8 @@ export class RoomSession {
 			this.members = [];
 			this.#knownHostId = null;
 		}
+		// Restore per-room local history so chat survives leave/re-enter.
+		this.chat.attachRoom(roomId);
 		// A fresh subscribe (entry or reconnect) reseeds the roster silently: no history.
 		this.#knownPresence = null;
 		this.#cleanupLive();

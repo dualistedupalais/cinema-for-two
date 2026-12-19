@@ -30,6 +30,7 @@
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 	let listEl = $state<HTMLElement | null>(null);
+	let inputEl = $state<HTMLInputElement | null>(null);
 
 	$effect(() => {
 		if (!live) return;
@@ -56,9 +57,26 @@
 		host_changed: ru.room.chat.system.hostChanged
 	};
 
+	function resetViewportScroll(): void {
+		if (typeof window === 'undefined') return;
+		// Mobile browsers can leave a stale keyboard offset after dismissing the keyboard.
+		requestAnimationFrame(() => {
+			window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+		});
+	}
+
+	function handleInputBlur(event: FocusEvent): void {
+		const next = event.relatedTarget as Node | null;
+		const input = event.currentTarget as HTMLInputElement | null;
+		if (next && input?.form?.contains(next)) return;
+		resetViewportScroll();
+	}
+
 	async function send(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		if (busy) return;
+		// Keep the mobile keyboard open: refocus synchronously during the user gesture.
+		inputEl?.focus({ preventScroll: true });
 		busy = true;
 		const submitted = text;
 		try {
@@ -73,6 +91,8 @@
 		} finally {
 			// A rejected send must not leave the composer disabled forever.
 			busy = false;
+			// Restore focus after the async send so mobile browsers do not leave a viewport gap.
+			inputEl?.focus({ preventScroll: true });
 		}
 	}
 
@@ -159,10 +179,12 @@
 		<label class="sr-only" for={inputId}>{ru.room.chat.inputLabel}</label>
 		<input
 			id={inputId}
+			bind:this={inputEl}
 			data-testid="chat-input"
 			class="chat-input"
 			bind:value={text}
 			oninput={() => (error = null)}
+			onblur={handleInputBlur}
 			placeholder={ru.room.chat.placeholder}
 			autocomplete="off"
 			maxlength={CHAT_MAX_LEN}
