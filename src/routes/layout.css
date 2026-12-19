@@ -595,6 +595,7 @@
 	justify-content: center;
 	gap: var(--sp-8);
 	height: 44px;
+	min-height: 44px;
 	padding: 0 var(--sp-16);
 	border-radius: var(--r-sm);
 	font-size: var(--fs-14);
@@ -602,6 +603,8 @@
 	font-weight: 600;
 	color: var(--accent-fg);
 	background-color: var(--accent);
+	background-image: none;
+	box-shadow: none;
 	border: 0;
 	text-decoration: none;
 	transition:
@@ -612,9 +615,12 @@
 }
 .watchin-cta:hover {
 	background-color: var(--accent-hover);
+	filter: none;
+	box-shadow: none;
 }
 .watchin-cta:active {
 	background-color: var(--accent-active);
+	transform: none;
 }
 .watchin-cta:disabled {
 	opacity: 0.45;
@@ -681,6 +687,8 @@
 .join-submit {
 	flex-shrink: 0;
 	background-color: var(--bg-control);
+	background-image: none;
+	box-shadow: none;
 	border: 1px solid var(--border-control);
 	color: var(--text-primary);
 }
