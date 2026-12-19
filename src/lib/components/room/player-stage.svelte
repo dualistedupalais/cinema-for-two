@@ -91,9 +91,8 @@
 		);
 		seenToastId = last.id;
 		if (fresh.length === 0) return;
-		// Only show when chat panel isn't visible.
-		const chatVisible = fullscreen.active ? chatOpen : false;
-		if (chatVisible) return;
+		// Only hide when fullscreen chat panel is actually open.
+		if (fullscreen.active && chatOpen) return;
 		for (const entry of fresh) {
 			if (chatToasts.some((t) => t.id === entry.id)) continue;
 			chatToasts = [...chatToasts, { id: entry.id, text: entry.text }].slice(-CHAT_TOAST_MAX);
