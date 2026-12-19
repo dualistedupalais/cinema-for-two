@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import { onDestroy, onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -235,6 +237,7 @@
 					aria-label={ru.createRoom}
 					title={ru.createRoom}
 				>
+					<Plus class="svg-icon" />
 					<span>{ru.createRoom}</span>
 				</a>
 
@@ -267,6 +270,7 @@
 							disabled={joinBusy}
 						>
 							<span>Войти</span>
+							<ArrowRight class="svg-icon" />
 						</button>
 					</div>
 					{#if joinError}
@@ -298,7 +302,7 @@
 						<p data-testid="my-rooms-error" role="status">{ru.home.roomsLoadError}</p>
 					</div>
 				{:else if displayRooms.length === 0}
-					<div class="recent-empty recent-empty--grow">
+					<div class="recent-empty">
 						<p>Здесь появятся комнаты, которые вы создали или открыли.</p>
 						<a href={resolve('/new/[[source]]', { source: undefined })} class="empty-action">
 							{ru.createRoom}
