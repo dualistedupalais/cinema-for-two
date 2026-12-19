@@ -20,7 +20,7 @@
 	import { ru } from '#lib/i18n/ru';
 	import type { MyActiveRoom } from '#lib/protocol/schemas';
 	import { readDevicePreferences, saveDevicePreferences } from '#lib/rooms/device-preferences';
-	import { parseJoinLink } from '#lib/rooms/entry';
+	import { formatRoomCode, normalizeJoinToken, parseJoinLink } from '#lib/rooms/entry';
 	import { forgetRecentRoom, readRecentRooms, type RecentRoom } from '#lib/rooms/recent-rooms';
 	import { ensureSession, getSupabaseClient } from '#lib/supabase/client';
 	import { SupabaseTransport } from '#lib/transport/supabase';
@@ -201,40 +201,54 @@
 <main
 	id="main"
 	tabindex="-1"
-	class="watchin-canvas flex min-h-dvh w-full flex-col items-center px-6 pt-7 [padding-bottom:max(3rem,env(safe-area-inset-bottom))] pb-12"
+	class="watchin-canvas flex min-h-dvh w-full flex-col items-center justify-center px-4 pt-6 [padding-bottom:max(2rem,env(safe-area-inset-bottom))] sm:px-4"
 >
-	<div
-		class="flex w-full max-w-[35rem] flex-1 flex-col items-center justify-center gap-7 sm:max-w-[560px] sm:gap-8"
-	>
-		<BrandMark class="size-10 sm:size-14" />
+	<div class="stage-wrap">
+		<header class="home-head">
+			<span class="cft-logo" aria-hidden="true">
+				<BrandMark class="brand-mark" />
+			</span>
+			<h1 class="home-title">{ru.appName}</h1>
+			<p class="home-sub">Синхронный просмотр видео и чат для двоих.</p>
+		</header>
 
-		<h1
-			class="text-center text-[68px] leading-[1.05] font-extrabold tracking-[-0.03em] text-balance sm:text-[84px]"
-		>
-			{ru.appName}
-		</h1>
+		<div class="cards-grid">
+			<section class="panel home-controls" aria-label={ru.home.joinFieldLabel}>
+				<div class="field-group">
+					<label class="field-label" for="home-nickname">{ru.room.nicknameLabel}</label>
+					<Input
+						id="home-nickname"
+						data-testid="home-nickname-input"
+						class="cft-input"
+						bind:value={nickname}
+						autocomplete="nickname"
+						maxlength={32}
+						placeholder={ru.room.nicknamePlaceholder}
+						aria-label={ru.room.nicknameLabel}
+						oninput={saveName}
+						onblur={saveName}
+					/>
+				</div>
 
-		<div class="flex w-full flex-col gap-3.5">
-			<Input
-				id="home-nickname"
-				data-testid="home-nickname-input"
-				class="h-12 rounded-xl border-border bg-card text-base dark:bg-card"
-				bind:value={nickname}
-				autocomplete="nickname"
-				maxlength={32}
-				placeholder={ru.room.nicknamePlaceholder}
-				aria-label={ru.room.nicknameLabel}
-				oninput={saveName}
-				onblur={saveName}
-			/>
+				<a
+					href={resolve('/new/[[source]]', { source: undefined })}
+					class="cft-cta create-btn"
+					data-testid="create-room"
+					aria-label={ru.createRoom}
+					title={ru.createRoom}
+				>
+					<Plus class="svg-icon" />
+					<span>{ru.createRoom}</span>
+				</a>
 
-			<div class="flex w-full items-start gap-2">
-				<form class="min-w-0 flex-1" novalidate onsubmit={handleJoin} data-testid="join-form">
-					<div class="relative">
+				<div class="or-divider" aria-hidden="true">или по коду</div>
+
+				<form class="join-form" novalidate onsubmit={handleJoin} data-testid="join-form">
+					<div class="join-row">
 						<Input
 							id="join-link"
 							data-testid="join-link-input"
-							class="h-12 rounded-xl border-border bg-card pr-14 text-base dark:bg-card"
+							class="join-input"
 							bind:value={joinValue}
 							autocomplete="off"
 							autocapitalize="characters"
@@ -247,88 +261,94 @@
 						/>
 						<button
 							type="submit"
+							id="join-submit"
 							data-testid="join-link-submit"
+							class="cft-cta join-submit"
+							class:is-ready={joinValue.trim().length > 0}
 							aria-label={ru.home.joinFieldAction}
+							title={ru.home.joinFieldAction}
 							disabled={joinBusy}
-							class="watchin-cta absolute top-1 right-1 flex size-10 min-h-0 items-center justify-center rounded-[10px] text-primary-foreground shadow-none hover:shadow-none active:shadow-none disabled:opacity-60"
 						>
-							<ArrowRight class="size-5" />
+							<span>Войти</span>
+							<ArrowRight class="svg-icon" />
 						</button>
 					</div>
 					{#if joinError}
-						<p
-							id="join-link-error"
-							data-testid="join-link-error"
-							class="mt-1.5 text-sm text-destructive"
-							role="alert"
-						>
+						<p id="join-link-error" data-testid="join-link-error" class="join-hint" role="alert">
 							{joinError}
 						</p>
+					{:else}
+						<p class="join-hint" aria-hidden="true"></p>
 					{/if}
 				</form>
+			</section>
 
-				<a
-					href={resolve('/new/[[source]]', { source: undefined })}
-					class="watchin-cta inline-flex h-12 min-h-0 w-12 shrink-0 items-center justify-center rounded-xl text-primary-foreground shadow-none hover:shadow-none active:shadow-none"
-					data-testid="create-room"
-					aria-label={ru.createRoom}
-					title={ru.createRoom}
-				>
-					<Plus class="size-5" />
-				</a>
-			</div>
+			<section
+				class="panel recent-section"
+				aria-labelledby="recent-rooms-heading"
+				data-testid="recent-rooms"
+			>
+				<header class="recent-head">
+					<h2 id="recent-rooms-heading" class="recent-heading">{ru.home.recentRooms}</h2>
+					<span class="recent-count">{String(displayRooms.length).padStart(2, '0')}</span>
+				</header>
 
-			{#if roomsLoading && displayRooms.length === 0}
-				<p class="pt-2 text-sm text-muted-foreground" data-testid="my-rooms-loading">
-					{ru.home.roomsLoading}
-				</p>
-			{:else if roomsError && displayRooms.length === 0}
-				<p class="pt-2 text-sm text-muted-foreground" data-testid="my-rooms-error" role="status">
-					{ru.home.roomsLoadError}
-				</p>
-			{:else if displayRooms.length > 0}
-				<section
-					class="w-full pt-2"
-					aria-labelledby="recent-rooms-heading"
-					data-testid="recent-rooms"
-				>
-					<h2 id="recent-rooms-heading" class="mb-2 text-sm font-semibold text-muted-foreground">
-						{ru.home.recentRooms}
-					</h2>
-					<div class="flex flex-col gap-2">
+				{#if roomsLoading && displayRooms.length === 0}
+					<div class="recent-empty">
+						<p data-testid="my-rooms-loading">{ru.home.roomsLoading}</p>
+					</div>
+				{:else if roomsError && displayRooms.length === 0}
+					<div class="recent-empty">
+						<p data-testid="my-rooms-error" role="status">{ru.home.roomsLoadError}</p>
+					</div>
+				{:else if displayRooms.length === 0}
+					<div class="recent-empty">
+						<p>Здесь появятся комнаты, которые вы создали или открыли.</p>
+						<a href={resolve('/new/[[source]]', { source: undefined })} class="empty-action">
+							{ru.createRoom}
+						</a>
+					</div>
+				{:else}
+					<div class="recent-list">
 						{#each displayRooms as room (room.token)}
-							<div
-								class="watchin-surface flex min-h-12 items-center gap-2 rounded-2xl px-2 py-2 text-sm"
-								data-testid="recent-room-row"
-							>
+							<div class="cft-surface" data-testid="recent-room-row">
 								<a
-									class="flex min-w-0 flex-1 items-center rounded-xl px-3 py-2 transition hover:bg-white/[0.04]"
+									class="room-link"
 									href={resolve('/r/[token]', { token: room.token })}
 									data-testid="recent-room-item"
 								>
-									<span class="min-w-0 truncate font-medium">
-										{room.title}
-									</span>
+									<div class="room-info">
+										<span class="room-name">{room.title}</span>
+										<span class="room-meta">
+											{#if room.hostId !== null && room.hostId === currentUserId}
+												<span class="room-live">В сети</span>
+												<span>·</span>
+											{/if}
+											<span>{formatRoomCode(normalizeJoinToken(room.token) ?? room.token)}</span>
+										</span>
+									</div>
 								</a>
 								{#if room.hostId !== null && room.hostId === currentUserId}
 									<button
 										type="button"
-										class="flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-white/[0.06] hover:text-destructive"
+										class="icon-btn js-remove-room"
 										aria-label={ru.room.closeRoom}
+										title={ru.room.closeRoom}
 										data-testid="recent-room-close"
 										onclick={() => openCloseDialog(room)}
 									>
-										<X class="size-4" />
+										<X class="svg-icon" />
 									</button>
 								{/if}
 							</div>
 						{/each}
 					</div>
-				</section>
-			{/if}
+				{/if}
+			</section>
 		</div>
 	</div>
 </main>
+>
 
 {#if joinNotice}
 	<div
