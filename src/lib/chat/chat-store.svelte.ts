@@ -86,7 +86,7 @@ export class ChatStore {
 	}
 
 	get canSend(): boolean {
-		return this.#inWindow(this.#sentAt, this.#now(), CHAT_RATE_WINDOW_MS).length < CHAT_RATE_MAX;
+		return true;
 	}
 
 	/** Own message by id, not by nickname: both participants may pick the same name. */
@@ -99,13 +99,6 @@ export class ChatStore {
 		if (!trimmed) return { ok: false, code: 'empty' };
 		if (trimmed.length > CHAT_MAX_LEN) return { ok: false, code: 'too_long' };
 		const now = this.#now();
-		// Rate accounting happens only after a successful send: a failed one must not
-		// consume a slot and turn a retry into `rate_limited`.
-		const sentRecently = this.#inWindow(this.#sentAt, now, CHAT_RATE_WINDOW_MS);
-		this.#sentAt = sentRecently;
-		if (sentRecently.length + this.#inFlight >= CHAT_RATE_MAX) {
-			return { ok: false, code: 'rate_limited' };
-		}
 
 		const parsed = parseChatEvent({
 			v: PROTOCOL_VERSION,

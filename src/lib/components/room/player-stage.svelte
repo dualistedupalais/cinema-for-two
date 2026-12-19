@@ -9,6 +9,7 @@
 		SEEK_KEYBOARD_STEP_SEC
 	} from '#lib/rooms/media-config';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
+	import X from '@lucide/svelte/icons/x';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import type { ChatStore } from '#lib/chat/chat-store.svelte';
 	import PlayerControls from './player-controls.svelte';
@@ -285,6 +286,15 @@
 							role="alert"
 							class="watchin-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col justify-start overflow-y-auto rounded-[28px] border border-border p-4 text-center sm:p-6"
 						>
+							<button
+								type="button"
+								class="panel-close absolute top-2 right-2"
+								aria-label={ru.room.close}
+								title={ru.room.close}
+								onclick={() => controller.dismissError()}
+							>
+								<X class="svg-icon" />
+							</button>
 							<div class="m-auto flex w-full flex-col items-center">
 								<h2 class="text-xl font-extrabold">{ru.player.mediaError}</h2>
 								<p class="mt-2 text-sm text-muted-foreground">
@@ -373,7 +383,7 @@
 					class="absolute top-16 right-3 bottom-24 left-auto z-30 w-[min(420px,calc(100dvw-1.5rem))] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-overlay)] shadow-[var(--shadow-overlay)] lg:hidden"
 					data-testid="fullscreen-chat-panel-mobile"
 				>
-					<ChatPanel {chat} count={participantCount} />
+					<ChatPanel {chat} count={participantCount} onClose={() => (chatOpen = false)} />
 				</aside>
 			{/if}
 		</div>
@@ -396,6 +406,15 @@
 					role="alert"
 					class="watchin-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col justify-start overflow-y-auto rounded-[28px] border border-border p-4 text-center sm:p-6"
 				>
+					<button
+						type="button"
+						class="panel-close absolute top-2 right-2"
+						aria-label={ru.room.close}
+						title={ru.room.close}
+						onclick={() => controller.dismissError()}
+					>
+						<X class="svg-icon" />
+					</button>
 					<div class="m-auto flex w-full flex-col items-center">
 						<h2 class="text-xl font-extrabold">{ru.player.mediaError}</h2>
 						<p class="mt-2 text-sm text-muted-foreground">

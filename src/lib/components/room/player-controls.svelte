@@ -163,7 +163,6 @@
 			title={controller.muted ? ru.player.unmute : ru.player.mute}
 			onclick={() => {
 				controller.toggleMuted();
-				volumeOpen = !volumeOpen;
 			}}
 		>
 			{#if controller.muted}

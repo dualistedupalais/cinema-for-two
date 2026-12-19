@@ -1017,36 +1017,31 @@
 								oncancel={() => (queueSource = null)}
 							/>
 							{#if queueSource === null}
-								<div class="grid gap-3 sm:grid-cols-3">
+								<div class="grid grid-cols-3 gap-3">
 									<button
 										type="button"
-										class="watchin-source-card min-h-[96px]"
+										class="watchin-source-card-panel"
 										data-testid="queue-source-youtube"
 										onclick={() => openQueueSource('youtube')}
 									>
-										<span class="text-xl font-extrabold">{ru.room.sources.youtube.title}</span>
-										<span class="text-sm text-brand-tint">{ru.room.sources.youtube.hint}</span>
+										<span class="src-title">{ru.room.sources.youtube.title}</span>
 									</button>
 									<button
 										type="button"
-										class="watchin-source-card min-h-[96px]"
+										class="watchin-source-card-panel"
 										data-testid="queue-source-vk"
 										disabled={!vkEnabled}
 										onclick={() => openQueueSource('vk')}
 									>
-										<span class="text-xl font-extrabold">{ru.room.sources.vk.title}</span>
-										<span class="text-sm text-brand-tint">
-											{vkEnabled ? ru.room.sources.vk.hint : ru.room.queuePanel.soon}
-										</span>
+										<span class="src-title">{ru.room.sources.vk.title}</span>
 									</button>
 									<button
 										type="button"
-										class="watchin-source-card min-h-[96px]"
+										class="watchin-source-card-panel"
 										data-testid="queue-source-file"
 										onclick={() => openQueueSource('file')}
 									>
-										<span class="text-xl font-extrabold">{ru.room.sources.file.title}</span>
-										<span class="text-sm text-brand-tint">{ru.room.sources.file.hint}</span>
+										<span class="src-title">{ru.room.sources.file.title}</span>
 									</button>
 								</div>
 							{:else if queueSource !== 'file'}
