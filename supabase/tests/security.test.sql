@@ -253,7 +253,7 @@ select ok(
   'create_room invalid_input is typed'
 );
 
--- Every room seats two: the host plus one guest; a second guest is rejected.
+-- Every room seats up to 10: the 11th participant is rejected.
 create temp table full_ctx (room_id uuid, join_token text);
 select set_config(
   'request.jwt.claims',
@@ -264,19 +264,29 @@ create temp table full_created as select public.create_room('Host') as value;
 insert into full_ctx
 select (value->>'roomId')::uuid, value->>'joinToken' from full_created;
 
-select set_config(
-  'request.jwt.claims',
-  json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text,
-  true
-);
-select public.join_room((select join_token from full_ctx), 'Guest1');
+-- Fill remaining 9 seats (host already occupies 1).
+do $$
+declare
+  i int;
+begin
+  for i in 1..9 loop
+    perform set_config(
+      'request.jwt.claims',
+      json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text,
+      true
+    );
+    perform public.join_room((select join_token from full_ctx), 'Guest' || i::text);
+  end loop;
+end;
+$$;
 
+-- 11th participant must be rejected.
 select set_config(
   'request.jwt.claims',
   json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text,
   true
 );
-create temp table full_attempt as select public.join_room((select join_token from full_ctx), 'Guest2') as value;
+create temp table full_attempt as select public.join_room((select join_token from full_ctx), 'Guest11') as value;
 
 select ok((select value->>'ok' from full_attempt)::boolean is not true, 'room_full rejected');
 select is((select value->>'code' from full_attempt), 'room_full', 'room_full error code');
@@ -450,7 +460,7 @@ select ok(
   'clients can write only :live policy'
 );
 
--- Abuse guard: one user may hold at most two open rooms (anonymous sign-ups are cheap).
+-- Abuse guard: one user may hold at most 10 open rooms (anonymous sign-ups are cheap).
 set local role authenticated;
 create temp table quota_ctx (host_id uuid not null);
 insert into quota_ctx (host_id) values (gen_random_uuid());
@@ -460,16 +470,23 @@ select set_config(
   true
 ) from quota_ctx;
 
-select public.create_room('One');
-select public.create_room('Two');
+do $$
+declare
+  i int;
+begin
+  for i in 1..10 loop
+    perform public.create_room('Room ' || i::text);
+  end loop;
+end;
+$$;
 select is(
-  (select public.create_room('Three') ->> 'code'),
+  (select public.create_room('Eleven') ->> 'code'),
   'too_many_rooms',
-  'third open room is refused'
+  '11th open room is refused'
 );
 
 -- Quota counts open rooms by host, not membership: leaving one frees nothing.
-create temp table quota_leave_ctx (host_id uuid not null, room_one uuid, room_two uuid);
+create temp table quota_leave_ctx (host_id uuid not null, room_one uuid);
 insert into quota_leave_ctx (host_id) values (gen_random_uuid());
 select set_config(
   'request.jwt.claims',
@@ -478,11 +495,19 @@ select set_config(
 ) from quota_leave_ctx;
 
 update quota_leave_ctx set room_one = (public.create_room('One') ->> 'roomId')::uuid;
-update quota_leave_ctx set room_two = (public.create_room('Two') ->> 'roomId')::uuid;
+do $$
+declare
+  i int;
+begin
+  for i in 2..10 loop
+    perform public.create_room('Room ' || i::text);
+  end loop;
+end;
+$$;
 
 select public.leave_room((select room_one from quota_leave_ctx));
 select is(
-  (select public.create_room('Three') ->> 'code'),
+  (select public.create_room('Eleven') ->> 'code'),
   'too_many_rooms',
   'leaving a room does not free a quota slot'
 );
@@ -515,13 +540,20 @@ set
   room_id = (select (value->>'roomId')::uuid from close_created),
   join_token = (select value->>'joinToken' from close_created);
 
-create temp table close_second as
-select public.create_room('Second') as value;
+-- Fill quota to 10 so we can prove close_room frees one slot.
+do $$
+declare
+  i int;
+begin
+  for i in 2..10 loop
+    perform public.create_room('Room ' || i::text);
+  end loop;
+end;
+$$;
 
 select ok(
-  (select room_id from close_ctx) is not null
-    and (select value->>'roomId' from close_second) is not null,
-  'close_room setup: host holds two open rooms'
+  (select room_id from close_ctx) is not null,
+  'close_room setup: host holds 10 open rooms'
 );
 
 select set_config(
@@ -573,7 +605,7 @@ select ok(
   'closed room state cascades'
 );
 select ok(
-  (public.create_room('Third') ->> 'roomId') is not null,
+  (public.create_room('Extra') ->> 'roomId') is not null,
   'closing a room frees a quota slot'
 );
 reset role;

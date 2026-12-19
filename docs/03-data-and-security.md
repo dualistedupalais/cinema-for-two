@@ -18,7 +18,7 @@ create table public.rooms (
   id               uuid primary key default gen_random_uuid(),
   join_token       text not null unique check (join_token ~ '^(\d{4}|[0-9a-f]{32})$'), -- новый видимый код: 4 цифры; legacy: 32 hex
   host_id          uuid not null,                              -- auth.uid(); без FK, чтобы очистка анонимов не ломала комнаты
-  max_participants int  not null default 2 check (max_participants = 2),
+  max_participants int  not null default 10 check (max_participants between 2 and 10),
   created_at       timestamptz not null default now(),
   last_active_at   timestamptz not null default now()
 );
@@ -121,7 +121,7 @@ create policy "room members write live" on realtime.messages
 | Функция | Ключевая логика |
 |---|---|
 | `server_time_ms() → bigint` | `floor(extract(epoch from clock_timestamp()) * 1000)` |
-| `create_room(nickname)` | Валидация ника; квота: не больше 2 открытых комнат на `auth.uid()` под `pg_advisory_xact_lock` → `too_many_rooms`; `join_token` = 4-цифровой код (retry при коллизии, legacy 32 hex остаётся валидным); вставка `rooms` (ровно 2 места, без title), `room_members` (хост), `room_state`; возврат `roomId`, `joinToken`, состояние |
+| `create_room(nickname)` | Валидация ника; квота: не больше 10 открытых комнат на `auth.uid()` под `pg_advisory_xact_lock` → `too_many_rooms`; `join_token` = 4-цифровой код (retry при коллизии, legacy 32 hex остаётся валидным); вставка `rooms` (`max_participants = 10`, без title), `room_members` (хост), `room_state`; возврат `roomId`, `joinToken`, состояние |
 | `join_room(token, nickname)` | Нормализовать код (`\d{4}` как есть, legacy 32 hex в lowercase), иначе `invalid_input`; найти комнату по токену; `select … for update` по строке комнаты (защита от гонки за последнее место); посчитать **активных** участников (`last_seen_at > now() − 5 мин`, исключая себя); `room_full` при достижении лимита; upsert участника; обновить `last_active_at`, `last_seen_at` |
 | `get_room_snapshot(roomId)` | Проверка членства; обновить `last_seen_at` / `last_active_at`; вернуть состояние + список участников |
 | `apply_room_command(roomId, expectedVersion, cmd)` | См. §4.1 |
@@ -151,7 +151,7 @@ create policy "room members write live" on realtime.messages
 | Поле | Правило |
 |---|---|
 | `nickname` | 1–32 символов после `btrim`; без управляющих символов |
-| `max_participants` | не принимается от клиента: сервер всегда ставит `2` |
+| `max_participants` | не принимается от клиента: сервер всегда ставит `10` |
 | `position` | конечное число, `0 ≤ p ≤ 43200` (12 ч) |
 | `youtube.videoId` | `^[A-Za-z0-9_-]{11}$` |
 | `vk.ownerId` / `vk.videoId` | `^-?[0-9]{1,20}$` / `^[0-9]{1,20}$` |
@@ -207,7 +207,7 @@ $$;
 | XSS | Ник, название, чат, названия файлов | Только текстовый вывод (`{text}`), без `{@html}`; embed-URL собирается из валидированных ID | CSP появляется в T6.1; до деплоя защита опирается на отсутствие `{@html}` и белый список доменов |
 | Инъекция источника | Вредоносный `source` | Серверная и клиентская валидация; embed-URL собирается из ID по белому списку доменов | — |
 | Спам анонимными аккаунтами | Массовый `signInAnonymously` | **No CAPTCHA**; Supabase rate limits (30/hour per IP in hosted); server rate limits before prod; очистка старых анонимов; app backoff | Честные пользователи за общим NAT могут получить 429 → UI повторяет попытку и объясняет. Локальный `supabase/config.toml` поднимает лимит до 500 только для e2e/integration; это значение не является частью hosted-конфигурации и не должно попадать в `supabase config push` |
-| Массовое создание комнат | Цикл `create_room` на одном аккаунте | Серверная квота: не более 2 открытых комнат на `auth.uid()`, считается по `rooms.host_id` под `pg_advisory_xact_lock` (`create_room` → `too_many_rooms`, миграции `20261213210000_create_room_quota.sql`, `20261214120000_fix_room_quota.sql`); плюс внешние лимиты Supabase (анонимный вход 30/час/IP в hosted) и `prune_stale` | **Закрыто**: pgTAP `security.test.sql` проверяет отказ третьей комнаты, что `leave_room` не освобождает слот, а `close_room` хоста освобождает его и удаляет комнату каскадом (гость → `not_host`, не-член → `not_member`); клиент показывает «У вас уже две открытые комнаты» |
+| Массовое создание комнат | Цикл `create_room` на одном аккаунте | Серверная квота: не более 10 открытых комнат на `auth.uid()`, считается по `rooms.host_id` под `pg_advisory_xact_lock` (`create_room` → `too_many_rooms`, миграции `20261213210000_create_room_quota.sql`, `20261214120000_fix_room_quota.sql`, лимит поднят до 10 в `20261219210000_room_max_participants_10.sql`); плюс внешние лимиты Supabase (анонимный вход 30/час/IP в hosted) и `prune_stale` | **Закрыто**: pgTAP `security.test.sql` проверяет отказ 11-й комнаты, что `leave_room` не освобождает слот, а `close_room` хоста освобождает его и удаляет комнату каскадом (гость → `not_host`, не-член → `not_member`); клиент показывает «У вас уже 10 открытых комнат» |
 | Утечка токена в телеметрию | Console / logs | **No external telemetry**; sanitized logs; `/r/<token>`, room token, secrets, chat, nicknames not logged | — |
 | Утечка секретов агентом | `service_role`, пароль БД | Правила `AGENTS.md`; секреты не в репозитории; MCP-подключения к Supabase/Vercel разрешены владельцем (dev и prod), но без чтения/вывода секретов | — |
 | Clickjacking | Встраивание сайта | `X-Frame-Options: DENY` из `vercel.json` (`frame-ancestors` в meta-теге не работает) | — |

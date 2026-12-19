@@ -6,8 +6,8 @@ export const PROTOCOL_VERSION = 2 as const;
 /** Shared queue cap: the authoritative state stays small and validation bounded. */
 export const QUEUE_MAX_LEN = 20;
 
-/** The app is for exactly two people (owner decision 13.12.2026, design/roadmap.md §2). */
-export const MAX_PARTICIPANTS_DEFAULT = 2;
+/** Maximum participants per room (owner decision 2026-12-19). */
+export const MAX_PARTICIPANTS_DEFAULT = 10;
 
 export const TICK_INTERVAL_MS = 500;
 export const SNAPSHOT_POLL_MS = 30_000;

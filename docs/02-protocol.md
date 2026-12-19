@@ -8,7 +8,7 @@
 |---|---|---|
 | `PROTOCOL_VERSION` | `2` | `protocol/constants.ts`; в каждом событии поле `v` |
 | `QUEUE_MAX_LEN` | `20` | `protocol/constants.ts`; максимум элементов общей очереди |
-| `MAX_PARTICIPANTS_DEFAULT` | `2` | `protocol/constants.ts` (комната ровно на двоих) |
+| `MAX_PARTICIPANTS_DEFAULT` | `10` | `protocol/constants.ts` (максимум участников комнаты) |
 | `TICK_INTERVAL_MS` | `500` | период цикла коррекции |
 | `SNAPSHOT_POLL_MS` | `30000` | опрос снимка (страховка + `last_seen`/`last_active`) |
 | `SEEK_DEBOUNCE_MS` | `250` | задержка отправки seek хоста |
@@ -117,7 +117,7 @@ type PresenceMeta = {
 ```ts
 { v: 2, id: string /* uuid */, nickname: string, text: string /* ≤ 500 */, ts: number /* локальное время отправителя, только для отображения */ }
 ```
-Идентичность отправителя в payload **не проверяется** (ограничение модели угроз, см. `03-data-and-security.md` §7). Получатель: рендерит только как текст; отбрасывает сообщения длиннее лимита; держит общий лимит: не больше `CHAT_FLOOD_MAX × MAX_PARTICIPANTS_DEFAULT` (10 × 2 = 20) принятых сообщений за `CHAT_FLOOD_WINDOW_MS`. Лимит общий, а не по нику: ник в payload не аутентифицирован, и per-ник позволил бы подделать чужой ник и заглушить выбранного участника.
+Идентичность отправителя в payload **не проверяется** (ограничение модели угроз, см. `03-data-and-security.md` §7). Получатель: рендерит только как текст; отбрасывает сообщения длиннее лимита; держит общий лимит: не больше `CHAT_FLOOD_MAX × MAX_PARTICIPANTS_DEFAULT` (10 × 10 = 100) принятых сообщений за `CHAT_FLOOD_WINDOW_MS`. Лимит общий, а не по нику: ник в payload не аутентифицирован, и per-ник позволил бы подделать чужой ник и заглушить выбранного участника.
 
 ## 5. RPC (контракт; SQL — в `03-data-and-security.md`)
 

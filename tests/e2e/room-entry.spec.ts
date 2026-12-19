@@ -75,43 +75,21 @@ test.describe('room entry', () => {
 		}
 	});
 
-	test('a third participant is rejected after two participants join', async ({ browser }) => {
+	test('a third participant can join when the room allows more than two', async ({ browser }) => {
 		const host = await openUser(browser);
-		const early = await openUser(browser);
-		const late = await openUser(browser);
+		const second = await openUser(browser);
+		const third = await openUser(browser);
 		try {
 			const path = await createRoom(host.page, 'Хозяин');
-			await joinRoom(early.page, path, 'Ранний');
-			await late.page.goto(path);
-			await late.page.getByTestId('join-nickname-input').fill('Поздний');
-			await late.page.getByTestId('join-submit').click();
-			await expect(late.page.getByTestId('room-full')).toBeVisible({ timeout: ONLINE_TIMEOUT });
+			await joinRoom(second.page, path, 'Второй');
+			await joinRoom(third.page, path, 'Третий');
+
+			await host.page.getByTestId('room-menu').click();
+			await expect(host.page.getByTestId('room-members').getByRole('listitem')).toHaveCount(3);
 		} finally {
 			await host.context.close();
-			await early.context.close();
-			await late.context.close();
-		}
-	});
-
-	test('a full room rejects the third participant', async ({ browser }) => {
-		const host = await openUser(browser);
-		const guest = await openUser(browser);
-		const extra = await openUser(browser);
-		try {
-			const path = await createRoom(host.page, 'Хозяин');
-			await joinRoom(guest.page, path, 'Гость');
-
-			await extra.page.goto(path);
-			await extra.page.getByTestId('join-nickname-input').fill('Лишний');
-			await extra.page.getByTestId('join-submit').click();
-
-			await expect(extra.page.getByTestId('room-full')).toBeVisible({
-				timeout: ONLINE_TIMEOUT
-			});
-		} finally {
-			await host.context.close();
-			await guest.context.close();
-			await extra.context.close();
+			await second.context.close();
+			await third.context.close();
 		}
 	});
 
