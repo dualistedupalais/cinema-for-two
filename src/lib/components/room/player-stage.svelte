@@ -43,7 +43,7 @@
 	let mount = $state<HTMLElement | null>(null);
 	let chatOpen = $state(false);
 	let controlsVisible = $state(true);
-	let controlsShell = $state<HTMLElement | null>(null);
+	// controlsShell checked via DOM query to avoid multiple bind:this
 	let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
 
 	let lastPointerType = $state<'mouse' | 'touch' | 'pen'>('mouse');
@@ -65,6 +65,7 @@
 		hideScheduledAt = performance.now();
 		inactivityTimer = setTimeout(() => {
 			// Keyboard focus inside the bar must keep it visible (WCAG 2.4.7).
+			const controlsShell = container?.querySelector('[data-testid="player-controls-shell"]');
 			if (controlsShell?.contains(document.activeElement)) return;
 			controlsVisible = false;
 		}, delay);
@@ -241,20 +242,24 @@
 	onpointerdown={handlePointerDown}
 	onmouseleave={handleMouseLeave}
 >
-	{#if fullscreen.active}
-		<div class="flex min-h-0 flex-1">
-			<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
+	<div class={fullscreen.active ? 'flex min-h-0 flex-1' : 'contents'}>
+		<div class={fullscreen.active ? 'relative flex min-h-0 min-w-0 flex-1 flex-col' : 'contents'}>
+			<div
+				class="watchin-video-area"
+				class:relative={true}
+				class:min-h-0={fullscreen.active}
+				class:flex-1={fullscreen.active}
+				class:overflow-hidden={fullscreen.active}
+				style={fullscreen.active ? 'aspect-ratio:auto;max-height:none;' : undefined}
+			>
+				<!-- The adapter mounts itself here; no URL is ever written into this element. -->
 				<div
-					class="watchin-video-area relative min-h-0 flex-1 overflow-hidden"
-					style="aspect-ratio:auto;max-height:none;"
-				>
-					<!-- The adapter mounts itself here; no URL is ever written into this element. -->
-					<div
-						bind:this={mount}
-						data-testid="player-mount"
-						class="watchin-player-mount absolute inset-0"
-					></div>
+					bind:this={mount}
+					data-testid="player-mount"
+					class="watchin-player-mount absolute inset-0"
+				></div>
 
+				{#if fullscreen.active}
 					<div class="fs-top-actions">
 						<button
 							type="button"
@@ -279,92 +284,79 @@
 							</svg>
 						</button>
 					</div>
+				{/if}
 
-					{#if controller.adapterError}
-						<div
-							data-testid="player-error"
-							role="alert"
-							class="watchin-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col justify-start overflow-y-auto rounded-[28px] border border-border p-4 text-center sm:p-6"
+				{#if controller.adapterError}
+					<div
+						data-testid="player-error"
+						role="alert"
+						class="watchin-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col justify-start overflow-y-auto rounded-[28px] border border-border p-4 text-center sm:p-6"
+					>
+						<button
+							type="button"
+							class="panel-close absolute top-2 right-2"
+							aria-label={ru.room.close}
+							title={ru.room.close}
+							onclick={() => controller.dismissError()}
 						>
-							<button
-								type="button"
-								class="panel-close absolute top-2 right-2"
-								aria-label={ru.room.close}
-								title={ru.room.close}
-								onclick={() => controller.dismissError()}
-							>
-								<X class="svg-icon" />
-							</button>
-							<div class="m-auto flex w-full flex-col items-center">
-								<h2 class="text-xl font-extrabold">{ru.player.mediaError}</h2>
-								<p class="mt-2 text-sm text-muted-foreground">
-									{controller.adapterErrorMessage ?? ru.player.mediaError}
-								</p>
-								<div class="mt-5 flex w-full flex-col gap-2">
-									{#if canChooseSource}
+							<X class="svg-icon" />
+						</button>
+						<div class="m-auto flex w-full flex-col items-center">
+							<h2 class="text-xl font-extrabold">{ru.player.mediaError}</h2>
+							<p class="mt-2 text-sm text-muted-foreground">
+								{controller.adapterErrorMessage ?? ru.player.mediaError}
+							</p>
+							<div class="mt-5 flex w-full flex-col gap-2">
+								{#if canChooseSource}
+									<Button
+										type="button"
+										class="watchin-cta w-full"
+										data-testid="player-choose-source"
+										onclick={() => onChooseSource?.()}
+									>
+										{ru.player.chooseAnotherSource}
+									</Button>
+								{/if}
+								<div class="flex w-full gap-3">
+									<Button
+										type="button"
+										variant={canChooseSource ? 'outline' : 'default'}
+										class={canChooseSource ? 'watchin-cta-soft flex-1' : 'watchin-cta flex-1'}
+										onclick={() => void controller.retryAdapter()}
+									>
+										{ru.player.retry}
+									</Button>
+									{#if controller.roomStateSource?.type === 'youtube' || controller.roomStateSource?.type === 'vk'}
 										<Button
 											type="button"
-											class="watchin-cta w-full"
-											data-testid="player-choose-source"
-											onclick={() => onChooseSource?.()}
+											variant="outline"
+											class="watchin-cta-soft flex-1"
+											onclick={openSource}
 										>
-											{ru.player.chooseAnotherSource}
+											{ru.player.openSource}
 										</Button>
 									{/if}
-									<div class="flex w-full gap-3">
-										<Button
-											type="button"
-											variant={canChooseSource ? 'outline' : 'default'}
-											class={canChooseSource ? 'watchin-cta-soft flex-1' : 'watchin-cta flex-1'}
-											onclick={() => void controller.retryAdapter()}
-										>
-											{ru.player.retry}
-										</Button>
-										{#if controller.roomStateSource?.type === 'youtube' || controller.roomStateSource?.type === 'vk'}
-											<Button
-												type="button"
-												variant="outline"
-												class="watchin-cta-soft flex-1"
-												onclick={openSource}
-											>
-												{ru.player.openSource}
-											</Button>
-										{/if}
-									</div>
 								</div>
 							</div>
 						</div>
-					{/if}
+					</div>
+				{/if}
 
-					{#if controller.playBlocked}
-						<div class="absolute inset-0 flex items-center justify-center">
-							<Button
-								data-testid="player-play-blocked"
-								onclick={() => void controller.retryPlayback()}
-							>
-								{ru.player.autoplayBlocked}
-							</Button>
-						</div>
-					{/if}
-
-					{#if !docked}
-						<div
-							bind:this={controlsShell}
-							data-testid="player-controls-shell"
-							class="watchin-player-controls-shell absolute inset-x-0 bottom-0 z-30 transition-opacity duration-200"
-							class:opacity-0={!controlsVisible}
-							class:pointer-events-none={!controlsVisible}
-							onfocusin={() => showControls(lastPointerType)}
-							onfocusout={() => showControls(lastPointerType)}
+				{#if controller.playBlocked}
+					<div class="absolute inset-0 flex items-center justify-center">
+						<Button
+							data-testid="player-play-blocked"
+							onclick={() => void controller.retryPlayback()}
 						>
-							{@render controls()}
-						</div>
-					{/if}
-				</div>
+							{ru.player.autoplayBlocked}
+						</Button>
+					</div>
+				{/if}
 
-				{#if docked}
+				{#if fullscreen.active && !docked}
 					<div
-						class="watchin-player-controls-shell z-10 shrink-0 transition-opacity duration-200"
+						data-testid="player-controls-shell"
+						class="watchin-player-controls-shell absolute inset-x-0 bottom-0 z-30 transition-opacity duration-200"
 						class:opacity-0={!controlsVisible}
 						class:pointer-events-none={!controlsVisible}
 						onfocusin={() => showControls(lastPointerType)}
@@ -375,98 +367,28 @@
 				{/if}
 			</div>
 
-			{#if chatOpen}
-				<aside class="watchin-fullscreen-chat" data-testid="fullscreen-chat-panel">
-					<ChatPanel {chat} count={participantCount} />
-				</aside>
-				<aside
-					class="absolute top-16 right-3 bottom-24 left-auto z-30 w-[min(420px,calc(100dvw-1.5rem))] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-overlay)] shadow-[var(--shadow-overlay)] lg:hidden"
-					data-testid="fullscreen-chat-panel-mobile"
-				>
-					<ChatPanel {chat} count={participantCount} onClose={() => (chatOpen = false)} />
-				</aside>
-			{/if}
-		</div>
-	{:else}
-		<div
-			class="watchin-video-area"
-			class:aspect-video={docked && !fullscreen.active}
-			style={docked ? undefined : undefined}
-		>
-			<!-- The adapter mounts itself here; no URL is ever written into this element. -->
-			<div
-				bind:this={mount}
-				data-testid="player-mount"
-				class="watchin-player-mount absolute inset-0"
-			></div>
-
-			{#if controller.adapterError}
+			{#if fullscreen.active && docked}
 				<div
-					data-testid="player-error"
-					role="alert"
-					class="watchin-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col justify-start overflow-y-auto rounded-[28px] border border-border p-4 text-center sm:p-6"
+					class="watchin-player-controls-shell z-10 shrink-0 transition-opacity duration-200"
+					class:opacity-0={!controlsVisible}
+					class:pointer-events-none={!controlsVisible}
+					onfocusin={() => showControls(lastPointerType)}
+					onfocusout={() => showControls(lastPointerType)}
 				>
-					<button
-						type="button"
-						class="panel-close absolute top-2 right-2"
-						aria-label={ru.room.close}
-						title={ru.room.close}
-						onclick={() => controller.dismissError()}
-					>
-						<X class="svg-icon" />
-					</button>
-					<div class="m-auto flex w-full flex-col items-center">
-						<h2 class="text-xl font-extrabold">{ru.player.mediaError}</h2>
-						<p class="mt-2 text-sm text-muted-foreground">
-							{controller.adapterErrorMessage ?? ru.player.mediaError}
-						</p>
-						<div class="mt-5 flex w-full flex-col gap-2">
-							{#if canChooseSource}
-								<Button
-									type="button"
-									class="watchin-cta w-full"
-									data-testid="player-choose-source"
-									onclick={() => onChooseSource?.()}
-								>
-									{ru.player.chooseAnotherSource}
-								</Button>
-							{/if}
-							<div class="flex w-full gap-3">
-								<Button
-									type="button"
-									variant={canChooseSource ? 'outline' : 'default'}
-									class={canChooseSource ? 'watchin-cta-soft flex-1' : 'watchin-cta flex-1'}
-									onclick={() => void controller.retryAdapter()}
-								>
-									{ru.player.retry}
-								</Button>
-								{#if controller.roomStateSource?.type === 'youtube' || controller.roomStateSource?.type === 'vk'}
-									<Button
-										type="button"
-										variant="outline"
-										class="watchin-cta-soft flex-1"
-										onclick={openSource}
-									>
-										{ru.player.openSource}
-									</Button>
-								{/if}
-							</div>
-						</div>
-					</div>
-				</div>
-			{/if}
-
-			{#if controller.playBlocked}
-				<div class="absolute inset-0 flex items-center justify-center">
-					<Button data-testid="player-play-blocked" onclick={() => void controller.retryPlayback()}>
-						{ru.player.autoplayBlocked}
-					</Button>
+					{@render controls()}
 				</div>
 			{/if}
 		</div>
 
+		{#if fullscreen.active && chatOpen}
+			<aside class="watchin-fullscreen-chat" data-testid="fullscreen-chat-panel">
+				<ChatPanel {chat} count={participantCount} onClose={() => (chatOpen = false)} />
+			</aside>
+		{/if}
+	</div>
+
+	{#if !fullscreen.active}
 		<div
-			bind:this={controlsShell}
 			data-testid="player-controls-shell"
 			class="watchin-player-controls-shell"
 			onfocusin={() => showControls(lastPointerType)}
