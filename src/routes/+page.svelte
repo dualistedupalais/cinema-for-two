@@ -435,17 +435,24 @@
 			<DialogDescription>{ru.room.closeRoomConfirm}</DialogDescription>
 		</DialogHeader>
 		<DialogFooter>
-			<Button variant="outline" onclick={() => (closeDialogOpen = false)} disabled={closeBusy}>
+			<button
+				type="button"
+				class="modal-btn-secondary"
+				onclick={() => (closeDialogOpen = false)}
+				disabled={closeBusy}
+			>
 				{ru.room.cancel}
-			</Button>
-			<Button
-				variant="destructive"
+			</button>
+			<button
+				type="button"
+				class="new-submit"
+				style="margin-top:0;width:auto;min-height:36px;height:36px;padding:0 16px"
 				data-testid="home-close-room-confirm"
 				onclick={() => void closeRoom()}
 				disabled={closeBusy}
 			>
 				{ru.room.closeRoom}
-			</Button>
+			</button>
 		</DialogFooter>
 	</DialogContent>
 </Dialog>

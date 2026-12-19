@@ -2046,3 +2046,40 @@
 	color: var(--text-muted);
 	text-align: center;
 }
+
+/* Modal buttons (mockup 06) */
+.modal-btn-secondary {
+	min-height: 36px;
+	padding: 0 var(--sp-16);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--r-sm);
+	font-weight: 500;
+	font-size: var(--fs-14);
+	background: var(--bg-control);
+	border: 1px solid var(--border-subtle);
+	color: var(--text-primary);
+	cursor: pointer;
+}
+.modal-btn-primary {
+	min-height: 36px;
+	padding: 0 var(--sp-16);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--r-sm);
+	font-weight: 600;
+	font-size: var(--fs-14);
+	background: var(--primary);
+	border: 0;
+	color: var(--primary-foreground);
+	cursor: pointer;
+}
+@media (max-width: 479px) {
+	.modal-btn-secondary,
+	.modal-btn-primary {
+		width: 100%;
+		min-height: 44px;
+	}
+}

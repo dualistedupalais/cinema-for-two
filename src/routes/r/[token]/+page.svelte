@@ -1222,16 +1222,21 @@
 					<DialogDescription>{ru.room.closeRoomConfirm}</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>
-					<Button variant="outline" onclick={() => (closeDialogOpen = false)}>
+					<button
+						type="button"
+						class="modal-btn-secondary"
+						onclick={() => (closeDialogOpen = false)}
+					>
 						{ru.room.cancel}
-					</Button>
-					<Button
-						variant="destructive"
+					</button>
+					<button
+						type="button"
+						class="modal-btn-primary"
 						data-testid="close-room-confirm"
 						onclick={() => void closeRoom()}
 					>
 						{ru.room.closeRoom}
-					</Button>
+					</button>
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
