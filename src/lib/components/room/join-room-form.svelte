@@ -1,6 +1,4 @@
 <script lang="ts">
-	import Button from '#lib/components/ui/button/button.svelte';
-	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { NICKNAME_MAX_LEN } from '#lib/protocol/constants';
 	import { readDevicePreferences, saveDevicePreferences } from '#lib/rooms/device-preferences';
@@ -39,15 +37,14 @@
 	}
 </script>
 
-<form class="space-y-4" novalidate onsubmit={handleSubmit}>
-	<div class="space-y-1.5">
-		<label class="text-sm font-medium" for="join-nickname">{ru.room.nicknameLabel}</label>
-		<Input
-			bind:ref={nicknameInput}
+<form class="join-card-form" novalidate onsubmit={handleSubmit}>
+	<div class="join-field">
+		<input
+			bind:this={nicknameInput}
 			id="join-nickname"
 			data-testid="join-nickname-input"
 			placeholder={ru.room.nicknamePlaceholder}
-			class="h-11"
+			class="join-card-input"
 			bind:value={nickname}
 			oninput={() => {
 				nickname = nickname.slice(0, NICKNAME_MAX_LEN);
@@ -60,28 +57,19 @@
 			aria-describedby={nicknameError ? 'join-nickname-error' : undefined}
 		/>
 		{#if nicknameError}
-			<p
-				id="join-nickname-error"
-				data-testid="join-nickname-error"
-				class="text-sm text-destructive"
-				role="alert"
-			>
+			<p id="join-nickname-error" data-testid="join-nickname-error" class="join-hint" role="alert">
 				{nicknameError}
 			</p>
 		{/if}
 	</div>
 
 	{#if errorMessage}
-		<p
-			data-testid="join-error"
-			class="rounded-md border border-destructive p-3 text-sm"
-			role="alert"
-		>
+		<p data-testid="join-error" class="join-hint" role="alert">
 			{errorMessage}
 		</p>
 	{/if}
 
-	<Button type="submit" data-testid="join-submit" class="h-11 w-full text-base" disabled={busy}>
+	<button type="submit" data-testid="join-submit" class="join-btn" disabled={busy}>
 		{busy ? ru.room.joining : ru.room.joinSubmit}
-	</Button>
+	</button>
 </form>

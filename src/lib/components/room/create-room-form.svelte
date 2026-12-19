@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Button from '#lib/components/ui/button/button.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { isVkEnabled } from '#lib/players/flags';
 	import type { CreateRoomFormValue, LinkSourceKind } from '#lib/rooms/entry';
@@ -32,50 +31,44 @@
 	}
 </script>
 
-<form class="flex flex-1 flex-col gap-6" novalidate onsubmit={handleSubmit}>
-	<h2 class="text-3xl font-extrabold tracking-[-0.03em] sm:text-4xl">{ru.room.sourceSection}</h2>
+<form class="new-form" novalidate onsubmit={handleSubmit}>
+	<h2 class="section-heading">{ru.room.sourceSection}</h2>
 
-	<div class="grid gap-3 sm:h-[220px] sm:grid-cols-3 sm:gap-6">
+	<div class="source-grid">
 		<button
 			type="button"
-			class="watchin-source-card sm:h-[220px]"
+			class="watchin-source-card"
 			data-testid="source-youtube"
 			onclick={() => onPickLink('youtube')}
 		>
-			<span class="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">
-				{ru.room.sources.youtube.title}
-			</span>
-			<span class="text-sm text-brand-tint sm:text-base">{ru.room.sources.youtube.hint}</span>
+			<span class="source-name">{ru.room.sources.youtube.title}</span>
+			<span class="source-desc">{ru.room.sources.youtube.hint}</span>
 		</button>
 
 		<button
 			type="button"
-			class="watchin-source-card sm:h-[220px]"
+			class="watchin-source-card"
 			data-testid="source-vk"
 			disabled={!vkEnabled}
 			onclick={() => onPickLink('vk')}
 		>
-			<span class="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">
-				{ru.room.sources.vk.title}
-			</span>
-			<span class="text-sm text-brand-tint sm:text-base">
+			<span class="source-name">{ru.room.sources.vk.title}</span>
+			<span class="source-desc">
 				{vkEnabled ? ru.room.sources.vk.hint : ru.room.queuePanel.soon}
 			</span>
 		</button>
 
 		<button
 			type="button"
-			class="watchin-source-card sm:h-[220px]"
+			class="watchin-source-card"
 			data-testid="source-file"
 			aria-pressed={file !== null}
 			onclick={() => fileInput?.click()}
 		>
-			<span class="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">
-				{ru.room.sources.file.title}
-			</span>
-			<span class="min-w-0 truncate text-sm text-brand-tint sm:text-base">
+			<span class="source-name">{ru.room.sources.file.title}</span>
+			<span class="source-desc">
 				{#if file}
-					{ru.room.fileChosen}: {file.name}
+					{file.name}
 				{:else}
 					{ru.room.sources.file.hint}
 				{/if}
@@ -98,12 +91,12 @@
 		<p class="text-sm text-destructive" role="alert" data-testid="create-error">{errorMessage}</p>
 	{/if}
 
-	<Button
+	<button
 		type="submit"
 		data-testid="create-submit"
-		class="watchin-cta mt-auto h-14 w-full text-base font-bold disabled:opacity-45 disabled:shadow-none sm:w-[360px] sm:self-center"
+		class="new-submit"
 		disabled={busy || file === null}
 	>
 		{busy ? ru.room.creating : ru.room.createSubmit}
-	</Button>
+	</button>
 </form>

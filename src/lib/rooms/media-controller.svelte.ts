@@ -260,6 +260,11 @@ export class RoomMediaController {
 		await this.#session.engine?.tick(true);
 	}
 
+	dismissError(): void {
+		this.adapterError = null;
+		this.adapterErrorMessage = null;
+	}
+
 	async retryAdapter(): Promise<void> {
 		const source = this.#session.roomState?.source;
 		if (source == null || this.#host === null) return;

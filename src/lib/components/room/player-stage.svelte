@@ -9,8 +9,8 @@
 		SEEK_KEYBOARD_STEP_SEC
 	} from '#lib/rooms/media-config';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
+	import X from '@lucide/svelte/icons/x';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import type { ChatStore } from '#lib/chat/chat-store.svelte';
 	import PlayerControls from './player-controls.svelte';
 	import ChatPanel from './chat-panel.svelte';
@@ -43,7 +43,7 @@
 	let mount = $state<HTMLElement | null>(null);
 	let chatOpen = $state(false);
 	let controlsVisible = $state(true);
-	let controlsShell = $state<HTMLElement | null>(null);
+	// controlsShell checked via DOM query to avoid multiple bind:this
 	let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
 
 	let lastPointerType = $state<'mouse' | 'touch' | 'pen'>('mouse');
@@ -65,6 +65,7 @@
 		hideScheduledAt = performance.now();
 		inactivityTimer = setTimeout(() => {
 			// Keyboard focus inside the bar must keep it visible (WCAG 2.4.7).
+			const controlsShell = container?.querySelector('[data-testid="player-controls-shell"]');
 			if (controlsShell?.contains(document.activeElement)) return;
 			controlsVisible = false;
 		}, delay);
@@ -231,8 +232,7 @@
 	data-fullscreen={fullscreen.active}
 	data-chat-open={chatOpen}
 	data-docked={docked}
-	class="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-[10px] border border-border bg-black"
-	class:aspect-video={!docked && !fullscreen.active}
+	class="player-stage"
 	class:watchin-pseudo-fullscreen={fullscreen.pseudo}
 	role="group"
 	aria-label={ru.player.stageLabel}
@@ -243,12 +243,14 @@
 	onmouseleave={handleMouseLeave}
 >
 	<div class={fullscreen.active ? 'flex min-h-0 flex-1' : 'contents'}>
-		<div class={fullscreen.active ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'contents'}>
+		<div class={fullscreen.active ? 'relative flex min-h-0 min-w-0 flex-1 flex-col' : 'contents'}>
 			<div
-				class="watchin-video-area relative w-full overflow-hidden"
-				class:aspect-video={docked}
-				class:min-h-0={!docked || fullscreen.active}
-				class:flex-1={!docked || fullscreen.active}
+				class="watchin-video-area"
+				class:relative={true}
+				class:min-h-0={fullscreen.active}
+				class:flex-1={fullscreen.active}
+				class:overflow-hidden={fullscreen.active}
+				style={fullscreen.active ? 'aspect-ratio:auto;max-height:none;' : undefined}
 			>
 				<!-- The adapter mounts itself here; no URL is ever written into this element. -->
 				<div
@@ -257,12 +259,48 @@
 					class="watchin-player-mount absolute inset-0"
 				></div>
 
+				{#if fullscreen.active}
+					<div class="fs-top-actions">
+						<button
+							type="button"
+							class="chat-toggle-btn"
+							data-testid="fullscreen-chat"
+							aria-pressed={chatOpen}
+							aria-label={ru.room.chatOpen}
+							title={ru.room.chatOpen}
+							onclick={() => (chatOpen = !chatOpen)}
+						>
+							<svg
+								class="svg-icon"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.5"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+							</svg>
+						</button>
+					</div>
+				{/if}
+
 				{#if controller.adapterError}
 					<div
 						data-testid="player-error"
 						role="alert"
 						class="watchin-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col justify-start overflow-y-auto rounded-[28px] border border-border p-4 text-center sm:p-6"
 					>
+						<button
+							type="button"
+							class="panel-close absolute top-2 right-2"
+							aria-label={ru.room.close}
+							title={ru.room.close}
+							onclick={() => controller.dismissError()}
+						>
+							<X class="svg-icon" />
+						</button>
 						<div class="m-auto flex w-full flex-col items-center">
 							<h2 class="text-xl font-extrabold">{ru.player.mediaError}</h2>
 							<p class="mt-2 text-sm text-muted-foreground">
@@ -315,9 +353,8 @@
 					</div>
 				{/if}
 
-				{#if !docked}
+				{#if fullscreen.active && !docked}
 					<div
-						bind:this={controlsShell}
 						data-testid="player-controls-shell"
 						class="watchin-player-controls-shell absolute inset-x-0 bottom-0 z-30 transition-opacity duration-200"
 						class:opacity-0={!controlsVisible}
@@ -330,13 +367,13 @@
 				{/if}
 			</div>
 
-			{#if docked}
-				<!-- In fullscreen hide docked controls too unless visible; outside fullscreen keep visible. -->
+			{#if fullscreen.active && docked}
 				<div
-					class="watchin-player-controls-shell z-10 shrink-0 pt-3 transition-opacity duration-200"
-					class:opacity-0={fullscreen.active && !controlsVisible}
-					class:pointer-events-none={fullscreen.active && !controlsVisible}
+					class="watchin-player-controls-shell z-10 shrink-0 transition-opacity duration-200"
+					class:opacity-0={!controlsVisible}
+					class:pointer-events-none={!controlsVisible}
 					onfocusin={() => showControls(lastPointerType)}
+					onfocusout={() => showControls(lastPointerType)}
 				>
 					{@render controls()}
 				</div>
@@ -344,36 +381,20 @@
 		</div>
 
 		{#if fullscreen.active && chatOpen}
-			<aside
-				class="watchin-fullscreen-chat hidden min-h-0 w-[min(360px,34vw)] shrink-0 border-l border-border bg-[linear-gradient(180deg,rgb(74_15_30_/_0.96),rgb(24_20_22_/_0.98))] p-4 pt-16 lg:flex lg:flex-col"
-				data-testid="fullscreen-chat-panel"
-			>
-				<ChatPanel {chat} count={participantCount} />
+			<aside class="watchin-fullscreen-chat" data-testid="fullscreen-chat-panel">
+				<ChatPanel {chat} count={participantCount} onClose={() => (chatOpen = false)} />
 			</aside>
-		{/if}
-		{#if fullscreen.active && chatOpen}
-			<aside
-				class="absolute top-16 right-3 bottom-24 left-auto z-30 w-[min(420px,calc(100dvw-1.5rem))] rounded-2xl border border-border bg-[linear-gradient(180deg,color-mix(in_oklab,var(--brand-deep)_72%,transparent),color-mix(in_oklab,var(--card)_78%,transparent))] p-3 shadow-lg backdrop-blur-md lg:hidden"
-				data-testid="fullscreen-chat-panel-mobile"
-			>
-				<ChatPanel {chat} count={participantCount} />
-			</aside>
-		{/if}
-		{#if fullscreen.active}
-			<div class="pointer-events-none absolute top-3 right-3 z-50 flex items-center gap-2">
-				<Button
-					type="button"
-					variant={chatOpen ? 'default' : 'secondary'}
-					size="icon-lg"
-					class="pointer-events-auto size-10 rounded-full sm:size-11"
-					data-testid="fullscreen-chat"
-					aria-pressed={chatOpen}
-					aria-label={ru.room.chatOpen}
-					onclick={() => (chatOpen = !chatOpen)}
-				>
-					<MessageCircle class="size-5" />
-				</Button>
-			</div>
 		{/if}
 	</div>
+
+	{#if !fullscreen.active}
+		<div
+			data-testid="player-controls-shell"
+			class="watchin-player-controls-shell"
+			onfocusin={() => showControls(lastPointerType)}
+			onfocusout={() => showControls(lastPointerType)}
+		>
+			{@render controls()}
+		</div>
+	{/if}
 </div>

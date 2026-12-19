@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Button from '#lib/components/ui/button/button.svelte';
 	import {
 		Dialog,
 		DialogContent,
@@ -29,9 +28,9 @@
 <Dialog bind:open>
 	<DialogTrigger>
 		{#snippet child({ props })}
-			<Button variant="outline" size="sm" data-testid="transfer-host" {...props}>
+			<button type="button" class="btn-outline" data-testid="transfer-host" {...props}>
 				{ru.room.transferHostTitle}
-			</Button>
+			</button>
 		{/snippet}
 	</DialogTrigger>
 	<DialogContent>
@@ -41,10 +40,17 @@
 			<p class="font-medium text-foreground">{member.nickname}</p>
 		</DialogHeader>
 		<DialogFooter>
-			<Button variant="outline" onclick={() => (open = false)}>{ru.room.cancel}</Button>
-			<Button variant="destructive" data-testid="transfer-host-confirm" onclick={confirm}>
+			<button type="button" class="modal-btn-secondary" onclick={() => (open = false)}>
+				{ru.room.cancel}
+			</button>
+			<button
+				type="button"
+				class="modal-btn-primary"
+				data-testid="transfer-host-confirm"
+				onclick={confirm}
+			>
 				{ru.room.transfer}
-			</Button>
+			</button>
 		</DialogFooter>
 	</DialogContent>
 </Dialog>
