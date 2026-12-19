@@ -377,12 +377,6 @@
 
 			{#if chatOpen}
 				<aside class="watchin-fullscreen-chat" data-testid="fullscreen-chat-panel">
-					<ChatPanel {chat} count={participantCount} />
-				</aside>
-				<aside
-					class="absolute top-16 right-3 bottom-24 left-auto z-30 w-[min(420px,calc(100dvw-1.5rem))] rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-overlay)] shadow-[var(--shadow-overlay)] lg:hidden"
-					data-testid="fullscreen-chat-panel-mobile"
-				>
 					<ChatPanel {chat} count={participantCount} onClose={() => (chatOpen = false)} />
 				</aside>
 			{/if}

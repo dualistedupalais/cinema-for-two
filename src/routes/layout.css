@@ -2131,24 +2131,23 @@
 	align-items: center;
 	gap: var(--sp-8);
 }
-@media (max-width: 1023px) {
-	[data-chat-open='true'] .fs-top-actions {
-		display: none;
-	}
+[data-fullscreen='true'][data-chat-open='true'] .fs-top-actions {
+	display: none;
 }
 
 /* Fullscreen chat panel (mockup 08) */
 .watchin-fullscreen-chat {
-	display: none;
+	display: flex;
+	flex-direction: column;
+	position: absolute;
+	top: calc(max(var(--sp-12), env(safe-area-inset-top)) + 48px);
+	right: max(var(--sp-12), env(safe-area-inset-right));
+	bottom: 72px;
+	width: min(400px, calc(100% - 24px));
+	background-color: var(--bg-overlay);
+	border: 1px solid var(--border-subtle);
+	border-radius: var(--r-md);
+	box-shadow: var(--shadow-overlay);
+	z-index: 35;
 	min-height: 0;
-	width: clamp(320px, 26vw, 400px);
-	flex-shrink: 0;
-	background-color: var(--bg-surface);
-	border-left: 1px solid var(--border-subtle);
-}
-@media (min-width: 1024px) {
-	.watchin-fullscreen-chat {
-		display: flex;
-		flex-direction: column;
-	}
 }
