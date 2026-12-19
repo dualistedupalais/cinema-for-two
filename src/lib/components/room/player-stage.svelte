@@ -69,7 +69,7 @@
 	let chatToasts = $state<{ id: string; text: string }[]>([]);
 	const chatToastTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
 	let seenToastId = '';
-	const CHAT_TOAST_MS = 1800;
+	const CHAT_TOAST_MS = 4000;
 	const CHAT_TOAST_MAX = 4;
 
 	$effect(() => {
