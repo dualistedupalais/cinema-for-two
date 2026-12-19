@@ -848,12 +848,9 @@
 			{:else}
 				<section class="join-card" aria-labelledby="join-heading">
 					<div class="join-head">
-						<p class="room-code">{roomCode}</p>
-						<h1 id="join-heading" class="join-title">{ru.room.joinHeading}</h1>
-						<p class="join-desc">{ru.room.joinIntro}</p>
+						<h1 id="join-heading" class="join-title">{ru.room.joinHeading} {roomCode}</h1>
 					</div>
 					<JoinRoomForm {busy} errorMessage={joinError} onJoin={handleJoin} />
-					<p class="join-foot">Комната для двоих. Ссылку можно скопировать у ведущего.</p>
 				</section>
 			{/if}
 		{/if}

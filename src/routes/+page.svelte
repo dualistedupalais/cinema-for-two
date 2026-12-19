@@ -7,7 +7,6 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import BrandMark from '#lib/components/brand-mark.svelte';
-	import Button from '#lib/components/ui/button/button.svelte';
 	import {
 		Dialog,
 		DialogContent,

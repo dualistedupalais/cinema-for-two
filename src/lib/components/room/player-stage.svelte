@@ -10,7 +10,6 @@
 	} from '#lib/rooms/media-config';
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import type { ChatStore } from '#lib/chat/chat-store.svelte';
 	import PlayerControls from './player-controls.svelte';
 	import ChatPanel from './chat-panel.svelte';

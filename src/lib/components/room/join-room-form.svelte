@@ -39,7 +39,6 @@
 
 <form class="join-card-form" novalidate onsubmit={handleSubmit}>
 	<div class="join-field">
-		<label class="join-card-label" for="join-nickname">{ru.room.nicknameLabel}</label>
 		<input
 			bind:this={nicknameInput}
 			id="join-nickname"
