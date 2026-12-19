@@ -126,30 +126,29 @@ describe('PlayerControls', () => {
 		expect(controls.textContent ?? '').toContain(ru.player.durationUnknown);
 	});
 
-	it('hides the volume slider on narrow screens and keeps mute reachable', async () => {
+	it('keeps the volume slider and mute control reachable', async () => {
 		const screen = await render(PlayerControls, {
 			controller: makeController(),
 			fullscreen: makeFullscreen()
 		});
 
 		const volume = screen.getByTestId('player-volume').element();
-		expect(volume.classList.contains('hidden')).toBe(true);
-		expect(volume.classList.contains('sm:block')).toBe(true);
+		expect(volume.getAttribute('aria-label')).toBe(ru.player.volume);
+		expect(volume.closest('.volume-wrap')).not.toBeNull();
 		expect(screen.getByTestId('player-mute').query()).not.toBeNull();
 	});
 
-	it('lays the seek range out on its own full-width row in the compact panel', async () => {
+	it('renders the seek range as the full-width progress control', async () => {
 		const screen = await render(PlayerControls, {
 			controller: makeController(),
 			fullscreen: makeFullscreen()
 		});
 
 		const seek = screen.getByTestId('player-seek').element();
-		expect(seek.classList.contains('order-last')).toBe(true);
-		expect(seek.classList.contains('w-full')).toBe(true);
-		expect(seek.classList.contains('sm:order-none')).toBe(true);
-		const panel = screen.getByTestId('player-controls').element();
-		expect(panel.classList.contains('flex-wrap')).toBe(true);
+		expect(seek.classList.contains('watchin-range-native')).toBe(true);
+		const wrap = seek.closest('.progress-wrap');
+		expect(wrap).not.toBeNull();
+		expect(screen.getByTestId('player-controls').query()).not.toBeNull();
 	});
 
 	it('toggles mute and fullscreen', async () => {
