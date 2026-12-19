@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ru } from '#lib/i18n/ru';
 	import { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import { claimNewRoomSource } from '#lib/rooms/new-room-source';
 	import type { RoomSession } from '#lib/rooms/session.svelte';
@@ -42,6 +43,10 @@
 	chat={session.chat}
 	participantCount={session.participants.length}
 	{onChooseSource}
+	typingText={session.typingNicknames.length > 0
+		? ru.room.chat.typing(session.typingNicknames[0] ?? '')
+		: null}
+	onTypingChange={(typing: boolean) => session.setTyping(typing)}
 />
 <!-- A local-MP4 room is the only one where a viewer needs a file of their own;
      every other source is chosen from the queue panel. -->

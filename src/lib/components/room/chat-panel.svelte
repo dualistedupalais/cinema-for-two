@@ -6,7 +6,7 @@
 
 <script lang="ts">
 	import type { ChatErrorCode, ChatStore, ChatSystemEntry } from '#lib/chat/chat-store.svelte';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { ru } from '#lib/i18n/ru';
 	import { CHAT_MAX_LEN } from '#lib/protocol/constants';
 	import { formatClockTime } from './format-time';
@@ -17,9 +17,18 @@
 		onClose?: () => void;
 		/** Set false when another mounted panel already announces messages. */
 		live?: boolean;
+		typingText?: string | null;
+		onTypingChange?: (typing: boolean) => void;
 	}
 
-	let { chat, count = 1, onClose, live = true }: Props = $props();
+	let {
+		chat,
+		count = 1,
+		onClose,
+		live = true,
+		typingText = null,
+		onTypingChange
+	}: Props = $props();
 	// Two panels can be mounted at once (sidebar + fullscreen), so ids must be per instance.
 	const uid = $props.id();
 	const headingId = `${uid}-heading`;
@@ -31,6 +40,9 @@
 	let busy = $state(false);
 	let listEl = $state<HTMLElement | null>(null);
 	let inputEl = $state<HTMLInputElement | null>(null);
+	let unseenCount = $state(0);
+	let previousLastId: string | undefined;
+	let typingTimer: ReturnType<typeof setTimeout> | null = null;
 
 	$effect(() => {
 		if (!live) return;
@@ -56,6 +68,55 @@
 		left: ru.room.chat.system.left,
 		host_changed: ru.room.chat.system.hostChanged
 	};
+
+	function isNearBottom(el: HTMLElement): boolean {
+		return el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+	}
+
+	function scrollToBottom(behavior: ScrollBehavior = 'auto'): void {
+		if (!listEl) return;
+		listEl.scrollTo({ top: listEl.scrollHeight, behavior });
+	}
+
+	function clearTypingTimer(): void {
+		if (!typingTimer) return;
+		clearTimeout(typingTimer);
+		typingTimer = null;
+	}
+
+	function notifyTyping(typing: boolean): void {
+		onTypingChange?.(typing);
+	}
+
+	function handleInput(): void {
+		error = null;
+		const hasText = text.trim().length > 0;
+		clearTypingTimer();
+		if (hasText) {
+			notifyTyping(true);
+			typingTimer = setTimeout(() => {
+				typingTimer = null;
+				notifyTyping(false);
+			}, 2000);
+		} else {
+			notifyTyping(false);
+		}
+	}
+
+	function handleLogScroll(): void {
+		if (!listEl) return;
+		if (isNearBottom(listEl)) unseenCount = 0;
+	}
+
+	function jumpToBottom(): void {
+		scrollToBottom('smooth');
+		unseenCount = 0;
+	}
+
+	onDestroy(() => {
+		clearTypingTimer();
+		notifyTyping(false);
+	});
 
 	function resetViewportScroll(): void {
 		if (typeof window === 'undefined') return;
@@ -85,6 +146,8 @@
 				// Keep whatever the user typed while the send was in flight.
 				if (text === submitted) text = '';
 				error = null;
+				clearTypingTimer();
+				notifyTyping(false);
 			} else {
 				error = errors[result.code];
 			}
@@ -96,20 +159,34 @@
 		}
 	}
 
-	// Follow new messages only while the reader is already at the bottom.
+	// Follow new messages when the reader is at the bottom, or when they sent the message.
 	let previousScrollHeight = 0;
 	$effect(() => {
 		if (!listEl) return;
 		const entries = chat.entries;
-		// Keyed on the last id, not the length: the buffer caps at a fixed size, so a
-		// new message at the limit leaves the length unchanged.
-		if (entries.at(-1)?.id === undefined) return;
-		// Measured against the height before this message was inserted: after insertion the
-		// distance to the bottom equals the new message's height, which fails the threshold.
-		const atBottom = previousScrollHeight - listEl.scrollTop - listEl.clientHeight < 40;
+		const lastEntry = entries.at(-1);
+		if (!lastEntry) {
+			previousLastId = undefined;
+			unseenCount = 0;
+			previousScrollHeight = listEl.scrollHeight;
+			return;
+		}
+		const lastId = lastEntry.id;
+
+		const wasAtBottom = previousScrollHeight - listEl.scrollTop - listEl.clientHeight < 48;
 		previousScrollHeight = listEl.scrollHeight;
-		if (!atBottom && entries.length > 1) return;
-		listEl.scrollTop = listEl.scrollHeight;
+
+		if (lastId === previousLastId) return;
+		previousLastId = lastId;
+
+		const own = lastEntry.kind === 'message' ? chat.isOwn(lastEntry) : false;
+		if (wasAtBottom || own || entries.length <= 1) {
+			scrollToBottom(own ? 'smooth' : 'auto');
+			unseenCount = 0;
+			return;
+		}
+
+		unseenCount += 1;
 	});
 </script>
 
@@ -149,6 +226,7 @@
 		aria-live={announces ? 'polite' : 'off'}
 		aria-relevant="additions"
 		data-testid="chat-messages"
+		onscroll={handleLogScroll}
 	>
 		{#if chat.entries.length === 0}
 			<ul class="chat-list">
@@ -178,6 +256,28 @@
 		{/if}
 	</div>
 
+	{#if unseenCount > 0}
+		<button type="button" class="chat-jump" onclick={jumpToBottom} data-testid="chat-jump">
+			<svg
+				class="svg-icon"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.5"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path d="M12 5v14" /><path d="m19 12-7 7-7-7" />
+			</svg>
+			<span>{ru.room.chat.newMessages(unseenCount)}</span>
+		</button>
+	{/if}
+
+	{#if typingText}
+		<p class="chat-typing" data-testid="chat-typing" aria-live="polite">{typingText}</p>
+	{/if}
+
 	<form class="chat-form" novalidate onsubmit={send}>
 		<label class="sr-only" for={inputId}>{ru.room.chat.inputLabel}</label>
 		<input
@@ -186,7 +286,7 @@
 			data-testid="chat-input"
 			class="chat-input"
 			bind:value={text}
-			oninput={() => (error = null)}
+			oninput={handleInput}
 			onblur={handleInputBlur}
 			placeholder={ru.room.chat.placeholder}
 			autocomplete="off"

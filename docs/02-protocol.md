@@ -108,6 +108,7 @@ type PresenceMeta = {
   joinedAtMs: number;
   fileStatus: 'n/a' | 'none' | 'hashing' | 'mismatch' | 'loading' | 'ready' | 'error';
   playerStatus: 'idle' | 'loading' | 'ready' | 'playing' | 'paused' | 'buffering' | 'ad' | 'ended' | 'error' | 'catching_up';
+  typing?: boolean;                         // индикатор набора в чате (UI-only)
 };
 ```
 Ключ presence — `userId`. Никакого таймкода в presence.

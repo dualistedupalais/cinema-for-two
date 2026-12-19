@@ -910,7 +910,14 @@
 				{/if}
 			</div>
 			<aside class="chat-col">
-				<ChatPanel chat={session.chat} count={roomCount} />
+				<ChatPanel
+					chat={session.chat}
+					count={roomCount}
+					typingText={session.typingNicknames.length > 0
+						? ru.room.chat.typing(session.typingNicknames[0] ?? '')
+						: null}
+					onTypingChange={(typing: boolean) => session?.setTyping(typing)}
+				/>
 			</aside>
 		</div>
 
