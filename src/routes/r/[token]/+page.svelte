@@ -846,15 +846,14 @@
 					<p class="text-sm text-muted-foreground">{ru.room.joining}</p>
 				</section>
 			{:else}
-				<section
-					class="space-y-4 rounded-[10px] border border-border bg-card p-5"
-					aria-labelledby="join-heading"
-				>
-					<div class="space-y-1">
-						<h1 id="join-heading" class="text-xl font-semibold">{ru.room.joinHeading}</h1>
-						<p class="text-sm text-muted-foreground">{ru.room.joinIntro}</p>
+				<section class="join-card" aria-labelledby="join-heading">
+					<div class="join-head">
+						<p class="room-code">{roomCode}</p>
+						<h1 id="join-heading" class="join-title">{ru.room.joinHeading}</h1>
+						<p class="join-desc">{ru.room.joinIntro}</p>
 					</div>
 					<JoinRoomForm {busy} errorMessage={joinError} onJoin={handleJoin} />
+					<p class="join-foot">Комната для двоих. Ссылку можно скопировать у ведущего.</p>
 				</section>
 			{/if}
 		{/if}
