@@ -487,7 +487,7 @@
 }
 
 .wordmark-svg {
-	width: 148px;
+	width: 132px;
 	height: auto;
 	display: block;
 	color: var(--text-primary);
@@ -498,7 +498,7 @@
 		width: 88px;
 	}
 	.wordmark-svg {
-		width: 176px;
+		width: 160px;
 	}
 }
 
@@ -881,15 +881,18 @@
 .recent-empty {
 	padding: var(--sp-32) var(--sp-24);
 	display: flex;
+	flex: 1;
 	flex-direction: column;
-	align-items: flex-start;
+	align-items: center;
+	justify-content: center;
 	gap: var(--sp-16);
-	color: var(--text-secondary);
+	color: var(--text-muted);
 	font-size: var(--fs-14);
 	line-height: var(--lh-14);
+	text-align: center;
 }
 .recent-empty p {
-	max-width: 60ch;
+	max-width: 28ch;
 }
 
 .empty-action {
