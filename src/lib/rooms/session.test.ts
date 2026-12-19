@@ -859,7 +859,7 @@ describe('RoomSession (FakeTransport)', () => {
 		await flushMicrotasks();
 	});
 
-	it('notes a participant joining and leaving exactly once', async () => {
+	it('does not spam join/leave notices on presence flaps', async () => {
 		const { hostRoom, hostTransport, session } = await joinedGuestSession();
 		const systems = () =>
 			session.chat.entries.flatMap((entry) => (entry.kind === 'system' ? [entry] : []));
@@ -885,12 +885,13 @@ describe('RoomSession (FakeTransport)', () => {
 		});
 		await flushMicrotasks();
 
-		expect(systems().map((entry) => [entry.event, entry.nickname])).toEqual([['joined', 'Host']]);
+		// Presence-only flaps must not create join/leave system messages.
+		expect(systems()).toHaveLength(0);
 
 		await hostTransport.disconnect();
 		await flushMicrotasks();
 
-		expect(systems().map((entry) => entry.event)).toEqual(['joined', 'left']);
+		expect(systems()).toHaveLength(0);
 		// System notices never count as wire messages.
 		expect(session.chat.messages).toHaveLength(0);
 		session.destroy();

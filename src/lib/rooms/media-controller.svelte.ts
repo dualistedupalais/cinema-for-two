@@ -356,8 +356,13 @@ export class RoomMediaController {
 					this.localFile.markReady();
 					this.positionSec = player.getPosition();
 					this.durationSec = player.getDuration();
+					// Re-apply after the adapter is ready: some embeds ignore early calls on reload.
+					player.setVolume(this.volume);
+					player.setMuted(this.muted);
 				} else if (event.status === 'playing') {
 					this.#clearAdapterError();
+					player.setVolume(this.volume);
+					player.setMuted(this.muted);
 				}
 				this.#publishPresence();
 			}),

@@ -1832,6 +1832,20 @@
 	margin-top: auto;
 	padding-top: var(--sp-16);
 	border-top: 1px solid var(--border-subtle);
+	display: flex;
+	flex-direction: column;
+	gap: var(--sp-8);
+}
+.panel-action-btn {
+	width: 100%;
+	min-height: 44px;
+	background: var(--bg-control);
+	border: 1px solid var(--border-subtle);
+	border-radius: var(--r-sm);
+	font-weight: 600;
+	color: var(--text-primary);
+	cursor: pointer;
+	font-size: var(--fs-14);
 }
 .btn-danger-outline {
 	width: 100%;
