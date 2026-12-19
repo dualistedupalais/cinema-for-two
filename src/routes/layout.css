@@ -1453,6 +1453,12 @@
 .msg-row--out {
 	align-items: flex-end;
 }
+.msg-author {
+	font-size: var(--fs-12);
+	line-height: var(--lh-12);
+	color: var(--text-secondary);
+	padding-inline: var(--sp-4);
+}
 .msg-bubble {
 	max-width: min(82%, 60ch);
 	padding: var(--sp-8) var(--sp-12);
