@@ -526,7 +526,7 @@
 	.cards-grid {
 		grid-template-columns: 360px minmax(0, 1fr);
 		gap: var(--sp-24);
-		align-items: start;
+		align-items: stretch;
 	}
 }
 

@@ -344,9 +344,6 @@
 				{:else if displayRooms.length === 0}
 					<div class="recent-empty">
 						<p>Здесь появятся комнаты, которые вы создали или открыли.</p>
-						<a href={resolve('/new/[[source]]', { source: undefined })} class="empty-action">
-							Создать комнату
-						</a>
 					</div>
 				{:else}
 					<div class="recent-list">
