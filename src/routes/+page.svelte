@@ -205,7 +205,7 @@
 >
 	<div class="stage-wrap">
 		<header class="home-head">
-			<span class="cft-logo" aria-hidden="true">
+			<span class="watchin-logo" aria-hidden="true">
 				<BrandMark class="brand-mark" />
 			</span>
 			<h1 class="home-title">{ru.appName}</h1>
@@ -219,7 +219,7 @@
 					<Input
 						id="home-nickname"
 						data-testid="home-nickname-input"
-						class="cft-input"
+						class="watchin-input"
 						bind:value={nickname}
 						autocomplete="nickname"
 						maxlength={32}
@@ -232,7 +232,7 @@
 
 				<a
 					href={resolve('/new/[[source]]', { source: undefined })}
-					class="cft-cta create-btn"
+					class="watchin-cta create-btn"
 					data-testid="create-room"
 					aria-label={ru.createRoom}
 					title={ru.createRoom}
@@ -263,7 +263,7 @@
 							type="submit"
 							id="join-submit"
 							data-testid="join-link-submit"
-							class="cft-cta join-submit"
+							class="watchin-cta join-submit"
 							class:is-ready={joinValue.trim().length > 0}
 							aria-label={ru.home.joinFieldAction}
 							title={ru.home.joinFieldAction}
@@ -304,14 +304,11 @@
 				{:else if displayRooms.length === 0}
 					<div class="recent-empty">
 						<p>Здесь появятся комнаты, которые вы создали или открыли.</p>
-						<a href={resolve('/new/[[source]]', { source: undefined })} class="empty-action">
-							{ru.createRoom}
-						</a>
 					</div>
 				{:else}
 					<div class="recent-list">
 						{#each displayRooms as room (room.token)}
-							<div class="cft-surface" data-testid="recent-room-row">
+							<div class="watchin-surface" data-testid="recent-room-row">
 								<a
 									class="room-link"
 									href={resolve('/r/[token]', { token: room.token })}

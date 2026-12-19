@@ -14,7 +14,7 @@ bun.lockb
 # Local design snapshots (not product code).
 /design-snapshots/
 /design-snapshots-clean/
-/cinema-for-two-redesign/
+/watchin-redesign/
 
 # Tool-generated local artifacts.
 /.impeccable/

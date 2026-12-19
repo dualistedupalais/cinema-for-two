@@ -112,7 +112,7 @@
 			<input
 				type="range"
 				data-testid="player-seek"
-				class="cft-range-native"
+				class="watchin-range-native"
 				min="0"
 				{max}
 				step="1"
@@ -415,7 +415,7 @@
 	.progress-wrap:hover .progress-preview {
 		opacity: 1;
 	}
-	.cft-range-native {
+	.watchin-range-native {
 		position: absolute;
 		inset: 0;
 		width: 100%;
