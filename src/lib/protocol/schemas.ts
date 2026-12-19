@@ -174,7 +174,8 @@ export const presenceMetaSchema = z.strictObject({
 	nickname: nicknameSchema,
 	joinedAtMs: z.number().int().nonnegative(),
 	fileStatus: fileStatusSchema,
-	playerStatus: presencePlayerStatusSchema
+	playerStatus: presencePlayerStatusSchema,
+	typing: z.boolean().optional()
 });
 
 export const chatEventSchema = z.strictObject({

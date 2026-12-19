@@ -74,7 +74,17 @@ export const ru = {
 				joined: (nickname: string) => `${nickname} вошёл в комнату`,
 				left: (nickname: string) => `${nickname} вышел из комнаты`,
 				hostChanged: (nickname: string) => `Управление передано: ${nickname}`
-			}
+			},
+			typing: (nickname: string) => `${nickname} печатает…`,
+			newMessages: (count: number) => {
+				const mod10 = count % 10;
+				const mod100 = count % 100;
+				if (mod10 === 1 && mod100 !== 11) return `${count} новое сообщение`;
+				if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14))
+					return `${count} новых сообщения`;
+				return `${count} новых сообщений`;
+			},
+			scrollToBottom: 'К новым сообщениям'
 		},
 		copyLink: 'Копировать ссылку',
 		copiedLink: 'Ссылка скопирована',

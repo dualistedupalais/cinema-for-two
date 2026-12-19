@@ -107,6 +107,7 @@ export class RoomSession {
 	#snapshotFailures = 0;
 	#joinedAtMs: number | null = null;
 	#lastPresence: PresenceMeta | null = null;
+	#typing = false;
 	#presenceRoomId: string | null = null;
 	#chatRoomId: string | null = null;
 	/**
@@ -243,6 +244,16 @@ export class RoomSession {
 		const hostId = this.roomState?.hostId;
 		if (!hostId) return false;
 		return hostId in this.presence;
+	}
+
+	/** Remote participants currently typing in chat. */
+	get typingNicknames(): string[] {
+		const names: string[] = [];
+		for (const [userId, meta] of Object.entries(this.presence)) {
+			if (userId === this.userId) continue;
+			if (meta.typing === true) names.push(meta.nickname);
+		}
+		return names;
 	}
 
 	async createRoom(input: Omit<CreateRoomInput, 'nickname'>): Promise<CreateRoomResult> {
@@ -405,7 +416,8 @@ export class RoomSession {
 			nickname: this.nickname,
 			joinedAtMs: meta.joinedAtMs ?? this.#joinedAtMs ?? Date.now(),
 			fileStatus: meta.fileStatus,
-			playerStatus: meta.playerStatus
+			playerStatus: meta.playerStatus,
+			typing: this.#typing
 		};
 		// Remember the real local presence: re-entry after a transport reconnect must not
 		// overwrite it with the idle defaults.
@@ -414,9 +426,15 @@ export class RoomSession {
 		void this.#transport.trackPresence(full).catch(() => {});
 	}
 
+	setTyping(typing: boolean): void {
+		if (this.#typing === typing) return;
+		this.#typing = typing;
+		this.#sendPresence();
+	}
+
 	#sendPresence(): void {
 		// Cached presence belongs to one room; a room switch starts from defaults.
-		const meta: PresenceMeta = (this.#presenceRoomId === this.roomId
+		const base: PresenceMeta = (this.#presenceRoomId === this.roomId
 			? this.#lastPresence
 			: null) ?? {
 			v: PROTOCOL_VERSION,
@@ -425,6 +443,7 @@ export class RoomSession {
 			fileStatus: 'none',
 			playerStatus: 'idle'
 		};
+		const meta: PresenceMeta = { ...base, typing: this.#typing };
 		this.#lastPresence = meta;
 		this.#presenceRoomId = this.roomId;
 		void this.#transport.trackPresence(meta).catch(() => {});

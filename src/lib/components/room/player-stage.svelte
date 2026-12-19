@@ -11,6 +11,7 @@
 	import type { RoomMediaController } from '#lib/rooms/media-controller.svelte';
 	import X from '@lucide/svelte/icons/x';
 	import { onDestroy, onMount, untrack } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import type { ChatStore } from '#lib/chat/chat-store.svelte';
 	import PlayerControls from './player-controls.svelte';
 	import ChatPanel from './chat-panel.svelte';
@@ -66,7 +67,7 @@
 	let hideScheduledAt = 0;
 
 	let chatToasts = $state<{ id: string; text: string }[]>([]);
-	const chatToastTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	const chatToastTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
 	let seenToastId = '';
 	const CHAT_TOAST_MS = 1800;
 	const CHAT_TOAST_MAX = 4;
