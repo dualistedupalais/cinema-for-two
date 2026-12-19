@@ -8,7 +8,7 @@ import { resolve } from '$app/paths';
 import { self } from '$app/service-worker';
 import { shouldBypassServiceWorker } from '../lib/pwa/cache-policy';
 
-const CACHE = `cft-shell-${version}`;
+const CACHE = `watchin-shell-${version}`;
 const SHELL_URL = '/index.html';
 
 const PRECACHE = Array.from(

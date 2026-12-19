@@ -4,7 +4,7 @@ import { ru } from '#lib/i18n/ru';
 import DebugPanel from './debug-panel.svelte';
 
 const appState = vi.hoisted(() => ({
-	url: new URL('https://cft.test/r/abc123Tok3n')
+	url: new URL('https://watchin.test/r/abc123Tok3n')
 }));
 
 vi.mock('$app/state', () => ({
@@ -27,7 +27,7 @@ const data = {
 
 describe('DebugPanel', () => {
 	it('stays hidden without ?debug=1', async () => {
-		appState.url = new URL('https://cft.test/r/abc123Tok3n');
+		appState.url = new URL('https://watchin.test/r/abc123Tok3n');
 
 		const screen = await render(DebugPanel, { data });
 
@@ -35,7 +35,7 @@ describe('DebugPanel', () => {
 	});
 
 	it('renders the room numbers when ?debug=1 is present', async () => {
-		appState.url = new URL('https://cft.test/r/abc123Tok3n?debug=1');
+		appState.url = new URL('https://watchin.test/r/abc123Tok3n?debug=1');
 
 		const screen = await render(DebugPanel, { data });
 
@@ -53,7 +53,7 @@ describe('DebugPanel', () => {
 	});
 
 	it('never leaks the room token from the URL into the markup', async () => {
-		appState.url = new URL('https://cft.test/r/abc123Tok3n?debug=1');
+		appState.url = new URL('https://watchin.test/r/abc123Tok3n?debug=1');
 
 		const screen = await render(DebugPanel, { data });
 

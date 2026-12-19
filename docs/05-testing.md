@@ -13,7 +13,7 @@
 | Soak | Vitest + `vitest.soak.config.ts` (`tests/soak/**`) | Дрейф за 10 минут виртуального времени: 2 реальных `SyncEngine`, `FakePlayer` с дрейфом часов ±200 ppm, `FakeTransport` с задержкой 20–300 мс, потерями 2 % и перестановкой 4 % | `npm run test:soak` (входит в `verify`) | `tests/soak/` |
 | Ручная матрица | чек-лист | Реальные браузеры и устройства; по желанию перед анонсом, merge не блокирует | — | `docs/06-deployment.md` §8 |
 
-`npm run verify` = `check` + `lint` + `test:unit` + `test:soak` + `build` + `check:bundle` (production-бандл не должен содержать `FakePlayer`/`FakeTransport`/`__cft`). `npm run verify:full` = `verify` + `test:db` + `test:integration` + `test:e2e`. `npm run docs:links` checks relative links and anchors in repository Markdown.
+`npm run verify` = `check` + `lint` + `test:unit` + `test:soak` + `build` + `check:bundle` (production-бандл не должен содержать `FakePlayer`/`FakeTransport`/`__watchin`). `npm run verify:full` = `verify` + `test:db` + `test:integration` + `test:e2e`. `npm run docs:links` checks relative links and anchors in repository Markdown.
 
 **Когда что запускается.** Проверки запускаются локально. Минимум — `npm run check` + `npm run lint`; при затрагивании логики/БД/UI/плееров — также `test:unit`, `test:db`, `test:integration`, `test:e2e`, `test:soak`, `build`, `verify`, `verify:full`, `docs:links` по необходимости.
 
@@ -83,7 +83,7 @@
 Конфигурация: `webServer` поднимает `npm run build && npm run preview` (или dev) c `PUBLIC_E2E=1`; Supabase — локальный. Каждый тест, где нужны несколько участников, создаёт **независимые `BrowserContext`** (отдельные анонимные сессии).
 
 **Тестовые швы (только при `PUBLIC_E2E=1`):**
-- `window.__cft` : `{ roomState(), serverNowMs(), playerPosition(), playerStatus(), clock() }` — чтение состояния для ассертов;
+- `window.__watchin` : `{ roomState(), serverNowMs(), playerPosition(), playerStatus(), clock() }` — чтение состояния для ассертов;
 - `FakePlayer` для `youtube`/`vk` (управляемое время, эмуляция рекламы/ошибок);
 - реальный `<video>` для `local_mp4` с фикстурой `tests/e2e/fixtures/sample.mp4` (создаётся `scripts/make-fixture.sh`, 120 с, `testsrc` + синус, H.264/AAC, без хранения в git — генерируется перед тестами).
 

@@ -6,7 +6,7 @@ async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.goto('/');
 	await page.evaluate((name) => {
 		localStorage.setItem(
-			'cft:device-preferences',
+			'watchin:device-preferences',
 			JSON.stringify({ volume: 1, muted: false, nickname: name })
 		);
 	}, nickname);

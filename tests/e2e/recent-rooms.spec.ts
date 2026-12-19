@@ -13,7 +13,7 @@ async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.goto('/');
 	await page.evaluate((name) => {
 		localStorage.setItem(
-			'cft:device-preferences',
+			'watchin:device-preferences',
 			JSON.stringify({ volume: 1, muted: false, nickname: name })
 		);
 	}, nickname);
@@ -57,7 +57,7 @@ test.describe('recent rooms', () => {
 
 			await host.page.evaluate((name) => {
 				localStorage.setItem(
-					'cft:device-preferences',
+					'watchin:device-preferences',
 					JSON.stringify({ volume: 1, muted: false, nickname: name })
 				);
 			}, 'Хозяин');
@@ -124,7 +124,7 @@ test.describe('recent rooms', () => {
 		await page.goto('/');
 		await page.evaluate((t) => {
 			localStorage.setItem(
-				'cft:recent-rooms',
+				'watchin:recent-rooms',
 				JSON.stringify([{ token: t, updatedAt: Date.now() }])
 			);
 		}, token);

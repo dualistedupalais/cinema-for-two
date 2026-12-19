@@ -10,7 +10,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const buildDirectory = join(root, 'build');
 const indexHtmlPath = join(buildDirectory, 'index.html');
 const vercelPath = join(root, 'vercel.json');
-const forbidden = ['FakePlayer', 'FakeTransport', '__cft'];
+const forbidden = ['FakePlayer', 'FakeTransport', '__watchin'];
 // `PUBLIC_E2E` is inlined into `import.meta.env`; only the enabled value is a leak.
 const e2eEnabled = /PUBLIC_E2E[`"' :]{1,4}1\b/;
 const failures = [];

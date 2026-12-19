@@ -99,8 +99,6 @@
 	const debugEnabled = $derived(page.url.searchParams.get('debug') === '1');
 	const host = $derived(session?.isHost ?? false);
 	const selfId = $derived(session?.userId ?? null);
-	// The join screen stays narrow; the room itself uses the full two-column width.
-	const shellWidth = $derived(session ? 'w-full max-w-[1440px]' : 'w-full max-w-md');
 
 	/**
 	 * Snapshot members update every snapshot poll, but presence is live. Merging both
@@ -683,61 +681,64 @@
 <main
 	id="main"
 	tabindex="-1"
-	class="cft-canvas mx-auto flex min-h-dvh w-full flex-col gap-3 px-5 pt-3 [padding-bottom:max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:pt-4 lg:h-dvh lg:overflow-hidden lg:px-24 {shellWidth}"
+	class="room-canvas {session
+		? 'mx-auto w-full max-w-[1600px]'
+		: 'mx-auto w-full max-w-md justify-center'}"
 >
-	<header
-		class="relative grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-3 px-1 py-1 sm:px-2"
-		inert={panelOpen}
-	>
+	<header class="room-header" inert={panelOpen}>
 		{#if session}
 			<Button
-				size="icon-lg"
+				size="icon"
 				type="button"
-				variant="secondary"
-				class="rounded-full"
+				variant="outline"
+				class="hdr-btn p-0"
 				aria-label={ru.room.leave}
 				onclick={leave}
 				data-testid="leave-room"
 			>
-				<ArrowLeft />
+				<ArrowLeft class="size-[18px]" />
 			</Button>
-			<div class="min-w-0 text-center">
-				<h1
-					class="truncate text-lg font-bold tracking-tight sm:text-xl"
-					tabindex="-1"
-					bind:this={roomHeading}
-					data-testid="room-title"
-				>
+			<div class="hdr-title-wrap">
+				<h1 class="hdr-title" tabindex="-1" bind:this={roomHeading} data-testid="room-title">
 					{roomTitle}
 				</h1>
-				<p
-					class="mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 text-xs text-muted-foreground sm:text-sm"
-				>
+				<p class="hdr-meta">
 					{#if currentSourceTitle}
-						<span class="max-w-[40vw] truncate" data-testid="room-source-name">{sourceLabel}</span>
+						<span class="hdr-meta-src" data-testid="room-source-name">{sourceLabel}</span>
 						<span aria-hidden="true">·</span>
 					{/if}
-					<span>{roomCount} {ru.room.inRoom}</span>
-					<span aria-hidden="true">•</span>
-					<span data-testid="room-status" role="status" aria-live="polite">
+					<span>{roomCount}</span>
+					<span aria-hidden="true">·</span>
+					<span class="hdr-status" data-testid="room-status" role="status" aria-live="polite">
 						{ru.room.status[status]}
 					</span>
 				</p>
 			</div>
-			<Button
-				size="icon-lg"
-				type="button"
-				variant="secondary"
-				class="rounded-full"
-				aria-label={ru.room.roomMenu}
-				aria-expanded={panelOpen}
-				aria-controls="room-panel"
-				bind:ref={menuButton}
-				onclick={() => (panelOpen = !panelOpen)}
-				data-testid="room-menu"
-			>
-				<EllipsisVertical />
-			</Button>
+			<div class="hdr-actions">
+				<button
+					type="button"
+					class="code-btn"
+					aria-label={copiedCode ? ru.room.copiedCode : `${ru.room.copyCode}: ${roomCode}`}
+					data-testid="room-code-main"
+					onclick={copyCode}
+				>
+					{copiedCode ? ru.room.copiedCode : roomCode}
+				</button>
+				<Button
+					size="icon"
+					type="button"
+					variant="outline"
+					class="hdr-btn p-0"
+					aria-label={ru.room.roomMenu}
+					aria-expanded={panelOpen}
+					aria-controls="room-panel"
+					bind:ref={menuButton}
+					onclick={() => (panelOpen = !panelOpen)}
+					data-testid="room-menu"
+				>
+					<EllipsisVertical class="size-[18px]" />
+				</Button>
+			</div>
 		{:else}
 			<div></div>
 		{/if}
@@ -753,7 +754,11 @@
 			<p class="mt-3 text-sm text-muted-foreground">
 				{ru.room.errors.roomNotFoundDetail}
 			</p>
-			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
+			<Button
+				class="watchin-cta-soft mt-6 w-full"
+				variant="outline"
+				onclick={() => goto(resolve('/'))}
+			>
 				{ru.room.homeFallbackTitle}
 			</Button>
 		</section>
@@ -766,7 +771,7 @@
 			<h1 id="tab-lock-heading" class="text-2xl font-extrabold">{ru.room.tabLock.title}</h1>
 			<p class="mt-3 text-sm text-muted-foreground">{ru.room.tabLock.detail}</p>
 			<Button
-				class="cft-cta-soft mt-6 w-full"
+				class="watchin-cta-soft mt-6 w-full"
 				onclick={continueHere}
 				disabled={lockState === 'taking-over'}
 				data-testid="tab-takeover"
@@ -792,7 +797,11 @@
 				{ru.room.tabLock.transferredTitle}
 			</h1>
 			<p class="mt-3 text-sm text-muted-foreground">{ru.room.tabLock.transferredDetail}</p>
-			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
+			<Button
+				class="watchin-cta-soft mt-6 w-full"
+				variant="outline"
+				onclick={() => goto(resolve('/'))}
+			>
 				{ru.room.homeFallbackTitle}
 			</Button>
 		</section>
@@ -804,7 +813,11 @@
 		>
 			<h1 class="text-2xl font-extrabold">{ru.room.errors.roomFull}</h1>
 			<p class="mt-3 text-sm text-muted-foreground">{ru.room.roomFullDetail}</p>
-			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
+			<Button
+				class="watchin-cta-soft mt-6 w-full"
+				variant="outline"
+				onclick={() => goto(resolve('/'))}
+			>
 				{ru.room.homeFallbackTitle}
 			</Button>
 		</section>
@@ -816,7 +829,11 @@
 		>
 			<h1 class="text-2xl font-extrabold">{ru.room.errors.roomNotFound}</h1>
 			<p class="mt-3 text-sm text-muted-foreground">{ru.room.errors.roomNotFoundDetail}</p>
-			<Button class="cft-cta-soft mt-6 w-full" variant="outline" onclick={() => goto(resolve('/'))}>
+			<Button
+				class="watchin-cta-soft mt-6 w-full"
+				variant="outline"
+				onclick={() => goto(resolve('/'))}
+			>
 				{ru.room.homeFallbackTitle}
 			</Button>
 		</section>
@@ -824,7 +841,7 @@
 		{#if lockState === 'held'}
 			{#if autoJoinName === undefined || autoJoining || (typeof autoJoinName === 'string' && !autoJoinAttempted)}
 				<section
-					class="space-y-3 rounded-2xl border border-border bg-card p-5 shadow-lg shadow-black/30 sm:p-6"
+					class="space-y-3 rounded-[10px] border border-border bg-card p-5"
 					aria-live="polite"
 					data-testid="room-autojoin"
 				>
@@ -833,7 +850,7 @@
 				</section>
 			{:else}
 				<section
-					class="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-lg shadow-black/30 sm:p-6"
+					class="space-y-4 rounded-[10px] border border-border bg-card p-5"
 					aria-labelledby="join-heading"
 				>
 					<div class="space-y-1">
@@ -845,32 +862,17 @@
 			{/if}
 		{/if}
 	{:else}
-		<!-- Desktop fits one screen: player left, chat right. Mobile stacks the same blocks. -->
-		<div
-			data-testid="room-view"
-			class="grid flex-1 items-stretch gap-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_392px] lg:gap-6"
-			inert={panelOpen}
-		>
-			<div class="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
+		<div data-testid="room-view" class="room-view" inert={panelOpen}>
+			<div class="player-col">
 				{#if status === 'reconnecting'}
 					<p
-						class="shrink-0 rounded-xl border border-border bg-card p-2.5 text-sm"
+						class="shrink-0 rounded-[10px] border border-border bg-card p-2.5 text-sm"
 						data-testid="room-reconnecting"
 					>
 						{ru.room.status.reconnecting}
 					</p>
 				{/if}
-
-				<div class="flex flex-col gap-2">
-					<button
-						type="button"
-						class="inline-flex min-h-11 items-center self-start rounded-md px-2 py-2 text-sm font-semibold tracking-[0.18em] text-brand-tint transition-[color,background-color,opacity] hover:bg-primary/15"
-						aria-label={copiedCode ? ru.room.copiedCode : `${ru.room.copyCode}: ${roomCode}`}
-						data-testid="room-code-main"
-						onclick={copyCode}
-					>
-						{copiedCode ? ru.room.copiedCode : roomCode}
-					</button>
+				<div class="flex min-h-0 flex-1 flex-col gap-2">
 					<RoomMedia
 						{session}
 						onChooseSource={() => {
@@ -882,7 +884,6 @@
 						}}
 					/>
 				</div>
-
 				{#if debugEnabled}
 					<DebugPanel
 						data={{
@@ -897,8 +898,7 @@
 					/>
 				{/if}
 			</div>
-
-			<aside class="flex min-w-0 flex-col gap-3 lg:min-h-0">
+			<aside class="chat-col">
 				<ChatPanel chat={session.chat} count={roomCount} />
 			</aside>
 		</div>
@@ -917,7 +917,7 @@
 				}}
 			></button>
 			<div
-				class="cft-panel fixed inset-x-0 bottom-0 z-50 flex max-h-[min(42dvh,calc(100dvh-1rem-env(safe-area-inset-bottom)))] flex-col overflow-hidden rounded-t-[28px] border border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
+				class="watchin-panel fixed inset-x-0 bottom-0 z-50 flex max-h-[min(42dvh,calc(100dvh-1rem-env(safe-area-inset-bottom)))] flex-col overflow-hidden rounded-t-[28px] border border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="room-panel-heading"
@@ -1021,7 +1021,7 @@
 							</p>
 							<Button
 								type="button"
-								class="cft-cta-soft"
+								class="watchin-cta-soft"
 								variant="outline"
 								data-testid="room-add-video"
 								onclick={() => (addVideoOpen = !addVideoOpen)}
@@ -1046,7 +1046,7 @@
 								<div class="grid gap-3 sm:grid-cols-3">
 									<button
 										type="button"
-										class="cft-source-card min-h-[96px]"
+										class="watchin-source-card min-h-[96px]"
 										data-testid="queue-source-youtube"
 										onclick={() => openQueueSource('youtube')}
 									>
@@ -1055,7 +1055,7 @@
 									</button>
 									<button
 										type="button"
-										class="cft-source-card min-h-[96px]"
+										class="watchin-source-card min-h-[96px]"
 										data-testid="queue-source-vk"
 										disabled={!vkEnabled}
 										onclick={() => openQueueSource('vk')}
@@ -1067,7 +1067,7 @@
 									</button>
 									<button
 										type="button"
-										class="cft-source-card min-h-[96px]"
+										class="watchin-source-card min-h-[96px]"
 										data-testid="queue-source-file"
 										onclick={() => openQueueSource('file')}
 									>
@@ -1100,12 +1100,16 @@
 										<Button
 											type="button"
 											variant="outline"
-											class="cft-cta-soft flex-1"
+											class="watchin-cta-soft flex-1"
 											onclick={() => (queueSource = null)}
 										>
 											{ru.room.back}
 										</Button>
-										<Button type="submit" class="cft-cta flex-1" data-testid="queue-source-submit">
+										<Button
+											type="submit"
+											class="watchin-cta flex-1"
+											data-testid="queue-source-submit"
+										>
 											{ru.room.queueAdd}
 										</Button>
 									</div>

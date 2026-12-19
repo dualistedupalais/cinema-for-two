@@ -10,7 +10,7 @@ async function createRoom(page: Page, nickname: string): Promise<string> {
 	await page.goto('/');
 	await page.evaluate((name) => {
 		localStorage.setItem(
-			'cft:device-preferences',
+			'watchin:device-preferences',
 			JSON.stringify({ volume: 1, muted: false, nickname: name })
 		);
 	}, nickname);
@@ -57,8 +57,9 @@ async function clickControl(page: Page, testId: string): Promise<void> {
 
 async function roomStatus(page: Page): Promise<string | null> {
 	return page.evaluate(() => {
-		const hooks = (window as unknown as { __cft?: { roomState: () => { status?: string } | null } })
-			.__cft;
+		const hooks = (
+			window as unknown as { __watchin?: { roomState: () => { status?: string } | null } }
+		).__watchin;
 		return hooks?.roomState()?.status ?? null;
 	});
 }
@@ -277,7 +278,8 @@ test.describe('room player', () => {
 					stage.getAttribute('class')
 				]);
 				return (
-					attribute === 'true' || (className ?? '').split(/\s+/).includes('cft-pseudo-fullscreen')
+					attribute === 'true' ||
+					(className ?? '').split(/\s+/).includes('watchin-pseudo-fullscreen')
 				);
 			};
 			const isIdle = async (): Promise<boolean> => {
@@ -285,7 +287,7 @@ test.describe('room player', () => {
 					stage.getAttribute('data-fullscreen'),
 					stage.getAttribute('class')
 				]);
-				return attribute === 'false' && !(className ?? '').includes('cft-pseudo-fullscreen');
+				return attribute === 'false' && !(className ?? '').includes('watchin-pseudo-fullscreen');
 			};
 
 			await expect(stage).toHaveAttribute('data-fullscreen', 'false');

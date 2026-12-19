@@ -38,7 +38,7 @@
 	<div class="grid gap-3 sm:h-[220px] sm:grid-cols-3 sm:gap-6">
 		<button
 			type="button"
-			class="cft-source-card sm:h-[220px]"
+			class="watchin-source-card sm:h-[220px]"
 			data-testid="source-youtube"
 			onclick={() => onPickLink('youtube')}
 		>
@@ -50,7 +50,7 @@
 
 		<button
 			type="button"
-			class="cft-source-card sm:h-[220px]"
+			class="watchin-source-card sm:h-[220px]"
 			data-testid="source-vk"
 			disabled={!vkEnabled}
 			onclick={() => onPickLink('vk')}
@@ -65,7 +65,7 @@
 
 		<button
 			type="button"
-			class="cft-source-card sm:h-[220px]"
+			class="watchin-source-card sm:h-[220px]"
 			data-testid="source-file"
 			aria-pressed={file !== null}
 			onclick={() => fileInput?.click()}
@@ -101,7 +101,7 @@
 	<Button
 		type="submit"
 		data-testid="create-submit"
-		class="cft-cta mt-auto h-14 w-full text-base font-bold disabled:opacity-45 disabled:shadow-none sm:w-[360px] sm:self-center"
+		class="watchin-cta mt-auto h-14 w-full text-base font-bold disabled:opacity-45 disabled:shadow-none sm:w-[360px] sm:self-center"
 		disabled={busy || file === null}
 	>
 		{busy ? ru.room.creating : ru.room.createSubmit}

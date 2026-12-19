@@ -32,7 +32,7 @@ function readManifest(): Manifest {
 describe('web app manifest', () => {
 	it('declares a standalone installable app pointing at the SPA root', () => {
 		const manifest = readManifest();
-		expect(manifest.name).toBe('Cinema for Two');
+		expect(manifest.name).toBe('Watchin');
 		expect(manifest.short_name.length).toBeGreaterThan(0);
 		expect(manifest.description.length).toBeGreaterThan(0);
 		expect(manifest.start_url).toBe('/');

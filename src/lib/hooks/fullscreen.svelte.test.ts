@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FullscreenController } from './fullscreen.svelte';
 
-const PSEUDO_CLASS = 'cft-pseudo-fullscreen';
+const PSEUDO_CLASS = 'watchin-pseudo-fullscreen';
 
 function makeContainer(): HTMLElement {
 	const element = document.createElement('div');

@@ -231,9 +231,9 @@
 	data-fullscreen={fullscreen.active}
 	data-chat-open={chatOpen}
 	data-docked={docked}
-	class="relative flex w-full flex-col overflow-hidden rounded-[20px] border border-border bg-black lg:rounded-[28px]"
-	class:aspect-video={!docked}
-	class:cft-pseudo-fullscreen={fullscreen.pseudo}
+	class="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-[10px] border border-border bg-black"
+	class:aspect-video={!docked && !fullscreen.active}
+	class:watchin-pseudo-fullscreen={fullscreen.pseudo}
 	role="group"
 	aria-label={ru.player.stageLabel}
 	tabindex="0"
@@ -245,40 +245,23 @@
 	<div class={fullscreen.active ? 'flex min-h-0 flex-1' : 'contents'}>
 		<div class={fullscreen.active ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'contents'}>
 			<div
-				class="cft-video-area relative w-full overflow-hidden"
+				class="watchin-video-area relative w-full overflow-hidden"
 				class:aspect-video={docked}
-				class:min-h-0={!docked}
-				class:flex-1={!docked}
+				class:min-h-0={!docked || fullscreen.active}
+				class:flex-1={!docked || fullscreen.active}
 			>
 				<!-- The adapter mounts itself here; no URL is ever written into this element. -->
 				<div
 					bind:this={mount}
 					data-testid="player-mount"
-					class="cft-player-mount absolute inset-0"
+					class="watchin-player-mount absolute inset-0"
 				></div>
-
-				{#if fullscreen.active}
-					<div class="absolute top-3 right-3 z-40 flex items-center gap-2">
-						<Button
-							type="button"
-							variant={chatOpen ? 'default' : 'secondary'}
-							size="icon-lg"
-							class="size-10 rounded-full sm:size-11"
-							data-testid="fullscreen-chat"
-							aria-pressed={chatOpen}
-							aria-label={ru.room.chatOpen}
-							onclick={() => (chatOpen = !chatOpen)}
-						>
-							<MessageCircle class="size-5" />
-						</Button>
-					</div>
-				{/if}
 
 				{#if controller.adapterError}
 					<div
 						data-testid="player-error"
 						role="alert"
-						class="cft-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col justify-start overflow-y-auto rounded-[28px] border border-border p-4 text-center sm:p-6"
+						class="watchin-panel absolute inset-4 z-20 m-auto flex max-w-md flex-col justify-start overflow-y-auto rounded-[28px] border border-border p-4 text-center sm:p-6"
 					>
 						<div class="m-auto flex w-full flex-col items-center">
 							<h2 class="text-xl font-extrabold">{ru.player.mediaError}</h2>
@@ -289,7 +272,7 @@
 								{#if canChooseSource}
 									<Button
 										type="button"
-										class="cft-cta w-full"
+										class="watchin-cta w-full"
 										data-testid="player-choose-source"
 										onclick={() => onChooseSource?.()}
 									>
@@ -300,7 +283,7 @@
 									<Button
 										type="button"
 										variant={canChooseSource ? 'outline' : 'default'}
-										class={canChooseSource ? 'cft-cta-soft flex-1' : 'cft-cta flex-1'}
+										class={canChooseSource ? 'watchin-cta-soft flex-1' : 'watchin-cta flex-1'}
 										onclick={() => void controller.retryAdapter()}
 									>
 										{ru.player.retry}
@@ -309,7 +292,7 @@
 										<Button
 											type="button"
 											variant="outline"
-											class="cft-cta-soft flex-1"
+											class="watchin-cta-soft flex-1"
 											onclick={openSource}
 										>
 											{ru.player.openSource}
@@ -336,7 +319,7 @@
 					<div
 						bind:this={controlsShell}
 						data-testid="player-controls-shell"
-						class="cft-player-controls-shell absolute inset-x-0 bottom-0 z-30 transition-opacity duration-200"
+						class="watchin-player-controls-shell absolute inset-x-0 bottom-0 z-30 transition-opacity duration-200"
 						class:opacity-0={!controlsVisible}
 						class:pointer-events-none={!controlsVisible}
 						onfocusin={() => showControls(lastPointerType)}
@@ -350,7 +333,7 @@
 			{#if docked}
 				<!-- In fullscreen hide docked controls too unless visible; outside fullscreen keep visible. -->
 				<div
-					class="cft-player-controls-shell z-10 shrink-0 pt-3 transition-opacity duration-200"
+					class="watchin-player-controls-shell z-10 shrink-0 pt-3 transition-opacity duration-200"
 					class:opacity-0={fullscreen.active && !controlsVisible}
 					class:pointer-events-none={fullscreen.active && !controlsVisible}
 					onfocusin={() => showControls(lastPointerType)}
@@ -362,7 +345,7 @@
 
 		{#if fullscreen.active && chatOpen}
 			<aside
-				class="cft-fullscreen-chat hidden min-h-0 w-[min(360px,34vw)] shrink-0 border-l border-border bg-[linear-gradient(180deg,rgb(74_15_30_/_0.96),rgb(24_20_22_/_0.98))] p-4 lg:flex lg:flex-col"
+				class="watchin-fullscreen-chat hidden min-h-0 w-[min(360px,34vw)] shrink-0 border-l border-border bg-[linear-gradient(180deg,rgb(74_15_30_/_0.96),rgb(24_20_22_/_0.98))] p-4 pt-16 lg:flex lg:flex-col"
 				data-testid="fullscreen-chat-panel"
 			>
 				<ChatPanel {chat} count={participantCount} />
@@ -375,6 +358,22 @@
 			>
 				<ChatPanel {chat} count={participantCount} />
 			</aside>
+		{/if}
+		{#if fullscreen.active}
+			<div class="pointer-events-none absolute top-3 right-3 z-50 flex items-center gap-2">
+				<Button
+					type="button"
+					variant={chatOpen ? 'default' : 'secondary'}
+					size="icon-lg"
+					class="pointer-events-auto size-10 rounded-full sm:size-11"
+					data-testid="fullscreen-chat"
+					aria-pressed={chatOpen}
+					aria-label={ru.room.chatOpen}
+					onclick={() => (chatOpen = !chatOpen)}
+				>
+					<MessageCircle class="size-5" />
+				</Button>
+			</div>
 		{/if}
 	</div>
 </div>

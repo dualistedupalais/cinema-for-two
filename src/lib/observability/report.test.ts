@@ -14,7 +14,7 @@ afterEach(() => {
 describe('sanitizeForLog', () => {
 	it('replaces the room token in an invite URL and drops its query and hash', () => {
 		const line = sanitizeForLog(
-			'navigation failed: https://cft.example/r/abc123Tok3n?sig=secret#frag'
+			'navigation failed: https://watchin.example/r/abc123Tok3n?sig=secret#frag'
 		);
 
 		expect(line).toContain('/r/[token]');
@@ -57,11 +57,11 @@ describe('reportClientError', () => {
 	it('logs one prefixed line and buffers it', () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-		reportClientError('https://cft.example/r/abc123Tok3n?x=1 broke');
+		reportClientError('https://watchin.example/r/abc123Tok3n?x=1 broke');
 
 		expect(logged).toHaveBeenCalledOnce();
-		expect(logged).toHaveBeenCalledWith('[cft] https://cft.example/r/[token] broke');
-		expect(getRecentReports()).toContain('[cft] https://cft.example/r/[token] broke');
+		expect(logged).toHaveBeenCalledWith('[watchin] https://watchin.example/r/[token] broke');
+		expect(getRecentReports()).toContain('[watchin] https://watchin.example/r/[token] broke');
 	});
 
 	it('survives non-Error values', () => {
