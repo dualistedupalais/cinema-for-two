@@ -181,6 +181,7 @@
 				value={controller.volume}
 				aria-label={ru.player.volume}
 				oninput={(event) => controller.setVolume(Number(event.currentTarget.value))}
+				onchange={(event) => (event.currentTarget as HTMLInputElement).blur()}
 			/>
 		</div>
 	</div>
