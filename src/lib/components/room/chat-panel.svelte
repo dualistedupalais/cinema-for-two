@@ -164,6 +164,9 @@
 					{:else}
 						{@const own = chat.isOwn(entry)}
 						<li class="msg-row {own ? 'msg-row--out' : 'msg-row--in'}" data-testid="chat-message">
+							{#if !own}
+								<span class="msg-author">{entry.nickname}</span>
+							{/if}
 							<div class="msg-bubble {own ? 'msg-bubble--out' : 'msg-bubble--in'}">
 								{entry.text}
 							</div>
