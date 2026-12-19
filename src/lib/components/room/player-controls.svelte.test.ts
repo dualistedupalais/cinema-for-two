@@ -20,6 +20,11 @@ interface ControllerDouble {
 		reason?: 'ios-iframe' | 'vk-embed' | 'youtube-embed' | 'no-video-element';
 	};
 	pipActive: boolean;
+	roomStateSource:
+		| { type: 'youtube'; videoId: string }
+		| { type: 'vk'; ownerId: string; videoId: string; hash?: string }
+		| { type: 'local_mp4'; fingerprint: string; name: string; size: number; durationSec: number }
+		| null;
 	togglePlay: () => Promise<void>;
 	seekTo: (positionSec: number) => void;
 	setVolume: (volume01: number) => void;
@@ -48,6 +53,7 @@ function makeController(overrides: Partial<ControllerDouble> = {}): ControllerDo
 			pipMode: 'none'
 		},
 		pipActive: false,
+		roomStateSource: null,
 		togglePlay: vi.fn(),
 		seekTo: vi.fn(),
 		setVolume: vi.fn(),
