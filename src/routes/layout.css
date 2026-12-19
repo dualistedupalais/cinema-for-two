@@ -2136,11 +2136,6 @@
 		display: none;
 	}
 }
-@media (min-width: 1024px) {
-	[data-fullscreen='true'][data-chat-open='true'] .fs-top-actions {
-		right: calc(max(var(--sp-12), env(safe-area-inset-right)) - clamp(320px, 26vw, 400px));
-	}
-}
 
 /* Fullscreen chat panel (mockup 08) */
 .watchin-fullscreen-chat {
