@@ -102,6 +102,7 @@ export class RoomSession {
 	#recoveryCancel: (() => void) | null = null;
 	#recoveryAttempt = 0;
 	#recoverInFlight = false;
+	#claimHostInFlight = false;
 	#snapshotTickRunning = false;
 	#snapshotPollToken = 0;
 	#snapshotFailures = 0;
@@ -111,11 +112,11 @@ export class RoomSession {
 	#presenceRoomId: string | null = null;
 	#chatRoomId: string | null = null;
 	/**
-	 * Presence roster as of the previous callback, for local join/leave notices (U1.3).
-	 * Null means "no baseline yet": the next roster is remembered silently, so entry and
-	 * reconnect do not replay the room as a stream of events.
+	 * DB roster as of the previous snapshot, for local join/leave notices (U1.3).
+	 * Presence flaps (minimize/offline) are ignored; only real member joins/leaves count.
+	 * Null means "no baseline yet": the next roster is remembered silently.
 	 */
-	#knownPresence: Record<string, string> | null = null;
+	#knownMemberIds: Record<string, string> | null = null;
 	/** Host id as of the previous applied state, for the single transfer notice (U1.3). */
 	#knownHostId: string | null = null;
 	#e2eHookInstalled = false;
@@ -521,7 +522,7 @@ export class RoomSession {
 		// Restore per-room local history so chat survives leave/re-enter.
 		this.chat.attachRoom(roomId);
 		// A fresh subscribe (entry or reconnect) reseeds the roster silently: no history.
-		this.#knownPresence = null;
+		this.#knownMemberIds = null;
 		this.#cleanupLive();
 		this.#bufferedState = [];
 		this.#buffering = true;
@@ -547,7 +548,7 @@ export class RoomSession {
 			this.#transport.onPresence((members) => {
 				this.presence = { ...members };
 				this.#engine?.setHostPresent(this.hostPresent);
-				this.#notePresenceChanges(members);
+				void this.#maybeClaimHost();
 			})
 		);
 		this.#unsubscribers.push(
@@ -724,9 +725,29 @@ export class RoomSession {
 	#applySnapshot(snapshot: Extract<SnapshotResult, { state: RoomState }>): void {
 		this.#commitState(snapshot.state);
 		this.members = cloneMembers(snapshot.members);
+		this.#noteMemberChanges(this.members);
 		const self = snapshot.members.find((member) => member.userId === this.userId);
 		if (self) this.#joinedAtMs = self.joinedAtMs;
 		this.#onStateApplied?.(snapshot.state);
+	}
+
+	async #maybeClaimHost(): Promise<void> {
+		if (this.#claimHostInFlight) return;
+		if (!this.roomId || this.isHost || this.#destroyed) return;
+		if (this.hostPresent) return;
+		// Host left/dropped: try to take over so remaining participant can control playback.
+		this.#claimHostInFlight = true;
+		try {
+			const result = await this.#transport.claimHost(this.roomId);
+			if (result && 'ok' in result && result.ok && 'state' in result) {
+				this.#commitState(result.state);
+				this.#applyInBackground(result.state);
+			}
+		} catch {
+			// Best effort: stale eligibility or network issues should not break the session.
+		} finally {
+			this.#claimHostInFlight = false;
+		}
 	}
 
 	/** State assignment plus the local host-transfer notice (U1.3). */
@@ -747,15 +768,14 @@ export class RoomSession {
 	 * One local notice per real roster transition. The first roster after entry or a
 	 * reconnect only seeds the baseline, so a restore never replays joins and leaves.
 	 */
-	#notePresenceChanges(members: Readonly<Record<string, PresenceMeta>>): void {
+	#noteMemberChanges(members: readonly RoomMember[]): void {
 		const current: Record<string, string> = Object.fromEntries(
-			Object.entries(members).map(([userId, meta]) => [userId, meta.nickname])
+			members.map((member) => [member.userId, member.nickname])
 		);
-		const previous = this.#knownPresence;
-		this.#knownPresence = current;
+		const previous = this.#knownMemberIds;
+		this.#knownMemberIds = current;
 		if (previous === null) return;
 		for (const [userId, nickname] of Object.entries(current)) {
-			// `undefined` rather than `in`: presence keys are uuids, but `in` walks the prototype.
 			if (previous[userId] !== undefined || userId === this.userId) continue;
 			this.chat.noteSystem('joined', nickname);
 		}
@@ -888,6 +908,7 @@ export class RoomSession {
 			}
 			this.#snapshotFailures = 0;
 			this.members = cloneMembers(parsed.data.members);
+			this.#noteMemberChanges(this.members);
 			const self = parsed.data.members.find((member) => member.userId === this.userId);
 			if (self) this.#joinedAtMs = self.joinedAtMs;
 			const snapshotState = parsed.data.state;
@@ -949,7 +970,7 @@ export class RoomSession {
 		this.presence = {};
 		this.members = [];
 		this.#chatRoomId = null;
-		this.#knownPresence = null;
+		this.#knownMemberIds = null;
 		this.#knownHostId = null;
 		this.chat.reset();
 		if (this.#unsubscribers.length === 0) return;

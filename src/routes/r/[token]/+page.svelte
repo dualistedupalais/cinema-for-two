@@ -105,6 +105,7 @@
 	 */
 	const participants = $derived.by<ParticipantRow[]>(() => session?.participants ?? []);
 	const roomCount = $derived(participants.length);
+	const onlineCount = $derived(participants.filter((member) => member.online).length);
 	const sourceLabel = $derived.by(() => {
 		const source = session?.roomState?.source;
 		if (!source) return ru.player.noSource;
@@ -722,10 +723,12 @@
 						<span class="hdr-meta-src" data-testid="room-source-name">{sourceLabel}</span>
 						<span aria-hidden="true">·</span>
 					{/if}
-					<span>{roomCount}</span>
+					<span>{roomCount} {ru.room.inRoom}</span>
 					<span aria-hidden="true">·</span>
 					<span class="hdr-status" data-testid="room-status" role="status" aria-live="polite">
-						{ru.room.status[status]}
+						{status === 'reconnecting'
+							? ru.room.status.reconnecting
+							: `${onlineCount} ${ru.room.online}`}
 					</span>
 				</span>
 			</button>
@@ -1292,8 +1295,19 @@
 						{/if}
 					</section>
 
-					{#if host}
-						<div class="panel-footer">
+					<div class="panel-footer">
+						<button
+							type="button"
+							class="panel-action-btn"
+							data-testid="room-leave-menu"
+							onclick={() => {
+								panelOpen = false;
+								void leave();
+							}}
+						>
+							{ru.room.leave}
+						</button>
+						{#if host}
 							<button
 								type="button"
 								class="btn-danger-outline"
@@ -1305,8 +1319,8 @@
 							>
 								{ru.room.closeRoom}
 							</button>
-						</div>
-					{/if}
+						{/if}
+					</div>
 				</div>
 			</div>
 		{/if}
