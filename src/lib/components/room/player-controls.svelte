@@ -161,7 +161,7 @@
 			title={controller.muted ? ru.player.unmute : ru.player.mute}
 			onclick={(e) => {
 				controller.toggleMuted();
-				(e.currentTarget as HTMLButtonElement).blur();
+				e.currentTarget.blur();
 			}}
 		>
 			{#if controller.muted}
@@ -181,7 +181,7 @@
 				value={controller.volume}
 				aria-label={ru.player.volume}
 				oninput={(event) => controller.setVolume(Number(event.currentTarget.value))}
-				onchange={(event) => (event.currentTarget as HTMLInputElement).blur()}
+				onchange={(event) => event.currentTarget.blur()}
 			/>
 		</div>
 	</div>

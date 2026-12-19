@@ -3,8 +3,6 @@ import {
 	CHAT_FLOOD_MAX,
 	CHAT_FLOOD_WINDOW_MS,
 	CHAT_MAX_LEN,
-	CHAT_RATE_MAX,
-	CHAT_RATE_WINDOW_MS,
 	MAX_PARTICIPANTS_DEFAULT,
 	PROTOCOL_VERSION
 } from '../protocol/constants';
@@ -60,8 +58,6 @@ export class ChatStore {
 	#ownIds = $state.raw<string[]>([]);
 	/** Send timestamps inside the client rate window. */
 	#sentAt: number[] = [];
-	/** Sends awaiting the transport; they count towards the rate limit so parallel calls cannot exceed it. */
-	#inFlight = 0;
 	/**
 	 * Accepted messages inside the flood window, regardless of sender. Nicknames come from
 	 * the unauthenticated payload, so a per-nickname bucket would let anyone mute a chosen
@@ -109,13 +105,10 @@ export class ChatStore {
 		});
 		if (!parsed.ok) return { ok: false, code: 'too_long' };
 
-		this.#inFlight += 1;
 		try {
 			await this.#send(parsed.value);
 		} catch {
 			return { ok: false, code: 'send_failed' };
-		} finally {
-			this.#inFlight -= 1;
 		}
 		this.#sentAt = [...this.#sentAt, now];
 		// Only the visible window can be rendered, so ids beyond the buffer are dead weight.
@@ -164,7 +157,6 @@ export class ChatStore {
 		this.#ownIds = [];
 		this.#sentAt = [];
 		this.#receivedAt = [];
-		this.#inFlight = 0;
 	}
 
 	#append(entry: ChatEntry): void {
