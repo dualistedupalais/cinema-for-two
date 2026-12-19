@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import BrandMark from '#lib/components/brand-mark.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
@@ -9,7 +8,6 @@
 	import X from '@lucide/svelte/icons/x';
 	import Link2 from '@lucide/svelte/icons/link-2';
 	import { page } from '$app/state';
-	import Badge from '#lib/components/ui/badge/badge.svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import {
 		Dialog,
@@ -905,7 +903,7 @@
 		{#if panelOpen}
 			<button
 				type="button"
-				class="fixed inset-0 z-40 bg-background/72"
+				class="sheet-backdrop"
 				tabindex="-1"
 				aria-label={ru.room.close}
 				onclick={() => {
@@ -916,50 +914,39 @@
 				}}
 			></button>
 			<div
-				class="watchin-panel fixed inset-x-0 bottom-0 z-50 flex max-h-[min(42dvh,calc(100dvh-1rem-env(safe-area-inset-bottom)))] flex-col overflow-hidden rounded-t-[28px] border border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
+				class="watchin-panel"
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="room-panel-heading"
 				data-testid="room-panel"
 			>
-				<div class="mx-auto mb-3 h-[5px] w-11 shrink-0 rounded-full bg-border"></div>
-				<div class="min-h-0 overflow-y-auto px-1">
-					<header class="mb-4 flex items-center justify-between gap-3">
-						<h2
-							id="room-panel-heading"
-							bind:this={panelHeading}
-							tabindex="-1"
-							class="text-2xl font-extrabold tracking-tight"
-						>
+				<div class="panel-body">
+					<header class="panel-head">
+						<h2 id="room-panel-heading" bind:this={panelHeading} tabindex="-1" class="panel-title">
 							{ru.room.roomMenu}
 						</h2>
-						<Button
+						<button
 							type="button"
-							size="icon-lg"
-							variant="secondary"
-							class="rounded-full"
+							class="panel-close"
 							aria-label={ru.room.close}
+							title={ru.room.close}
 							onclick={() => {
 								panelOpen = false;
 								addVideoOpen = false;
 							}}
 						>
-							<X />
-						</Button>
+							<X class="svg-icon" />
+						</button>
 					</header>
 
-					<section class="space-y-3">
-						<p class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
-							{ru.room.participantsHeading}
-						</p>
-						<ul class="space-y-2" data-testid="room-members">
+					<section class="sec-block">
+						<h3 class="sec-title">{ru.room.participantsHeading}</h3>
+						<ul class="flat-list" data-testid="room-members">
 							{#each participants as member (member.userId)}
-								<li
-									class="flex items-center justify-between gap-3 rounded-[20px] border border-border bg-secondary p-3"
-								>
-									<div class="min-w-0">
-										<p class="truncate font-bold">{member.nickname}</p>
-										<p class="text-xs text-muted-foreground">
+								<li class="member-row">
+									<div class="member-info">
+										<p class="member-name">{member.nickname}</p>
+										<p class="member-status">
 											{memberStatus(member)}
 											{#if member.fileStatus === 'mismatch'}
 												· {ru.player.fileStatus.mismatch}
@@ -967,7 +954,7 @@
 										</p>
 									</div>
 									<div class="flex shrink-0 items-center gap-2">
-										{#if member.isHost}<Badge variant="secondary">{ru.room.hostBadge}</Badge>{/if}
+										{#if member.isHost}<span class="host-marker">{ru.room.hostBadge}</span>{/if}
 										{#if host && member.userId !== selfId}
 											<TransferHostDialog {member} onTransfer={transferHost} />
 										{/if}
@@ -977,34 +964,28 @@
 						</ul>
 					</section>
 
-					<div class="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+					<div class="invite-row">
 						<button
 							type="button"
-							class="flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-border bg-secondary px-4 py-3 text-left transition-colors hover:bg-primary/10"
+							class="invite-code-btn"
 							aria-label={copiedCode ? ru.room.copiedCode : `${ru.room.copyCode}: ${roomCode}`}
+							title={copiedCode ? ru.room.copiedCode : `${ru.room.copyCode}: ${roomCode}`}
 							data-testid="room-code-panel"
 							onclick={copyCode}
 						>
-							<span class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
-								{ru.room.roomCode}
-							</span>
-							<span class="text-base font-extrabold tracking-[0.18em] text-brand-tint">
-								{copiedCode ? ru.room.copiedCode : roomCode}
-							</span>
+							<span>{ru.room.roomCode}</span>
+							<span class="invite-val">{copiedCode ? ru.room.copiedCode : roomCode}</span>
 						</button>
-						<Button
+						<button
 							type="button"
-							variant="outline"
-							size="icon-lg"
-							class={copiedLink
-								? 'rounded-full bg-primary text-primary-foreground'
-								: 'rounded-full'}
+							class="invite-link-btn"
 							aria-label={copiedLink ? ru.room.copiedLink : ru.room.copyLink}
+							title={copiedLink ? ru.room.copiedLink : ru.room.copyLink}
 							data-testid="room-copy-link"
 							onclick={copyLink}
 						>
-							<Link2 class="size-5" />
-						</Button>
+							<Link2 class="svg-icon" />
+						</button>
 					</div>
 					{#if copyLinkFailed}
 						<p class="mt-2 text-sm text-destructive" role="alert">{ru.room.copyFailed}</p>
@@ -1013,20 +994,18 @@
 						<p class="mt-2 text-sm text-destructive" role="alert">{ru.room.copyCodeFailed}</p>
 					{/if}
 
-					<section class="mt-5 space-y-3">
-						<div class="flex items-center justify-between gap-3">
-							<p class="text-xs font-bold tracking-[0.12em] text-muted-foreground">
-								{ru.room.queueHeading}
-							</p>
-							<Button
+					<section class="sec-block">
+						<div class="sec-head">
+							<h3 class="sec-title">{ru.room.queueHeading}</h3>
+							<button
 								type="button"
-								class="watchin-cta-soft"
-								variant="outline"
+								class="btn-outline"
 								data-testid="room-add-video"
+								aria-expanded={addVideoOpen}
 								onclick={() => (addVideoOpen = !addVideoOpen)}
 							>
 								{ru.room.addVideo}
-							</Button>
+							</button>
 						</div>
 
 						{#if addVideoOpen}
@@ -1130,18 +1109,12 @@
 							{ru.room.queueNext}
 						</p>
 						{#if queue.length === 0}
-							<p class="text-base text-muted-foreground">{ru.room.queueEmpty}</p>
+							<p class="text-sm text-muted-foreground">{ru.room.queueEmpty}</p>
 						{:else}
-							<ul class="space-y-2">
+							<ul class="flat-list">
 								{#each queue as item, index (index)}
 									<li
-										class={`flex min-h-[80px] items-center gap-2 rounded-[20px] border bg-secondary p-3 transition-colors ${
-											dragOverQueueIndex === index &&
-											dragQueueIndex !== null &&
-											dragQueueIndex !== index
-												? 'border-primary/60 bg-primary/5'
-												: 'border-border'
-										} ${dragQueueIndex === index ? 'opacity-60' : ''}`}
+										class={`queue-row ${dragOverQueueIndex === index && dragQueueIndex !== null && dragQueueIndex !== index ? 'ring-1 ring-[var(--accent-mark)]' : ''} ${dragQueueIndex === index ? 'opacity-60' : ''}`}
 										data-testid="queue-item"
 										data-queue-index={index}
 										draggable={host && !queueBusy}
@@ -1155,7 +1128,7 @@
 									>
 										<button
 											type="button"
-											class="shrink-0 touch-none rounded-md p-1 text-muted-foreground enabled:cursor-grab enabled:active:cursor-grabbing disabled:opacity-40"
+											class="q-btn"
 											aria-label={ru.room.queueMove}
 											data-testid="queue-drag-handle"
 											disabled={!host || queueBusy}
@@ -1165,56 +1138,59 @@
 											onpointerup={handleQueuePointerUp}
 											onpointercancel={handleQueuePointerCancel}
 										>
-											<GripVertical class="size-4" />
+											<GripVertical class="svg-icon" />
 										</button>
 
-										<div class="flex min-w-0 flex-1 items-center gap-3">
+										<div class="q-thumb" aria-hidden="true">
 											{#if sourceThumbnail(item)}
 												<img
 													src={sourceThumbnail(item)}
 													alt=""
-													width="96"
-													height="56"
+													width="56"
+													height="32"
 													loading="lazy"
 													decoding="async"
-													class="h-14 w-24 shrink-0 rounded-[8px] object-cover outline outline-1 -outline-offset-1 outline-white/10"
+													style="width:100%;height:100%;object-fit:cover;display:block"
 												/>
 											{:else}
-												<div
-													class="flex h-14 w-24 shrink-0 items-center justify-center rounded-[8px] bg-brand-deep"
+												<svg
+													class="svg-icon"
+													viewBox="0 0 24 24"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="1.5"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													aria-hidden="true"
 												>
-													<BrandMark class="size-10" />
-												</div>
+													<polygon points="6 4 20 12 6 20 6 4" />
+												</svg>
 											{/if}
-											<p class="line-clamp-3 min-w-0 flex-1 text-[13px] leading-snug font-bold">
-												{sourceTitle(item)}
-											</p>
 										</div>
+										<p class="q-title">{sourceTitle(item)}</p>
 
-										<Button
+										<button
 											type="button"
-											size="icon-lg"
-											variant="ghost"
-											class="rounded-full"
+											class="q-btn"
 											aria-label={`${ru.room.queuePanel.play}: ${sourceTitle(item)}`}
+											title={ru.room.queuePanel.play}
 											disabled={!host}
 											onclick={() => void playQueueItem(index)}
 											data-testid="queue-play"
 										>
-											<Play class="size-5" />
-										</Button>
-										<Button
+											<Play class="svg-icon" />
+										</button>
+										<button
 											type="button"
-											size="icon-lg"
-											variant="ghost"
-											class="rounded-full"
+											class="q-btn"
 											aria-label={ru.room.queueRemove}
+											title={ru.room.queueRemove}
 											disabled={!host}
 											onclick={() => void removeQueueItem(index)}
 											data-testid="queue-remove"
 										>
-											<X />
-										</Button>
+											<X class="svg-icon" />
+										</button>
 									</li>
 								{/each}
 							</ul>
@@ -1222,11 +1198,10 @@
 					</section>
 
 					{#if host}
-						<div class="mt-6 border-t border-border pt-4">
-							<Button
+						<div class="panel-footer">
+							<button
 								type="button"
-								variant="outline"
-								class="w-full text-destructive"
+								class="btn-danger-outline"
 								data-testid="room-close"
 								onclick={() => {
 									panelOpen = false;
@@ -1234,7 +1209,7 @@
 								}}
 							>
 								{ru.room.closeRoom}
-							</Button>
+							</button>
 						</div>
 					{/if}
 				</div>
