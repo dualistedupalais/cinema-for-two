@@ -21,9 +21,18 @@
 		participantCount?: number;
 		/** Host-only way out of a failed load: open the room's source picker. */
 		onChooseSource?: () => void;
+		typingText?: string | null;
+		onTypingChange?: (typing: boolean) => void;
 	}
 
-	let { controller, chat, participantCount = 1, onChooseSource }: Props = $props();
+	let {
+		controller,
+		chat,
+		participantCount = 1,
+		onChooseSource,
+		typingText = null,
+		onTypingChange
+	}: Props = $props();
 
 	// VK cannot hide its native controls, so our bar sits below the iframe instead of covering it.
 	const docked = $derived(controller.roomStateSource?.type === 'vk');
@@ -55,6 +64,45 @@
 	}
 
 	let hideScheduledAt = 0;
+
+	let chatToasts = $state<{ id: string; text: string }[]>([]);
+	const chatToastTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	let seenToastId = '';
+	const CHAT_TOAST_MS = 1800;
+	const CHAT_TOAST_MAX = 4;
+
+	$effect(() => {
+		const entries = chat.entries;
+		const last = entries.at(-1);
+		if (!last) {
+			seenToastId = '';
+			return;
+		}
+		if (!seenToastId) {
+			// Don't replay history on mount.
+			seenToastId = last.id;
+			return;
+		}
+		if (last.id === seenToastId) return;
+		const idx = entries.findIndex((e) => e.id === seenToastId);
+		const fresh = (idx === -1 ? entries : entries.slice(idx + 1)).filter(
+			(e): e is typeof e & { kind: 'message' } => e.kind === 'message' && !chat.isOwn(e)
+		);
+		seenToastId = last.id;
+		if (fresh.length === 0) return;
+		// Only show when chat panel isn't visible.
+		const chatVisible = fullscreen.active ? chatOpen : false;
+		if (chatVisible) return;
+		for (const entry of fresh) {
+			if (chatToasts.some((t) => t.id === entry.id)) continue;
+			chatToasts = [...chatToasts, { id: entry.id, text: entry.text }].slice(-CHAT_TOAST_MAX);
+			const timer = setTimeout(() => {
+				chatToasts = chatToasts.filter((t) => t.id !== entry.id);
+				chatToastTimers.delete(entry.id);
+			}, CHAT_TOAST_MS);
+			chatToastTimers.set(entry.id, timer);
+		}
+	});
 
 	function scheduleHide(pointerType: 'mouse' | 'touch' | 'pen' = lastPointerType): void {
 		clearHideTimer();
@@ -123,6 +171,8 @@
 
 	onDestroy(() => {
 		clearHideTimer();
+		for (const timer of chatToastTimers.values()) clearTimeout(timer);
+		chatToastTimers.clear();
 	});
 
 	// Untracked on purpose: `attach` reads session/controller `$state`, and that must not
@@ -259,6 +309,14 @@
 					class="watchin-player-mount absolute inset-0"
 				></div>
 
+				{#if chatToasts.length > 0}
+					<div class="chat-toast-stack" aria-live="polite" aria-label="Новые сообщения">
+						{#each chatToasts as toast (toast.id)}
+							<div class="chat-toast">{toast.text}</div>
+						{/each}
+					</div>
+				{/if}
+
 				{#if fullscreen.active}
 					<div class="fs-top-actions">
 						<button
@@ -382,7 +440,13 @@
 
 		{#if fullscreen.active && chatOpen}
 			<aside class="watchin-fullscreen-chat" data-testid="fullscreen-chat-panel">
-				<ChatPanel {chat} count={participantCount} onClose={() => (chatOpen = false)} />
+				<ChatPanel
+					{chat}
+					count={participantCount}
+					{typingText}
+					{onTypingChange}
+					onClose={() => (chatOpen = false)}
+				/>
 			</aside>
 		{/if}
 	</div>
