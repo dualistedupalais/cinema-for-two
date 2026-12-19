@@ -267,10 +267,10 @@
 	.watchin-cta {
 		min-height: 44px;
 		border-radius: var(--r-sm);
-		background-color: var(--accent);
+		background-color: var(--primary);
 		background-image: none;
 		box-shadow: none;
-		color: var(--accent-fg);
+		color: var(--primary-foreground);
 		transition-property: background-color, border-color, color, opacity;
 		transition-duration: 150ms;
 		transition-timing-function: var(--ease-out);
@@ -603,8 +603,8 @@
 	font-size: var(--fs-14);
 	line-height: var(--lh-14);
 	font-weight: 600;
-	color: var(--accent-fg);
-	background-color: var(--accent);
+	color: var(--primary-foreground);
+	background-color: var(--primary);
 	background-image: none;
 	box-shadow: none;
 	border: 0;
