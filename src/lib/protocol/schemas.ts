@@ -186,8 +186,7 @@ export const chatEventSchema = z.strictObject({
 	ts: z.number().int().nonnegative()
 });
 
-// Rooms are for exactly two people and have no title (owner decision, design/roadmap.md §2);
-// only max_participants remains in the DB, the client no longer sends it.
+// Room capacity is server-owned (max 10 participants, max 10 open rooms per host); no title.
 export const createRoomInputSchema = z.strictObject({
 	nickname: nicknameSchema
 });

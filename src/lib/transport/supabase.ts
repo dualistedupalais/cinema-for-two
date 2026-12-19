@@ -308,7 +308,7 @@ export class SupabaseTransport implements Transport {
 	async createRoom(input: CreateRoomInput): Promise<CreateRoomResult> {
 		const safeInput = createRoomInputSchema.safeParse(input);
 		if (!safeInput.success) return { ok: false, code: 'invalid_input', serverNowMs: 0 };
-		// title/max_participants use the RPC defaults: no title, exactly two participants.
+		// title/max_participants use the RPC defaults: no title, server-owned capacity.
 		const { data, error } = await this.#bounded(
 			this.#client.rpc('create_room', {
 				nickname: safeInput.data.nickname

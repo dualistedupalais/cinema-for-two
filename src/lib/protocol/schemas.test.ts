@@ -364,7 +364,7 @@ describe('presenceMetaSchema and chatEventSchema', () => {
 describe('RPC input schemas', () => {
 	it('create_room carries only the nickname: no title, no participant limit', () => {
 		expect(createRoomInputSchema.safeParse({ nickname: 'Аня' }).success).toBe(true);
-		// Rooms seat exactly two and have no title (design/roadmap.md §2).
+		// Room capacity is server-owned (max 10), no title.
 		expect(
 			createRoomInputSchema.safeParse({ title: 'x'.repeat(81), nickname: 'Аня' }).success
 		).toBe(false);
