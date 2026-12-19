@@ -695,11 +695,18 @@
 			>
 				<ArrowLeft class="svg-icon" />
 			</button>
-			<div class="hdr-title-wrap">
+			<button
+				type="button"
+				class="hdr-title-wrap hdr-title-btn"
+				aria-label={ru.room.roomMenu}
+				aria-expanded={panelOpen}
+				aria-controls="room-panel"
+				onclick={() => (panelOpen = true)}
+			>
 				<h1 class="hdr-title" tabindex="-1" bind:this={roomHeading} data-testid="room-title">
 					{roomTitle}
 				</h1>
-				<p class="hdr-meta">
+				<span class="hdr-meta">
 					{#if currentSourceTitle}
 						<span class="hdr-meta-src" data-testid="room-source-name">{sourceLabel}</span>
 						<span aria-hidden="true">·</span>
@@ -709,8 +716,8 @@
 					<span class="hdr-status" data-testid="room-status" role="status" aria-live="polite">
 						{ru.room.status[status]}
 					</span>
-				</p>
-			</div>
+				</span>
+			</button>
 			<div class="hdr-actions">
 				<button
 					type="button"
