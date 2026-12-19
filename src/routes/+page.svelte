@@ -16,7 +16,6 @@
 		DialogHeader,
 		DialogTitle
 	} from '#lib/components/ui/dialog/index.js';
-	import Input from '#lib/components/ui/input/input.svelte';
 	import { ru } from '#lib/i18n/ru';
 	import type { MyActiveRoom } from '#lib/protocol/schemas';
 	import { readDevicePreferences, saveDevicePreferences } from '#lib/rooms/device-preferences';
@@ -30,6 +29,8 @@
 		token: string;
 		title: string;
 		hostId: string | null;
+		sourceLabel: string;
+		isLive: boolean;
 	}
 
 	let joinValue = $state('');
@@ -50,16 +51,27 @@
 	let closeTarget = $state<DisplayRoom | null>(null);
 	let closeBusy = $state(false);
 
+	function sourceLabelFor(room: MyActiveRoom): string {
+		const source = room.source;
+		if (!source) return ru.home.recentLabel;
+		if (source.type === 'youtube') return ru.room.sourceNames.youtube;
+		if (source.type === 'vk') return ru.room.sourceNames.vk;
+		return ru.room.sourceNames.localMp4Label;
+	}
+
 	const displayRooms = $derived.by<DisplayRoom[]>(() => {
 		const items: DisplayRoom[] = [];
 		const seen = new SvelteSet<string>();
 		for (const room of serverRooms ?? []) {
 			seen.add(room.joinToken);
+			const isLive = room.hostId !== null && room.hostId === currentUserId;
 			items.push({
 				roomId: room.roomId,
 				token: room.joinToken,
 				title: roomTitle(room),
-				hostId: room.hostId
+				hostId: room.hostId,
+				sourceLabel: sourceLabelFor(room),
+				isLive
 			});
 		}
 		for (const room of recentRooms) {
@@ -69,7 +81,9 @@
 				roomId: room.token,
 				token: room.token,
 				title: room.lastSourceTitle ?? ru.home.recentRoom,
-				hostId: null
+				hostId: null,
+				sourceLabel: ru.home.recentLabel,
+				isLive: false
 			});
 		}
 		return items;
@@ -198,7 +212,7 @@
 	<title>{ru.appName}</title>
 </svelte:head>
 
-<main id="main" tabindex="-1" class="watchin-canvas home-canvas">
+<main id="main" tabindex="-1" class="watchin-canvas">
 	<div class="stage-wrap">
 		<header class="home-head">
 			<span class="watchin-logo" aria-hidden="true">
@@ -236,10 +250,10 @@
 		</header>
 
 		<div class="cards-grid">
-			<section class="panel home-controls" aria-label={ru.home.joinFieldLabel}>
+			<section class="panel home-controls" aria-label="Вход в комнату">
 				<div class="field-group">
 					<label class="field-label" for="home-nickname">{ru.room.nicknameLabel}</label>
-					<Input
+					<input
 						id="home-nickname"
 						data-testid="home-nickname-input"
 						class="watchin-input"
@@ -268,7 +282,7 @@
 
 				<form class="join-form" novalidate onsubmit={handleJoin} data-testid="join-form">
 					<div class="join-row">
-						<Input
+						<input
 							id="join-link"
 							data-testid="join-link-input"
 							class="join-input"
@@ -281,6 +295,9 @@
 							aria-label={ru.home.joinFieldLabel}
 							aria-invalid={joinError !== null}
 							aria-describedby={joinError ? 'join-link-error' : undefined}
+							oninput={() => {
+								joinError = null;
+							}}
 						/>
 						<button
 							type="submit"
@@ -327,11 +344,18 @@
 				{:else if displayRooms.length === 0}
 					<div class="recent-empty">
 						<p>Здесь появятся комнаты, которые вы создали или открыли.</p>
+						<a href={resolve('/new/[[source]]', { source: undefined })} class="empty-action">
+							Создать комнату
+						</a>
 					</div>
 				{:else}
 					<div class="recent-list">
 						{#each displayRooms as room (room.token)}
-							<div class="watchin-surface" data-testid="recent-room-row">
+							<div
+								class="watchin-surface"
+								class:watchin-surface--active={room.isLive}
+								data-testid="recent-room-row"
+							>
 								<a
 									class="room-link"
 									href={resolve('/r/[token]', { token: room.token })}
@@ -340,11 +364,17 @@
 									<div class="room-info">
 										<span class="room-name">{room.title}</span>
 										<span class="room-meta">
-											{#if room.hostId !== null && room.hostId === currentUserId}
+											{#if room.isLive}
 												<span class="room-live">В сети</span>
 												<span>·</span>
+												<span>{room.sourceLabel}</span>
+												<span>·</span>
+												<span>{formatRoomCode(normalizeJoinToken(room.token) ?? room.token)}</span>
+											{:else}
+												<span>{room.sourceLabel}</span>
+												<span>·</span>
+												<span>{formatRoomCode(normalizeJoinToken(room.token) ?? room.token)}</span>
 											{/if}
-											<span>{formatRoomCode(normalizeJoinToken(room.token) ?? room.token)}</span>
 										</span>
 									</div>
 								</a>

@@ -8,6 +8,7 @@ export const ru = {
 		joinFieldAction: 'Войти в комнату',
 		recentRooms: 'Ваши комнаты',
 		recentRoom: 'Комната',
+		recentLabel: 'Недавно',
 		removeRecentRoom: 'Убрать комнату из списка',
 		changeName: 'Сменить имя',
 		roomsLoading: 'Загружаем комнаты…',
@@ -26,7 +27,8 @@ export const ru = {
 		sourceNames: {
 			youtube: 'YouTube',
 			vk: 'VK Видео',
-			localMp4: 'Локальный MP4'
+			localMp4: 'Локальный MP4',
+			localMp4Label: 'Файл'
 		},
 		roomFullDetail: 'Мест больше нет: приложение для двоих.',
 		fileChosen: 'Файл выбран',
