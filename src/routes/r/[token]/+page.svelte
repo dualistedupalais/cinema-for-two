@@ -682,22 +682,21 @@
 	id="main"
 	tabindex="-1"
 	class="room-canvas {session
-		? 'mx-auto w-full max-w-[1600px]'
+		? 'room-canvas--inroom mx-auto w-full max-w-[1600px]'
 		: 'mx-auto w-full max-w-md justify-center'}"
 >
 	<header class="room-header" inert={panelOpen}>
 		{#if session}
-			<Button
-				size="icon"
+			<button
 				type="button"
-				variant="outline"
-				class="hdr-btn p-0"
+				class="hdr-btn"
 				aria-label={ru.room.leave}
+				title={ru.room.leave}
 				onclick={leave}
 				data-testid="leave-room"
 			>
-				<ArrowLeft class="size-[18px]" />
-			</Button>
+				<ArrowLeft class="svg-icon" />
+			</button>
 			<div class="hdr-title-wrap">
 				<h1 class="hdr-title" tabindex="-1" bind:this={roomHeading} data-testid="room-title">
 					{roomTitle}
@@ -719,25 +718,25 @@
 					type="button"
 					class="code-btn"
 					aria-label={copiedCode ? ru.room.copiedCode : `${ru.room.copyCode}: ${roomCode}`}
+					title={copiedCode ? ru.room.copiedCode : `${ru.room.copyCode}: ${roomCode}`}
 					data-testid="room-code-main"
 					onclick={copyCode}
 				>
 					{copiedCode ? ru.room.copiedCode : roomCode}
 				</button>
-				<Button
-					size="icon"
+				<button
 					type="button"
-					variant="outline"
-					class="hdr-btn p-0"
+					class="hdr-btn"
 					aria-label={ru.room.roomMenu}
+					title={ru.room.roomMenu}
 					aria-expanded={panelOpen}
 					aria-controls="room-panel"
-					bind:ref={menuButton}
+					bind:this={menuButton}
 					onclick={() => (panelOpen = !panelOpen)}
 					data-testid="room-menu"
 				>
-					<EllipsisVertical class="size-[18px]" />
-				</Button>
+					<EllipsisVertical class="svg-icon" />
+				</button>
 			</div>
 		{:else}
 			<div></div>

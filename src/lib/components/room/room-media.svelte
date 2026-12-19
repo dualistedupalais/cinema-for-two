@@ -37,16 +37,14 @@
 	});
 </script>
 
-<div class="space-y-3">
-	<PlayerStage
-		{controller}
-		chat={session.chat}
-		participantCount={session.participants.length}
-		{onChooseSource}
-	/>
-	<!-- A local-MP4 room is the only one where a viewer needs a file of their own;
-	     every other source is chosen from the queue panel. -->
-	{#if session.roomState?.source?.type === 'local_mp4'}
-		<Mp4SourcePanel {controller} sourceType="local_mp4" />
-	{/if}
-</div>
+<PlayerStage
+	{controller}
+	chat={session.chat}
+	participantCount={session.participants.length}
+	{onChooseSource}
+/>
+<!-- A local-MP4 room is the only one where a viewer needs a file of their own;
+     every other source is chosen from the queue panel. -->
+{#if session.roomState?.source?.type === 'local_mp4'}
+	<Mp4SourcePanel {controller} sourceType="local_mp4" />
+{/if}
