@@ -2150,14 +2150,14 @@
 /* Chat toasts over video */
 .chat-toast-stack {
 	position: absolute;
-	left: var(--sp-24);
-	bottom: 64px;
+	top: var(--sp-16);
+	right: var(--sp-16);
 	z-index: 25;
 	display: flex;
 	flex-direction: column;
-	align-items: flex-start;
+	align-items: flex-end;
 	gap: var(--sp-8);
-	max-width: min(420px, calc(100% - 48px));
+	max-width: min(420px, calc(100% - 32px));
 	pointer-events: none;
 }
 .chat-toast {
@@ -2171,6 +2171,25 @@
 	backdrop-filter: blur(4px);
 	-webkit-backdrop-filter: blur(4px);
 	white-space: nowrap;
+	animation: chat-toast-life 4s ease forwards;
+}
+@keyframes chat-toast-life {
+	0% {
+		opacity: 0;
+		transform: translateY(-6px);
+	}
+	10% {
+		opacity: 1;
+		transform: translateY(0);
+	}
+	80% {
+		opacity: 1;
+		transform: translateY(0);
+	}
+	100% {
+		opacity: 0;
+		transform: translateY(-6px);
+	}
 }
 
 /* Fullscreen chat (mockup 08) */
