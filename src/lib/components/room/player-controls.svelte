@@ -41,7 +41,6 @@
 	const playing = $derived(controller.roomPlaying);
 	let draft = $state<number | null>(null);
 	let moreOpen = $state(false);
-	let volumeOpen = $state(false);
 	let moreWrap = $state<HTMLElement | null>(null);
 	let volumeWrap = $state<HTMLElement | null>(null);
 
@@ -52,7 +51,6 @@
 		const target = event.target;
 		if (!(target instanceof Node)) return;
 		if (moreWrap && !moreWrap.contains(target)) moreOpen = false;
-		if (volumeWrap && !volumeWrap.contains(target)) volumeOpen = false;
 	}
 </script>
 
@@ -153,7 +151,7 @@
 		</span>
 	</div>
 
-	<div class="volume-wrap" class:is-open={volumeOpen} bind:this={volumeWrap}>
+	<div class="volume-wrap" bind:this={volumeWrap}>
 		<button
 			type="button"
 			class="ctrl-btn js-vol-btn"
@@ -161,8 +159,9 @@
 			aria-pressed={controller.muted}
 			aria-label={controller.muted ? ru.player.unmute : ru.player.mute}
 			title={controller.muted ? ru.player.unmute : ru.player.mute}
-			onclick={() => {
+			onclick={(e) => {
 				controller.toggleMuted();
+				(e.currentTarget as HTMLButtonElement).blur();
 			}}
 		>
 			{#if controller.muted}

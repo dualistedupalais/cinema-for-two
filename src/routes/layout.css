@@ -1304,8 +1304,7 @@
 	height: var(--sp-8);
 }
 .volume-wrap:hover .volume-popover,
-.volume-wrap:focus-within .volume-popover,
-.volume-wrap.is-open .volume-popover {
+.volume-wrap:focus-within .volume-popover {
 	opacity: 1;
 	visibility: visible;
 }
@@ -2139,7 +2138,7 @@
 }
 @media (min-width: 1024px) {
 	[data-fullscreen='true'][data-chat-open='true'] .fs-top-actions {
-		right: calc(clamp(320px, 26vw, 400px) + max(var(--sp-12), env(safe-area-inset-right)));
+		right: calc(max(var(--sp-12), env(safe-area-inset-right)) - clamp(320px, 26vw, 400px));
 	}
 }
 

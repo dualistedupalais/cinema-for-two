@@ -243,7 +243,7 @@
 >
 	{#if fullscreen.active}
 		<div class="flex min-h-0 flex-1">
-			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
+			<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
 				<div
 					class="watchin-video-area relative min-h-0 flex-1 overflow-hidden"
 					style="aspect-ratio:auto;max-height:none;"
