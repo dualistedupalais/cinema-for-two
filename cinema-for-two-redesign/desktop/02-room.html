@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="dark" />
-<title>Interstellar — Official Trailer — Cinema for Two</title>
+<title>Interstellar — Official Trailer — Watchin</title>
 <style>
 :root {
   /* Поверхности: 4 ступени с тёплым винным подтоном */
@@ -65,7 +65,7 @@ ul { list-style: none; }
 
 html, body { height: 100dvh; overflow: hidden; }
 
-.cft-canvas { height: 100%; overflow: hidden; display: flex; flex-direction: column; padding: max(var(--sp-8), env(safe-area-inset-top)) max(var(--sp-16), env(safe-area-inset-right)) max(var(--sp-8), env(safe-area-inset-bottom)) max(var(--sp-16), env(safe-area-inset-left)); gap: var(--sp-8); }
+.watchin-canvas { height: 100%; overflow: hidden; display: flex; flex-direction: column; padding: max(var(--sp-8), env(safe-area-inset-top)) max(var(--sp-16), env(safe-area-inset-right)) max(var(--sp-8), env(safe-area-inset-bottom)) max(var(--sp-16), env(safe-area-inset-left)); gap: var(--sp-8); }
 .room-header { height: 48px; flex-shrink: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-8); padding: 0 var(--sp-8); }
 .hdr-btn { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); background-color: var(--bg-surface); border: 1px solid var(--border-subtle); }
 .hdr-btn:hover { background-color: var(--bg-control); }
@@ -82,10 +82,10 @@ html, body { height: 100dvh; overflow: hidden; }
 @media (min-width: 1024px) { .room-view { grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 400px); grid-template-rows: minmax(0, 1fr); gap: var(--sp-16); } }
 .player-col { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .player-stage { position: relative; width: 100%; background: #000; border: 1px solid var(--border-subtle); border-radius: var(--r-md); overflow: hidden; display: flex; flex-direction: column; }
-@media (min-width: 1024px) { .player-stage { flex: 1; height: 100%; } .cft-video-area { flex: 1; min-height: 0; } } @media (max-width: 1023px) { .cft-video-area { aspect-ratio: 16 / 9; max-height: 44dvh; } }
-.cft-video-area { position: relative; display: flex; align-items: center; justify-content: center; background: #000; }
+@media (min-width: 1024px) { .player-stage { flex: 1; height: 100%; } .watchin-video-area { flex: 1; min-height: 0; } } @media (max-width: 1023px) { .watchin-video-area { aspect-ratio: 16 / 9; max-height: 44dvh; } }
+.watchin-video-area { position: relative; display: flex; align-items: center; justify-content: center; background: #000; }
 .video-poster { width: 100%; height: 100%; object-fit: contain; display: block; }
-.cft-player-controls-shell { container-type: inline-size; flex-shrink: 0; background: var(--bg-control); border-top: 1px solid var(--border-subtle); padding: 0 var(--sp-8); }
+.watchin-player-controls-shell { container-type: inline-size; flex-shrink: 0; background: var(--bg-control); border-top: 1px solid var(--border-subtle); padding: 0 var(--sp-8); }
 .player-controls { height: 52px; display: flex; align-items: center; flex-wrap: nowrap; gap: var(--sp-4); min-width: 0; }
 .ctrl-btn { width: 32px; height: 32px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); }
 .ctrl-btn:hover { background: var(--bg-overlay); }
@@ -98,7 +98,7 @@ html, body { height: 100dvh; overflow: hidden; }
 .progress-wrap:hover .progress-track { transform: scaleY(1.5); }
 .progress-wrap:hover .progress-thumb { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .progress-wrap:hover .progress-preview { opacity: 1; }
-.cft-range-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.watchin-range-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .time-display { flex-shrink: 0; display: inline-flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-12); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .time-dur { color: var(--text-secondary); }
 .volume-wrap { position: relative; flex-shrink: 0; display: flex; }
@@ -115,7 +115,7 @@ html, body { height: 100dvh; overflow: hidden; }
 @container (max-width: 459px) { .ctrl-secondary { display: none; } .more-wrap { display: flex; } }
 @container (max-width: 359px) { .time-sep, .time-dur { display: none; } }
 .chat-col { min-width: 0; min-height: 0; display: flex; flex-direction: column;  }
-.cft-chat-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--r-md); overflow: hidden; }
+.watchin-chat-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--r-md); overflow: hidden; }
 .chat-head { flex-shrink: 0; display: flex; align-items: baseline; justify-content: space-between; padding: var(--sp-12) var(--sp-16); border-bottom: 1px solid var(--border-subtle); }
 .chat-heading { font-size: var(--fs-16); line-height: var(--lh-16); font-weight: 600; }
 .chat-count { font-size: var(--fs-12); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
@@ -135,7 +135,7 @@ html, body { height: 100dvh; overflow: hidden; }
 </style>
 </head>
 <body>
-<main id="main" tabindex="-1" class="cft-canvas">
+<main id="main" tabindex="-1" class="watchin-canvas">
   <header class="room-header">
     <a href="01-home.html" class="hdr-btn" aria-label="Выйти" title="Выйти"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></a>
     <div class="hdr-title-wrap">
@@ -150,7 +150,7 @@ html, body { height: 100dvh; overflow: hidden; }
   <div data-testid="room-view" class="room-view">
     <div class="player-col">
       <div data-testid="player-stage" class="player-stage" role="group" aria-label="Плеер комнаты" tabindex="0">
-        <div class="cft-video-area">
+        <div class="watchin-video-area">
           <svg class="video-poster" viewBox="0 0 1280 720" role="img" aria-label="Кадр видео: Interstellar trailer">
             <rect width="1280" height="720" fill="#090708"/>
             <rect x="40" y="40" width="1200" height="640" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
@@ -160,7 +160,7 @@ html, body { height: 100dvh; overflow: hidden; }
             <text x="640" y="464" font-family="system-ui, sans-serif" font-size="16" fill="#a69a9d" text-anchor="middle">YouTube · 1080p</text>
           </svg>
         </div>
-        <div data-testid="player-controls-shell" class="cft-player-controls-shell">
+        <div data-testid="player-controls-shell" class="watchin-player-controls-shell">
           <div data-testid="player-controls" class="player-controls">
             <button type="button" class="ctrl-btn ctrl-secondary" aria-label="Назад 10с" title="Назад 10с"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
             <button type="button" class="ctrl-btn" aria-label="Пауза" title="Пауза"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
@@ -168,12 +168,12 @@ html, body { height: 100dvh; overflow: hidden; }
             <div class="progress-wrap" style="--val:43.2%; --hover-x:43.2%;">
               <div class="progress-track"><div class="progress-fill"></div><div class="progress-thumb"></div></div>
               <div class="progress-preview" aria-hidden="true">1:13</div>
-              <input type="range" class="cft-range cft-range-native" min="0" max="169" value="73" aria-label="Позиция" />
+              <input type="range" class="watchin-range watchin-range-native" min="0" max="169" value="73" aria-label="Позиция" />
             </div>
             <div class="time-display"><span>1:13</span><span class="time-sep" aria-hidden="true">/</span><span class="time-dur">2:49</span></div>
             <div class="volume-wrap">
               <button type="button" class="ctrl-btn js-vol-btn" aria-label="Выключить звук" title="Выключить звук"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
-              <div class="volume-popover" role="group" aria-label="Громкость"><input type="range" class="cft-range volume-slider-v" min="0" max="100" value="80" aria-label="Громкость" /></div>
+              <div class="volume-popover" role="group" aria-label="Громкость"><input type="range" class="watchin-range volume-slider-v" min="0" max="100" value="80" aria-label="Громкость" /></div>
             </div>
             <div class="more-wrap">
               <button type="button" class="ctrl-btn js-more-btn" aria-label="Ещё" title="Ещё"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
@@ -185,7 +185,7 @@ html, body { height: 100dvh; overflow: hidden; }
       </div>
     </div>
     <aside class="chat-col">
-      <section class="cft-chat-panel" aria-labelledby="chat-heading" data-testid="chat-panel">
+      <section class="watchin-chat-panel" aria-labelledby="chat-heading" data-testid="chat-panel">
         <header class="chat-head"><h2 id="chat-heading" class="chat-heading">Чат</h2><span class="chat-count">2 в комнате</span></header>
         <div class="chat-log" role="log" aria-live="polite" aria-relevant="additions" data-testid="chat-messages">
           <ul class="chat-list">
@@ -211,7 +211,7 @@ html, body { height: 100dvh; overflow: hidden; }
 (() => {
   const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   const wrap = document.querySelector('.progress-wrap');
-  const range = wrap && wrap.querySelector('.cft-range-native');
+  const range = wrap && wrap.querySelector('.watchin-range-native');
   const preview = wrap && wrap.querySelector('.progress-preview');
   if (wrap && range && preview) {
     range.addEventListener('input', () => wrap.style.setProperty('--val', (range.value / range.max) * 100 + '%'));

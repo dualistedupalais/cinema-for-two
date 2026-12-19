@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="dark" />
-<title>Новая комната — Cinema for Two</title>
+<title>Новая комната — Watchin</title>
 <style>
 @layer theme{:root,:host{--font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;--color-black:#000;--color-white:#fff;--spacing:.25rem;--container-md:28rem;--container-3xl:48rem;--text-xs:.75rem;--text-xs--line-height:calc(1 / .75);--text-sm:.875rem;--text-sm--line-height:calc(1.25 / .875);--text-base:1rem;--text-base--line-height:calc(1.5 / 1);--text-lg:1.125rem;--text-lg--line-height:calc(1.75 / 1.125);--text-xl:1.25rem;--text-xl--line-height:calc(1.75 / 1.25);--text-2xl:1.5rem;--text-2xl--line-height:calc(2 / 1.5);--text-3xl:1.875rem;--text-3xl--line-height:calc(2.25 / 1.875);--text-4xl:2.25rem;--text-4xl--line-height:calc(2.5 / 2.25);--text-5xl:3rem;--text-5xl--line-height:1;--font-weight-medium:500;--font-weight-semibold:600;--font-weight-bold:700;--font-weight-extrabold:800;--tracking-tight:-.025em;--tracking-normal:0em;--leading-snug:1.375;--leading-normal:1.5;--radius-md:calc(var(--radius) * .8);--animate-spin:spin 1s linear infinite;--blur-sm:8px;--blur-md:12px;--aspect-video:16 / 9;--default-transition-duration:.15s;--default-transition-timing-function:cubic-bezier(.4,0,.2,1);--default-font-family:"Inter Variable",sans-serif;--default-mono-font-family:var(--font-mono)}}
 @layer base{*,:after,:before,::backdrop{box-sizing:border-box;border:0 solid;margin:0;padding:0}
@@ -46,15 +46,15 @@ body{background-color:var(--background);color:var(--foreground);background-image
 body{min-height:100dvh;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);background-attachment:fixed}
 :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 ::selection{background:var(--primary);color:var(--primary-foreground)}}
-@layer components{.cft-canvas{min-height:100%}
-.cft-cta{background-image:linear-gradient(135deg,var(--brand-1),var(--brand-2) 55%,var(--brand-3));min-height:3.5rem;box-shadow:0 12px 32px var(--brand-2);border-radius:1rem}
-@supports (color:color-mix(in lab,red,red)){.cft-cta{box-shadow:0 12px 32px color-mix(in oklab,var(--brand-2) 45%,transparent)}}
-.cft-cta{transition-property:transform,box-shadow,filter,opacity,background-color,border-color;transition-duration:.15s;transition-timing-function:cubic-bezier(.2,0,0,1)}
-.cft-cta[aria-disabled=true]{cursor:not-allowed}
-.cft-source-card{border:1.5px solid var(--border);background:linear-gradient(135deg,var(--brand-3),var(--secondary));border-radius:1.5rem;flex-direction:column;gap:.25rem;padding:1.125rem 1.375rem;display:flex}
-@supports (color:color-mix(in lab,red,red)){.cft-source-card{background:linear-gradient(135deg,color-mix(in oklab,var(--brand-3) 55%,transparent),color-mix(in oklab,var(--secondary) 90%,transparent))}}
-.cft-source-card{text-align:left;cursor:pointer;transition-property:border-color,background-color,box-shadow,transform,opacity;transition-duration:.15s;transition-timing-function:cubic-bezier(.2,0,0,1)}
-.cft-source-card[aria-pressed=true]{border-color:var(--brand-1)}}
+@layer components{.watchin-canvas{min-height:100%}
+.watchin-cta{background-image:linear-gradient(135deg,var(--brand-1),var(--brand-2) 55%,var(--brand-3));min-height:3.5rem;box-shadow:0 12px 32px var(--brand-2);border-radius:1rem}
+@supports (color:color-mix(in lab,red,red)){.watchin-cta{box-shadow:0 12px 32px color-mix(in oklab,var(--brand-2) 45%,transparent)}}
+.watchin-cta{transition-property:transform,box-shadow,filter,opacity,background-color,border-color;transition-duration:.15s;transition-timing-function:cubic-bezier(.2,0,0,1)}
+.watchin-cta[aria-disabled=true]{cursor:not-allowed}
+.watchin-source-card{border:1.5px solid var(--border);background:linear-gradient(135deg,var(--brand-3),var(--secondary));border-radius:1.5rem;flex-direction:column;gap:.25rem;padding:1.125rem 1.375rem;display:flex}
+@supports (color:color-mix(in lab,red,red)){.watchin-source-card{background:linear-gradient(135deg,color-mix(in oklab,var(--brand-3) 55%,transparent),color-mix(in oklab,var(--secondary) 90%,transparent))}}
+.watchin-source-card{text-align:left;cursor:pointer;transition-property:border-color,background-color,box-shadow,transform,opacity;transition-duration:.15s;transition-timing-function:cubic-bezier(.2,0,0,1)}
+.watchin-source-card[aria-pressed=true]{border-color:var(--brand-1)}}
 @layer utilities{.mx-auto{margin-inline:auto}
 .mt-auto{margin-top:auto}
 .flex{display:flex}
@@ -214,7 +214,7 @@ body{min-height:100dvh}}
 <body>
 
 <div class="snap-note">design-snapshot: 04-new-room.html</div>
-<main id="main" tabindex="-1" class="cft-canvas flex min-h-dvh w-full flex-col gap-6 px-6 pt-7 [padding-bottom:max(2rem,env(safe-area-inset-bottom))] pb-8">
+<main id="main" tabindex="-1" class="watchin-canvas flex min-h-dvh w-full flex-col gap-6 px-6 pt-7 [padding-bottom:max(2rem,env(safe-area-inset-bottom))] pb-8">
   <div class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 sm:max-w-[1040px]">
     <header class="grid grid-cols-[44px_1fr_44px] items-center gap-3 sm:px-2">
       <a href="01-home.html" class="inline-flex items-center justify-center size-10 rounded-full bg-secondary text-foreground hover:bg-secondary/80" aria-label="Закрыть"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a>
@@ -223,20 +223,20 @@ body{min-height:100dvh}}
     <form class="flex flex-1 flex-col gap-6" novalidate onsubmit="return false;">
       <h2 class="text-3xl font-extrabold tracking-[-0.03em] sm:text-4xl">Источник видео</h2>
       <div class="grid gap-3 sm:h-[220px] sm:grid-cols-3 sm:gap-6">
-        <button type="button" class="cft-source-card sm:h-[220px]" data-testid="source-youtube">
+        <button type="button" class="watchin-source-card sm:h-[220px]" data-testid="source-youtube">
           <span class="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">YouTube</span>
           <span class="text-sm text-brand-tint sm:text-base">Видео и трансляции</span>
         </button>
-        <button type="button" class="cft-source-card sm:h-[220px]" data-testid="source-vk">
+        <button type="button" class="watchin-source-card sm:h-[220px]" data-testid="source-vk">
           <span class="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">VK Видео</span>
           <span class="text-sm text-brand-tint sm:text-base">Открыть по ссылке</span>
         </button>
-        <button type="button" class="cft-source-card sm:h-[220px]" aria-pressed="true" style="border-color: color-mix(in oklab, var(--brand-1) 70%, white 10%); box-shadow: 0 0 0 1px color-mix(in oklab, var(--brand-1) 40%, transparent), 0 14px 30px rgba(0,0,0,.35);">
+        <button type="button" class="watchin-source-card sm:h-[220px]" aria-pressed="true" style="border-color: color-mix(in oklab, var(--brand-1) 70%, white 10%); box-shadow: 0 0 0 1px color-mix(in oklab, var(--brand-1) 40%, transparent), 0 14px 30px rgba(0,0,0,.35);">
           <span class="text-2xl font-extrabold tracking-[-0.02em] sm:text-3xl">Загрузить файл</span>
           <span class="min-w-0 truncate text-sm text-brand-tint sm:text-base">Файл выбран: interstellar-trailer.mp4</span>
         </button>
       </div>
-      <button type="submit" class="cft-cta mt-auto h-14 w-full text-base font-bold sm:w-[360px] sm:self-center inline-flex items-center justify-center gap-2 text-primary-foreground">Создать комнату</button>
+      <button type="submit" class="watchin-cta mt-auto h-14 w-full text-base font-bold sm:w-[360px] sm:self-center inline-flex items-center justify-center gap-2 text-primary-foreground">Создать комнату</button>
     </form>
   </div>
 </main>

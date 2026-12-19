@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="dark" />
-<title>Модальные окна — Cinema for Two</title>
+<title>Модальные окна — Watchin</title>
 <style>
 :root {
   /* Поверхности: 4 ступени с тёплым винным подтоном */
@@ -65,7 +65,7 @@ ul { list-style: none; }
 
 html, body { min-height: 100dvh; }
 
-.cft-canvas { height: 100%; padding: var(--sp-24) var(--sp-16); opacity: 0.35; pointer-events: none; user-select: none; }
+.watchin-canvas { height: 100%; padding: var(--sp-24) var(--sp-16); opacity: 0.35; pointer-events: none; user-select: none; }
 .bg-preview { max-width: 1200px; margin: 0 auto; padding: var(--sp-24); background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--r-md); }
 .bg-preview h1 { font-size: var(--fs-20); font-weight: 600; } .bg-preview p { margin-top: var(--sp-8); color: var(--text-secondary); }
 .modal-layer { position: fixed; inset: 0; z-index: 50; background: rgba(11, 9, 10, 0.72); overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: var(--sp-24); padding: var(--sp-16); }
@@ -82,7 +82,7 @@ html, body { min-height: 100dvh; }
 </style>
 </head>
 <body>
-<main class="cft-canvas" aria-hidden="true"><div class="bg-preview"><h1>Interstellar — Official Trailer</h1><p>Фон: страница комнаты</p></div></main>
+<main class="watchin-canvas" aria-hidden="true"><div class="bg-preview"><h1>Interstellar — Official Trailer</h1><p>Фон: страница комнаты</p></div></main>
 <div class="modal-layer">
   <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="close-title"><div class="modal-body"><h2 id="close-title" class="modal-title">Завершить комнату</h2><p class="modal-desc">Комната закроется для обоих участников. Продолжить?</p></div><div class="modal-actions"><button type="button" class="btn btn-secondary">Отмена</button><button type="button" class="btn btn-accent">Завершить</button></div></div>
   <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="transfer-title"><div class="modal-body"><h2 id="transfer-title" class="modal-title">Передать управление</h2><p class="modal-desc">Передать управление комнатой этому участнику?</p><p class="modal-target">Мария</p></div><div class="modal-actions"><button type="button" class="btn btn-secondary">Отмена</button><button type="button" class="btn btn-accent">Передать</button></div></div>

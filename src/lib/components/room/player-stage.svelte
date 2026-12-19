@@ -231,8 +231,8 @@
 	data-fullscreen={fullscreen.active}
 	data-chat-open={chatOpen}
 	data-docked={docked}
-	class="relative flex w-full flex-col overflow-hidden rounded-[20px] border border-border bg-black lg:rounded-[28px]"
-	class:aspect-video={!docked}
+	class="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-[10px] border border-border bg-black"
+	class:aspect-video={!docked && !fullscreen.active}
 	class:watchin-pseudo-fullscreen={fullscreen.pseudo}
 	role="group"
 	aria-label={ru.player.stageLabel}
@@ -247,8 +247,8 @@
 			<div
 				class="watchin-video-area relative w-full overflow-hidden"
 				class:aspect-video={docked}
-				class:min-h-0={!docked}
-				class:flex-1={!docked}
+				class:min-h-0={!docked || fullscreen.active}
+				class:flex-1={!docked || fullscreen.active}
 			>
 				<!-- The adapter mounts itself here; no URL is ever written into this element. -->
 				<div

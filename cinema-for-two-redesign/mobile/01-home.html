@@ -91,7 +91,7 @@ ul { list-style: none; }
 
 .svg-icon { width: 18px; height: 18px; display: block; flex-shrink: 0; }
 
-.cft-canvas {
+.watchin-canvas {
   position: relative;
   min-height: 100%;
   display: flex;
@@ -110,7 +110,7 @@ ul { list-style: none; }
     var(--bg);
 }
 
-.cft-canvas::before {
+.watchin-canvas::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -160,7 +160,7 @@ ul { list-style: none; }
   pointer-events: none;
 }
 
-.cft-logo {
+.watchin-logo {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -170,7 +170,7 @@ ul { list-style: none; }
   transition: transform 280ms var(--ease), filter 280ms var(--ease);
 }
 
-.home-head:hover .cft-logo {
+.home-head:hover .watchin-logo {
   transform: translateY(-2px) scale(1.02);
   filter: drop-shadow(0 12px 26px rgba(196, 90, 114, 0.42));
 }
@@ -237,7 +237,7 @@ ul { list-style: none; }
   user-select: none;
 }
 
-.cft-input {
+.watchin-input {
   width: 100%;
   min-width: 0;
   height: 100%;
@@ -248,9 +248,9 @@ ul { list-style: none; }
   font-weight: 500;
   outline: none;
 }
-.cft-input::placeholder { color: var(--text-muted); font-weight: 400; }
+.watchin-input::placeholder { color: var(--text-muted); font-weight: 400; }
 
-.cft-cta {
+.watchin-cta {
   position: relative;
   overflow: hidden;
   display: inline-flex;
@@ -265,7 +265,7 @@ ul { list-style: none; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 10px 26px rgba(155, 44, 69, 0.38);
   transition: transform 180ms var(--ease), box-shadow 180ms var(--ease), filter 180ms var(--ease);
 }
-.cft-cta::after {
+.watchin-cta::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -274,9 +274,9 @@ ul { list-style: none; }
   transition: transform 520ms var(--ease);
   pointer-events: none;
 }
-.cft-cta:hover { transform: translateY(-1px); filter: brightness(1.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 14px 30px rgba(155, 44, 69, 0.48); }
-.cft-cta:hover::after { transform: translateX(120%); }
-.cft-cta:active { transform: translateY(0); filter: brightness(0.96); }
+.watchin-cta:hover { transform: translateY(-1px); filter: brightness(1.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 14px 30px rgba(155, 44, 69, 0.48); }
+.watchin-cta:hover::after { transform: translateX(120%); }
+.watchin-cta:active { transform: translateY(0); filter: brightness(0.96); }
 
 .create-btn { width: 100%; height: 46px; padding: 0 16px; }
 
@@ -355,7 +355,7 @@ ul { list-style: none; }
 
 .recent-list { padding: 8px; display: flex; flex-direction: column; gap: 5px; }
 
-.cft-surface {
+.watchin-surface {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -365,8 +365,8 @@ ul { list-style: none; }
   background: rgba(255, 255, 255, 0.015);
   transition: background-color 180ms var(--ease), border-color 180ms var(--ease);
 }
-.cft-surface:hover { background: rgba(155, 44, 69, 0.09); border-color: rgba(233, 184, 195, 0.14); }
-.cft-surface--active {
+.watchin-surface:hover { background: rgba(155, 44, 69, 0.09); border-color: rgba(233, 184, 195, 0.14); }
+.watchin-surface--active {
   background: linear-gradient(125deg, rgba(155, 44, 69, 0.15) 0%, rgba(28, 22, 25, 0.65) 100%);
   border-color: rgba(196, 90, 114, 0.22);
 }
@@ -388,7 +388,7 @@ ul { list-style: none; }
   overflow: hidden;
   transition: transform 200ms var(--ease), border-color 200ms var(--ease);
 }
-.cft-surface:hover .room-thumb { border-color: rgba(196, 90, 114, 0.45); transform: scale(1.03); }
+.watchin-surface:hover .room-thumb { border-color: rgba(196, 90, 114, 0.45); transform: scale(1.03); }
 
 .room-thumb--live::after {
   content: "";
@@ -448,12 +448,12 @@ ul { list-style: none; }
 </style>
 </head>
 <body>
-<main id="main" tabindex="-1" class="cft-canvas">
+<main id="main" tabindex="-1" class="watchin-canvas">
   <div class="stage-wrap">
 
     <header class="home-head">
       <div class="logo-halo">
-        <span class="cft-logo" aria-hidden="true">
+        <span class="watchin-logo" aria-hidden="true">
           <svg class="brand-mark" viewBox="0 0 120 100" fill="currentColor">
             <path d="M3.0 40.4 C1.4 40.2 0.8 39.0 1.0 37.2 C2.2 24.0 6.8 11.5 13.0 3.8 C15.6 0.6 19.6 0.4 23.0 2.8 C31.5 8.8 39.8 16.5 46.2 24.5 C47.2 25.8 47.0 27.4 45.6 28.2 L39.2 31.8 C37.8 32.6 36.4 32.3 35.3 31.1 C30.2 25.5 25.2 20.8 21.2 17.6 C19.5 16.2 18.2 16.4 17.4 18.4 C14.6 24.8 13.5 32.0 13.0 39.0 C12.8 40.4 11.9 41.2 10.3 41.0 L3.0 40.4 Z" />
             <path d="M117.0 40.4 C118.6 40.2 119.2 39.0 119.0 37.2 C117.8 24.0 113.2 11.5 107.0 3.8 C104.4 0.6 100.4 0.4 97.0 2.8 C88.5 8.8 80.2 16.5 73.8 24.5 C72.8 25.8 73.0 27.4 74.4 28.2 L80.8 31.8 C82.2 32.6 83.6 32.3 84.7 31.1 C89.8 25.5 94.8 20.8 98.8 17.6 C100.5 16.2 101.8 16.4 102.6 18.4 C105.4 24.8 106.5 32.0 107.0 39.0 C107.2 40.4 108.1 41.2 109.7 41.0 L117.0 40.4 Z" />
@@ -486,7 +486,7 @@ ul { list-style: none; }
             <span class="nick-badge" id="nick-badge" aria-hidden="true">А</span>
             <input
               id="home-nickname"
-              class="cft-input"
+              class="watchin-input"
               value="Алексей"
               autocomplete="nickname"
               maxlength="32"
@@ -497,7 +497,7 @@ ul { list-style: none; }
 
         <a
           href="04-new-room.html"
-          class="cft-cta create-btn"
+          class="watchin-cta create-btn"
           aria-label="Создать комнату"
           title="Создать комнату"
         >
@@ -523,7 +523,7 @@ ul { list-style: none; }
             <button
               type="submit"
               id="join-submit"
-              class="cft-cta join-submit"
+              class="watchin-cta join-submit"
               aria-label="Войти"
               title="Войти"
             >
@@ -544,7 +544,7 @@ ul { list-style: none; }
         </header>
 
         <div class="recent-list" id="recent-list">
-          <div class="cft-surface cft-surface--active">
+          <div class="watchin-surface watchin-surface--active">
             <a class="room-link" href="02-room.html">
               <div class="room-thumb room-thumb--live" aria-hidden="true">
                 <svg class="svg-icon" viewBox="0 0 24 24" fill="currentColor">
@@ -568,7 +568,7 @@ ul { list-style: none; }
             </button>
           </div>
 
-          <div class="cft-surface">
+          <div class="watchin-surface">
             <a class="room-link" href="02-room.html">
               <div class="room-thumb" aria-hidden="true">
                 <svg class="svg-icon" viewBox="0 0 24 24" fill="currentColor">
@@ -587,7 +587,7 @@ ul { list-style: none; }
             </button>
           </div>
 
-          <div class="cft-surface">
+          <div class="watchin-surface">
             <a class="room-link" href="02-room.html">
               <div class="room-thumb" aria-hidden="true">
                 <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -642,16 +642,16 @@ ul { list-style: none; }
   const list = document.getElementById('recent-list');
   const count = document.getElementById('recent-count');
   const updateCount = () => {
-    const rows = list.querySelectorAll('.cft-surface');
+    const rows = list.querySelectorAll('.watchin-surface');
     count.textContent = String(rows.length).padStart(2, '0');
     if (rows.length === 0) {
-      list.innerHTML = '<div class="recent-empty"><p>Здесь появятся ваши комнаты.</p><a href="04-new-room.html" class="cft-cta" style="height:40px;padding:0 16px;">Создать комнату</a></div>';
+      list.innerHTML = '<div class="recent-empty"><p>Здесь появятся ваши комнаты.</p><a href="04-new-room.html" class="watchin-cta" style="height:40px;padding:0 16px;">Создать комнату</a></div>';
     }
   };
   list.addEventListener('click', e => {
     const btn = e.target.closest('.js-remove-room');
     if (!btn) return;
-    btn.closest('.cft-surface')?.remove();
+    btn.closest('.watchin-surface')?.remove();
     updateCount();
   });
 })();

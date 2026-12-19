@@ -240,7 +240,10 @@ describe('tab lock', () => {
 
 	it('expires the storage lock after ten seconds without a heartbeat', async () => {
 		const storage = memoryStorage();
-		storage.setItem(`watchin:room:${TOKEN}:tab`, JSON.stringify({ tabId: 'crashed', ts: Date.now() }));
+		storage.setItem(
+			`watchin:room:${TOKEN}:tab`,
+			JSON.stringify({ tabId: 'crashed', ts: Date.now() })
+		);
 
 		const lock = storageLock(storage);
 		await claimWithProbe(lock);

@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="dark" />
-<title>Полноэкранный плеер + чат (desktop) — Cinema for Two</title>
+<title>Полноэкранный плеер + чат (desktop) — Watchin</title>
 <style>
 :root {
   /* Поверхности: 4 ступени с тёплым винным подтоном */
@@ -118,7 +118,7 @@ ul { list-style: none; }
   background-color: #000000;
 }
 
-.cft-video-area {
+.watchin-video-area {
   position: relative;
   flex: 1;
   min-height: 0;
@@ -171,7 +171,7 @@ ul { list-style: none; }
 }
 
 /* Панель плеера: одна строка 52px, без переноса */
-.cft-player-controls-shell {
+.watchin-player-controls-shell {
   container-type: inline-size;
   flex-shrink: 0;
   background-color: var(--bg-control);
@@ -205,7 +205,7 @@ ul { list-style: none; }
 @media (pointer: coarse) {
   .ctrl-btn { width: 44px; height: 44px; }
   .player-controls { gap: var(--sp-4); }
-  .cft-player-controls-shell { padding-inline: var(--sp-8); }
+  .watchin-player-controls-shell { padding-inline: var(--sp-8); }
 }
 
 /* Прогресс: утолщение + thumb + превью времени при hover */
@@ -275,7 +275,7 @@ ul { list-style: none; }
 .progress-wrap:focus-within .progress-thumb { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .progress-wrap:hover .progress-preview { opacity: 1; }
 
-.cft-range-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.watchin-range-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
 .time-display {
   flex-shrink: 0;
@@ -378,7 +378,7 @@ ul { list-style: none; }
 }
 
 /* Боковая панель чата в полноэкранном режиме: без карточек в карточках и без градиента */
-.cft-fullscreen-chat {
+.watchin-fullscreen-chat {
   display: none;
   min-height: 0;
   width: clamp(320px, 26vw, 400px);
@@ -388,12 +388,12 @@ ul { list-style: none; }
 }
 
 @media (min-width: 1024px) {
-  .cft-fullscreen-chat { display: flex; flex-direction: column; }
+  .watchin-fullscreen-chat { display: flex; flex-direction: column; }
 }
 
 /* Адаптация, если экран < 1024px с открытым чатом */
 @media (max-width: 1023px) {
-  .cft-fullscreen-chat {
+  .watchin-fullscreen-chat {
     display: flex;
     flex-direction: column;
     position: absolute;
@@ -409,7 +409,7 @@ ul { list-style: none; }
   }
 }
 
-.cft-chat-panel {
+.watchin-chat-panel {
   height: 100%;
   min-height: 0;
   display: flex;
@@ -507,7 +507,7 @@ ul { list-style: none; }
   <div data-testid="player-stage" data-fullscreen="true" data-chat-open="true" class="player-stage" role="group" aria-label="Плеер комнаты" tabindex="0">
     <div class="stage-layout">
       <div class="stage-main">
-        <div class="cft-video-area">
+        <div class="watchin-video-area">
           <svg class="video-poster" viewBox="0 0 1280 720" role="img" aria-label="Кадр видео: Interstellar trailer">
             <rect width="1280" height="720" fill="#090708"/>
             <rect x="40" y="40" width="1200" height="640" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
@@ -526,7 +526,7 @@ ul { list-style: none; }
           </div>
         </div>
 
-        <div class="cft-player-controls-shell">
+        <div class="watchin-player-controls-shell">
           <div data-testid="player-controls" class="player-controls">
             <button type="button" class="ctrl-btn ctrl-secondary" aria-label="Назад 10с" title="Назад 10с">
               <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -552,7 +552,7 @@ ul { list-style: none; }
                 <div class="progress-thumb"></div>
               </div>
               <div class="progress-preview" aria-hidden="true">1:13</div>
-              <input type="range" class="cft-range cft-range-native" min="0" max="169" value="73" aria-label="Позиция" />
+              <input type="range" class="watchin-range watchin-range-native" min="0" max="169" value="73" aria-label="Позиция" />
             </div>
 
             <div class="time-display">
@@ -568,7 +568,7 @@ ul { list-style: none; }
                 </svg>
               </button>
               <div class="volume-popover" role="group" aria-label="Громкость">
-                <input type="range" class="cft-range volume-slider-v" min="0" max="100" value="80" aria-label="Громкость" />
+                <input type="range" class="watchin-range volume-slider-v" min="0" max="100" value="80" aria-label="Громкость" />
               </div>
             </div>
 
@@ -593,8 +593,8 @@ ul { list-style: none; }
         </div>
       </div>
 
-      <aside class="cft-fullscreen-chat" data-testid="fullscreen-chat-panel">
-        <section class="cft-chat-panel" aria-labelledby="chat-heading-fs" data-testid="chat-panel">
+      <aside class="watchin-fullscreen-chat" data-testid="fullscreen-chat-panel">
+        <section class="watchin-chat-panel" aria-labelledby="chat-heading-fs" data-testid="chat-panel">
           <header class="chat-head">
             <h2 id="chat-heading-fs" class="chat-heading">Чат</h2>
             <span class="chat-count">2 в комнате</span>
@@ -649,7 +649,7 @@ ul { list-style: none; }
 (() => {
   const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const wrap = document.querySelector('.progress-wrap');
-  const range = wrap?.querySelector('.cft-range-native');
+  const range = wrap?.querySelector('.watchin-range-native');
   const preview = wrap?.querySelector('.progress-preview');
   if (wrap && range && preview) {
     range.addEventListener('input', () => wrap.style.setProperty('--val', `${(range.value / range.max) * 100}%`));

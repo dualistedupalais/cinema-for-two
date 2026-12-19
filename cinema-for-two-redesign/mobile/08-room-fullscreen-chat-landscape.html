@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="dark" />
-<title>Полноэкранный плеер + чат (mobile landscape) — Cinema for Two</title>
+<title>Полноэкранный плеер + чат (mobile landscape) — Watchin</title>
 <style>
 :root {
   /* Поверхности */
@@ -101,7 +101,7 @@ ul { list-style: none; }
   background-color: #000000;
 }
 
-.cft-video-area {
+.watchin-video-area {
   position: relative;
   flex: 1;
   min-height: 0;
@@ -141,7 +141,7 @@ ul { list-style: none; }
 }
 .chat-toggle-btn:active { background-color: var(--bg-surface); }
 
-.cft-player-controls-shell {
+.watchin-player-controls-shell {
   container-type: inline-size;
   flex-shrink: 0;
   background-color: var(--bg-control);
@@ -182,7 +182,7 @@ ul { list-style: none; }
 .progress-track { position: relative; width: 100%; height: 4px; background-color: rgba(255, 255, 255, 0.16); border-radius: 2px; pointer-events: none; }
 .progress-fill { position: absolute; inset: 0 auto 0 0; width: var(--val, 43.2%); background-color: var(--accent-mark); border-radius: 2px; }
 .progress-thumb { position: absolute; top: 50%; left: var(--val, 43.2%); width: 12px; height: 12px; border-radius: 50%; background-color: var(--text-primary); transform: translate(-50%, -50%); pointer-events: none; }
-.cft-range-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.watchin-range-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
 .time-display {
   flex-shrink: 0;
@@ -237,7 +237,7 @@ ul { list-style: none; }
   overflow: hidden;
 }
 
-.cft-chat-panel { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.watchin-chat-panel { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 
 .chat-head {
   flex-shrink: 0;
@@ -322,7 +322,7 @@ ul { list-style: none; }
 <body>
 <div class="fs-root">
   <div data-testid="player-stage" data-fullscreen="true" data-chat-open="true" class="player-stage" role="group" aria-label="Плеер комнаты" tabindex="0">
-    <div class="cft-video-area">
+    <div class="watchin-video-area">
       <!-- Кадр 16:9 с видимой композицией по всей ширине (включая левый край и область за чатом) -->
       <svg class="video-poster" viewBox="0 0 1280 720" role="img" aria-label="Кадр видео: Interstellar trailer">
         <rect width="1280" height="720" fill="#161114"/>
@@ -350,7 +350,7 @@ ul { list-style: none; }
     </div>
 
     <aside class="fs-mobile-chat" data-testid="fullscreen-chat-panel-mobile">
-      <section class="cft-chat-panel" aria-labelledby="chat-heading-fs" data-testid="chat-panel">
+      <section class="watchin-chat-panel" aria-labelledby="chat-heading-fs" data-testid="chat-panel">
         <header class="chat-head">
           <div class="chat-head-info">
             <h2 id="chat-heading-fs" class="chat-heading">Чат</h2>
@@ -398,7 +398,7 @@ ul { list-style: none; }
       </section>
     </aside>
 
-    <div class="cft-player-controls-shell">
+    <div class="watchin-player-controls-shell">
       <div data-testid="player-controls" class="player-controls">
         <button type="button" class="ctrl-btn ctrl-secondary" aria-label="Назад 10с" title="Назад 10с">
           <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -420,7 +420,7 @@ ul { list-style: none; }
 
         <div class="progress-wrap" style="--val:43.2%;">
           <div class="progress-track"><div class="progress-fill"></div><div class="progress-thumb"></div></div>
-          <input type="range" class="cft-range cft-range-native" min="0" max="169" value="73" aria-label="Позиция" />
+          <input type="range" class="watchin-range watchin-range-native" min="0" max="169" value="73" aria-label="Позиция" />
         </div>
 
         <div class="time-display">
@@ -465,7 +465,7 @@ ul { list-style: none; }
     });
   });
   const wrap = document.querySelector('.progress-wrap');
-  const range = wrap?.querySelector('.cft-range-native');
+  const range = wrap?.querySelector('.watchin-range-native');
   range?.addEventListener('input', () => wrap.style.setProperty('--val', `${(range.value / range.max) * 100}%`));
   const moreBtn = document.querySelector('.js-more-btn');
   const moreWrap = document.querySelector('.more-wrap');

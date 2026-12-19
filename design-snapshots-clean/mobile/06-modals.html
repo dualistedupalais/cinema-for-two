@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="dark" />
-<title>Mobile — Модальные окна — Cinema for Two</title>
+<title>Mobile — Модальные окна — Watchin</title>
 <style>
 @layer theme{:root,:host{--font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;--color-black:#000;--color-white:#fff;--spacing:.25rem;--container-md:28rem;--container-3xl:48rem;--text-xs:.75rem;--text-xs--line-height:calc(1 / .75);--text-sm:.875rem;--text-sm--line-height:calc(1.25 / .875);--text-base:1rem;--text-base--line-height:calc(1.5 / 1);--text-lg:1.125rem;--text-lg--line-height:calc(1.75 / 1.125);--text-xl:1.25rem;--text-xl--line-height:calc(1.75 / 1.25);--text-2xl:1.5rem;--text-2xl--line-height:calc(2 / 1.5);--text-3xl:1.875rem;--text-3xl--line-height:calc(2.25 / 1.875);--text-4xl:2.25rem;--text-4xl--line-height:calc(2.5 / 2.25);--text-5xl:3rem;--text-5xl--line-height:1;--font-weight-medium:500;--font-weight-semibold:600;--font-weight-bold:700;--font-weight-extrabold:800;--tracking-tight:-.025em;--tracking-normal:0em;--leading-snug:1.375;--leading-normal:1.5;--radius-md:calc(var(--radius) * .8);--animate-spin:spin 1s linear infinite;--blur-sm:8px;--blur-md:12px;--aspect-video:16 / 9;--default-transition-duration:.15s;--default-transition-timing-function:cubic-bezier(.4,0,.2,1);--default-font-family:"Inter Variable",sans-serif;--default-mono-font-family:var(--font-mono)}}
 @layer base{*,:after,:before,::backdrop{box-sizing:border-box;border:0 solid;margin:0;padding:0}
@@ -44,7 +44,7 @@ body{background-color:var(--background);color:var(--foreground);background-image
 body{min-height:100dvh;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);background-attachment:fixed}
 :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 ::selection{background:var(--primary);color:var(--primary-foreground)}}
-@layer components{.cft-canvas{min-height:100%}}
+@layer components{.watchin-canvas{min-height:100%}}
 @layer utilities{.pointer-events-none{pointer-events:none}
 .fixed{position:fixed}
 .inset-0{inset:0}
@@ -214,7 +214,7 @@ body{max-width:390px;margin:20px auto;min-height:844px;border:1px solid #3a3135;
 <body>
 
 <div class="snap-note">design-snapshot: 06-modals.mobile.html (mobile 390px) (модальные окна подтверждения)</div>
-<main class="cft-canvas mx-auto flex min-h-dvh w-full flex-col gap-3 px-5 pt-8 pb-8 lg:px-24 max-w-[1440px] opacity-40 pointer-events-none select-none">
+<main class="watchin-canvas mx-auto flex min-h-dvh w-full flex-col gap-3 px-5 pt-8 pb-8 lg:px-24 max-w-[1440px] opacity-40 pointer-events-none select-none">
   <div class="rounded-[28px] border border-border bg-card p-8">
     <h1 class="text-2xl font-bold">Interstellar — Official Trailer</h1>
     <p class="mt-2 text-muted-foreground">Фон: страница комнаты (затемнена для показа модалок)</p>

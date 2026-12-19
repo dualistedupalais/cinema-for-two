@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="dark" />
-<title>Меню комнаты — Cinema for Two</title>
+<title>Меню комнаты — Watchin</title>
 <style>
 :root {
   /* Поверхности: 4 ступени с тёплым винным подтоном */
@@ -65,15 +65,15 @@ ul { list-style: none; }
 
 html, body { height: 100dvh; overflow: hidden; }
 
-.cft-canvas { height: 100%; display: flex; flex-direction: column; padding: var(--sp-8); gap: var(--sp-8); }
+.watchin-canvas { height: 100%; display: flex; flex-direction: column; padding: var(--sp-8); gap: var(--sp-8); }
 .room-header { height: 48px; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: var(--sp-8); }
 .hdr-btn { width: 40px; height: 40px; border-radius: var(--r-sm); background: var(--bg-surface); border: 1px solid var(--border-subtle); }
 .hdr-title { font-size: var(--fs-16); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hdr-meta { font-size: var(--fs-12); color: var(--text-secondary); }
 .player-stage { width: 100%; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--border-subtle); border-radius: var(--r-md); }
 .sheet-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(11, 9, 10, 0.72); }
-.cft-panel { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; max-height: 78%; background: var(--bg-overlay); border-top: 1px solid var(--border-subtle); border-radius: var(--r-md) var(--r-md) 0 0; box-shadow: var(--shadow-overlay); display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
-@media (min-width: 768px) { .cft-panel { top: 0; left: auto; right: 0; bottom: 0; width: min(420px, 100vw); max-height: 100dvh; border-top: 0; border-left: 1px solid var(--border-subtle); border-radius: 0; } }
+.watchin-panel { position: fixed; z-index: 50; left: 0; right: 0; bottom: 0; max-height: 78%; background: var(--bg-overlay); border-top: 1px solid var(--border-subtle); border-radius: var(--r-md) var(--r-md) 0 0; box-shadow: var(--shadow-overlay); display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
+@media (min-width: 768px) { .watchin-panel { top: 0; left: auto; right: 0; bottom: 0; width: min(420px, 100vw); max-height: 100dvh; border-top: 0; border-left: 1px solid var(--border-subtle); border-radius: 0; } }
 .panel-head { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: var(--sp-16); border-bottom: 1px solid var(--border-subtle); }
 .panel-title { font-size: var(--fs-20); line-height: var(--lh-20); font-weight: 600; }
 .panel-close { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); color: var(--text-secondary); }
@@ -101,12 +101,12 @@ html, body { height: 100dvh; overflow: hidden; }
 </style>
 </head>
 <body>
-<main id="main" tabindex="-1" class="cft-canvas" aria-hidden="true">
+<main id="main" tabindex="-1" class="watchin-canvas" aria-hidden="true">
   <header class="room-header"><span class="hdr-btn"></span><div><h1 class="hdr-title">Interstellar — Official Trailer</h1><p class="hdr-meta">YouTube · 2 · Синхрон</p></div><span class="hdr-btn"></span></header>
   <div class="player-stage"></div>
 </main>
 <button type="button" class="sheet-backdrop" aria-label="Закрыть" title="Закрыть"></button>
-<div class="cft-panel" role="dialog" aria-modal="true" aria-labelledby="room-panel-heading">
+<div class="watchin-panel" role="dialog" aria-modal="true" aria-labelledby="room-panel-heading">
   <header class="panel-head"><h2 id="room-panel-heading" tabindex="-1" class="panel-title">Меню комнаты</h2><a href="02-room.html" class="panel-close" aria-label="Закрыть" title="Закрыть"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a></header>
   <div class="panel-body">
     <section class="sec-block"><h3 class="sec-title">Участники</h3><ul class="flat-list" data-testid="room-members">

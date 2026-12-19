@@ -99,57 +99,47 @@
 </script>
 
 <section
-	class="watchin-chat-panel flex min-h-0 flex-1 flex-col gap-2 rounded-[28px] border border-border p-3"
+	class="watchin-chat-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-border bg-card"
 	aria-labelledby={headingId}
 	data-testid="chat-panel"
 >
-	<header class="flex shrink-0 items-center justify-between px-1 py-1">
-		<div>
-			<h2 id={headingId} class="text-xl font-extrabold tracking-tight">
-				{ru.room.chat.heading}
-			</h2>
-			<p class="mt-0.5 text-xs text-muted-foreground">
-				{count}
-				{ru.room.inRoom}
-			</p>
-		</div>
+	<header class="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
+		<h2 id={headingId} class="text-base font-semibold">{ru.room.chat.heading}</h2>
+		<span class="text-xs text-muted-foreground tabular-nums">{count} {ru.room.inRoom}</span>
 		{#if onClose}
 			<Button
 				type="button"
-				size="icon-lg"
-				variant="secondary"
-				class="rounded-full"
+				size="icon"
+				variant="ghost"
+				class="ml-2 size-8 rounded-[6px]"
 				aria-label={ru.room.close}
 				onclick={onClose}
 			>
-				<X />
+				<X class="size-4" />
 			</Button>
 		{/if}
 	</header>
 	<ScrollArea
 		bind:viewportRef={listEl}
-		class="h-56 rounded-xl border border-border sm:h-64 lg:h-auto lg:min-h-24 lg:flex-1"
+		class="h-56 sm:h-64 lg:h-auto lg:min-h-0 lg:flex-1"
 		role="log"
 		aria-live={announces ? 'polite' : 'off'}
 		aria-relevant="additions"
 		data-testid="chat-messages"
 	>
-		<div class="flex min-h-full flex-col justify-end gap-2 p-3">
+		<div class="flex min-h-full flex-col justify-end gap-3 p-4">
 			{#if chat.entries.length === 0}
 				<div
-					class="mx-auto rounded-xl bg-secondary px-3 py-2 text-[13px] text-muted-foreground"
+					class="mx-auto py-2 text-center text-xs text-muted-foreground"
 					data-testid="chat-empty"
 				>
 					{ru.room.chat.empty}
 				</div>
 			{:else}
-				<ul class="space-y-2">
+				<ul class="space-y-3">
 					{#each chat.entries as entry (entry.id)}
 						{#if entry.kind === 'system'}
-							<li
-								class="mx-auto rounded-xl bg-secondary px-3 py-2 text-center text-[13px] text-muted-foreground"
-								data-testid="chat-system"
-							>
+							<li class="text-center text-xs text-muted-foreground" data-testid="chat-system">
 								{systemText[entry.event](entry.nickname)}
 							</li>
 						{:else}
@@ -159,13 +149,13 @@
 								data-testid="chat-message"
 							>
 								<div
-									class="max-w-[78%] px-3.5 py-2 text-[15px] break-words {own
-										? 'rounded-[18px_18px_4px_18px] bg-primary text-primary-foreground'
-										: 'rounded-[18px_18px_18px_4px] border border-border bg-secondary'}"
+									class="max-w-[82%] rounded-[10px] px-3 py-2 text-sm break-words {own
+										? 'border border-[rgba(196,90,114,0.22)] bg-[#251a1e]'
+										: 'bg-secondary'}"
 								>
 									<span>{entry.text}</span>
 								</div>
-								<time class="mt-1 px-1 text-[11px] text-muted-foreground">
+								<time class="mt-1 px-1 text-[12px] text-muted-foreground">
 									{formatClockTime(entry.ts)}
 								</time>
 							</li>
@@ -176,13 +166,17 @@
 		</div>
 	</ScrollArea>
 
-	<form class="flex shrink-0 items-end gap-2" novalidate onsubmit={send}>
-		<div class="flex-1 space-y-1.5">
+	<form
+		class="flex shrink-0 items-center gap-2 border-t border-border p-3 sm:p-4"
+		novalidate
+		onsubmit={send}
+	>
+		<div class="min-w-0 flex-1">
 			<label class="sr-only" for={inputId}>{ru.room.chat.inputLabel}</label>
 			<Input
 				id={inputId}
 				data-testid="chat-input"
-				class="h-14 rounded-2xl"
+				class="h-11 rounded-[6px] bg-secondary text-base sm:text-sm"
 				bind:value={text}
 				oninput={() => (error = null)}
 				placeholder={ru.room.chat.placeholder}
@@ -194,18 +188,23 @@
 		</div>
 		<Button
 			type="submit"
-			size="icon-lg"
-			class="size-14 shrink-0 rounded-2xl"
+			size="icon"
+			class="size-11 shrink-0 rounded-[6px]"
 			data-testid="chat-send"
 			aria-label={ru.room.chat.send}
 			disabled={busy}
 		>
-			<ArrowRight />
+			<ArrowRight class="size-[18px]" />
 		</Button>
 	</form>
 
 	{#if error}
-		<p id={errorId} data-testid="chat-error" class="text-sm text-destructive" role="alert">
+		<p
+			id={errorId}
+			data-testid="chat-error"
+			class="px-4 pb-3 text-sm text-destructive"
+			role="alert"
+		>
 			{error}
 		</p>
 	{/if}

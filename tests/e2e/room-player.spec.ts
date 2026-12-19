@@ -57,8 +57,9 @@ async function clickControl(page: Page, testId: string): Promise<void> {
 
 async function roomStatus(page: Page): Promise<string | null> {
 	return page.evaluate(() => {
-		const hooks = (window as unknown as { __watchin?: { roomState: () => { status?: string } | null } })
-			.__watchin;
+		const hooks = (
+			window as unknown as { __watchin?: { roomState: () => { status?: string } | null } }
+		).__watchin;
 		return hooks?.roomState()?.status ?? null;
 	});
 }
@@ -277,7 +278,8 @@ test.describe('room player', () => {
 					stage.getAttribute('class')
 				]);
 				return (
-					attribute === 'true' || (className ?? '').split(/\s+/).includes('watchin-pseudo-fullscreen')
+					attribute === 'true' ||
+					(className ?? '').split(/\s+/).includes('watchin-pseudo-fullscreen')
 				);
 			};
 			const isIdle = async (): Promise<boolean> => {

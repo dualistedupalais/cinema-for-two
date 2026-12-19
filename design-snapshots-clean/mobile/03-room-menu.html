@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="dark" />
-<title>Mobile — Меню комнаты — Cinema for Two</title>
+<title>Mobile — Меню комнаты — Watchin</title>
 <style>
 @layer theme{:root,:host{--font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;--color-black:#000;--color-white:#fff;--spacing:.25rem;--container-md:28rem;--container-3xl:48rem;--text-xs:.75rem;--text-xs--line-height:calc(1 / .75);--text-sm:.875rem;--text-sm--line-height:calc(1.25 / .875);--text-base:1rem;--text-base--line-height:calc(1.5 / 1);--text-lg:1.125rem;--text-lg--line-height:calc(1.75 / 1.125);--text-xl:1.25rem;--text-xl--line-height:calc(1.75 / 1.25);--text-2xl:1.5rem;--text-2xl--line-height:calc(2 / 1.5);--text-3xl:1.875rem;--text-3xl--line-height:calc(2.25 / 1.875);--text-4xl:2.25rem;--text-4xl--line-height:calc(2.5 / 2.25);--text-5xl:3rem;--text-5xl--line-height:1;--font-weight-medium:500;--font-weight-semibold:600;--font-weight-bold:700;--font-weight-extrabold:800;--tracking-tight:-.025em;--tracking-normal:0em;--leading-snug:1.375;--leading-normal:1.5;--radius-md:calc(var(--radius) * .8);--animate-spin:spin 1s linear infinite;--blur-sm:8px;--blur-md:12px;--aspect-video:16 / 9;--default-transition-duration:.15s;--default-transition-timing-function:cubic-bezier(.4,0,.2,1);--default-font-family:"Inter Variable",sans-serif;--default-mono-font-family:var(--font-mono)}}
 @layer base{*,:after,:before,::backdrop{box-sizing:border-box;border:0 solid;margin:0;padding:0}
@@ -48,13 +48,13 @@ body{background-color:var(--background);color:var(--foreground);background-image
 body{min-height:100dvh;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);background-attachment:fixed}
 :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 ::selection{background:var(--primary);color:var(--primary-foreground)}}
-@layer components{.cft-canvas{min-height:100%}
-.cft-panel{background:linear-gradient(160deg,var(--brand-deep) 0%,var(--secondary) 58%,var(--card) 100%)}
-.cft-logo{color:var(--primary-foreground);background:linear-gradient(140deg,var(--brand-1),var(--brand-2) 55%,var(--brand-3));box-shadow:0 10px 26px var(--brand-2);border-radius:.75rem;flex:none;place-items:center;display:inline-grid}
-@supports (color:color-mix(in lab,red,red)){.cft-logo{box-shadow:0 10px 26px color-mix(in oklab,var(--brand-2) 35%,transparent)}}
-.cft-chat-panel{background:linear-gradient(180deg,var(--brand-3),var(--card))}
-@supports (color:color-mix(in lab,red,red)){.cft-chat-panel{background:linear-gradient(180deg,color-mix(in oklab,var(--brand-3) 30%,transparent),color-mix(in oklab,var(--card) 95%,transparent))}}
-.cft-range{appearance:none;cursor:pointer;touch-action:pan-y;background:0 0;height:2.75rem}}
+@layer components{.watchin-canvas{min-height:100%}
+.watchin-panel{background:linear-gradient(160deg,var(--brand-deep) 0%,var(--secondary) 58%,var(--card) 100%)}
+.watchin-logo{color:var(--primary-foreground);background:linear-gradient(140deg,var(--brand-1),var(--brand-2) 55%,var(--brand-3));box-shadow:0 10px 26px var(--brand-2);border-radius:.75rem;flex:none;place-items:center;display:inline-grid}
+@supports (color:color-mix(in lab,red,red)){.watchin-logo{box-shadow:0 10px 26px color-mix(in oklab,var(--brand-2) 35%,transparent)}}
+.watchin-chat-panel{background:linear-gradient(180deg,var(--brand-3),var(--card))}
+@supports (color:color-mix(in lab,red,red)){.watchin-chat-panel{background:linear-gradient(180deg,color-mix(in oklab,var(--brand-3) 30%,transparent),color-mix(in oklab,var(--card) 95%,transparent))}}
+.watchin-range{appearance:none;cursor:pointer;touch-action:pan-y;background:0 0;height:2.75rem}}
 @layer utilities{.pointer-events-none{pointer-events:none}
 .absolute{position:absolute}
 .fixed{position:fixed}
@@ -250,7 +250,7 @@ body{min-height:100dvh;padding-left:env(safe-area-inset-left);padding-right:env(
 @property --shimmer-image{syntax:"*";inherits:false}
 @property --shimmer-text-fill{syntax:"*";inherits:false}
 :root{--background:oklch(100% 0 0);--foreground:oklch(14.5% 0 0);--card:oklch(100% 0 0);--popover:oklch(100% 0 0);--popover-foreground:oklch(14.5% 0 0);--primary:oklch(20.5% 0 0);--primary-foreground:oklch(98.5% 0 0);--secondary:oklch(97% 0 0);--secondary-foreground:oklch(20.5% 0 0);--muted:oklch(97% 0 0);--muted-foreground:oklch(55.6% 0 0);--destructive:oklch(57.7% .245 27.325);--border:oklch(92.2% 0 0);--input:oklch(92.2% 0 0);--ring:oklch(70.8% 0 0);--brand-1:#c45a72;--brand-2:#9b2c45;--brand-3:#7b1e34;--brand-deep:#4a0f1e;--brand-tint:#e9b8c3;--radius:.625rem}
-.dark{--background:#0f0d0e;--foreground:#f3ecee;--card:#181416;--popover:#181416;--popover-foreground:#f3ecee;--primary:#9b2c45;--primary-foreground:#fff;--secondary:#241d20;--secondary-foreground:#f3ecee;--muted:#241d20;--muted-foreground:#a89ca0;--destructive:#cf6d84;--border:#3a3135;--input:#736267;--ring:#c45a72;--brand-1:#c45a72;--brand-2:#9b2c45;--brand-3:#7b1e34;--brand-deep:#4a0f1e;--brand-tint:#e9b8c3}[data-fullscreen=true] .cft-video-area{aspect-ratio:auto;flex:1;min-height:0}
+.dark{--background:#0f0d0e;--foreground:#f3ecee;--card:#181416;--popover:#181416;--popover-foreground:#f3ecee;--primary:#9b2c45;--primary-foreground:#fff;--secondary:#241d20;--secondary-foreground:#f3ecee;--muted:#241d20;--muted-foreground:#a89ca0;--destructive:#cf6d84;--border:#3a3135;--input:#736267;--ring:#c45a72;--brand-1:#c45a72;--brand-2:#9b2c45;--brand-3:#7b1e34;--brand-deep:#4a0f1e;--brand-tint:#e9b8c3}[data-fullscreen=true] .watchin-video-area{aspect-ratio:auto;flex:1;min-height:0}
 @media (prefers-reduced-motion:reduce){*,:before,:after{scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:0s!important;animation-iteration-count:1!important}}
 @property --tw-translate-x{syntax:"*";inherits:false;initial-value:0}
 @property --tw-translate-y{syntax:"*";inherits:false;initial-value:0}
@@ -328,7 +328,7 @@ to{opacity:0;transform:scale(.8)}}
 to{opacity:.15}}
 .snap-note{position:fixed;top:10px;left:10px;z-index:100;font-size:11px;color:#a89ca0;background:rgba(24,20,22,.9);border:1px solid #3a3135;padding:4px 8px;border-radius:8px;pointer-events:none}
 body{min-height:100dvh}
-.cft-range{-webkit-appearance:none;appearance:none;height:4px;border-radius:999px;background:linear-gradient(90deg,#9b2c45 0%,#c45a72 var(--val,50%),rgba(243,236,238,.22) var(--val,50%),rgba(243,236,238,.22) 100%);outline:none}
+.watchin-range{-webkit-appearance:none;appearance:none;height:4px;border-radius:999px;background:linear-gradient(90deg,#9b2c45 0%,#c45a72 var(--val,50%),rgba(243,236,238,.22) var(--val,50%),rgba(243,236,238,.22) 100%);outline:none}
 body{max-width:390px;margin:20px auto;min-height:844px;border:1px solid #3a3135;border-radius:36px;overflow-x:hidden;overflow-y:auto;position:relative;box-shadow:0 24px 80px rgba(0,0,0,.55);transform:translateZ(0)}
 .snap-note{position:absolute;top:10px;left:10px;z-index:100}
 .min-h-dvh{min-height:760px !important}
@@ -340,7 +340,7 @@ body{max-width:390px;margin:20px auto;min-height:844px;border:1px solid #3a3135;
 
 <div class="snap-note">design-snapshot: 03-room-menu.mobile.html (mobile 390px) (меню комнаты: участники, очередь, инвайт)</div>
 
-<main id="main" tabindex="-1" class="cft-canvas mx-auto flex min-h-dvh w-full flex-col gap-3 px-5 pt-3 pb-3 sm:px-5 sm:pt-4 lg:h-dvh lg:overflow-hidden lg:px-24 w-full max-w-[1440px]">
+<main id="main" tabindex="-1" class="watchin-canvas mx-auto flex min-h-dvh w-full flex-col gap-3 px-5 pt-3 pb-3 sm:px-5 sm:pt-4 lg:h-dvh lg:overflow-hidden lg:px-24 w-full max-w-[1440px]">
   <header class="relative grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-3 px-1 py-1 sm:px-2">
     <a href="01-home.html" class="inline-flex items-center justify-center size-10 rounded-full bg-secondary text-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></a>
     <div class="min-w-0 text-center"><h1 class="truncate text-lg font-bold tracking-tight sm:text-xl">Interstellar — Official Trailer</h1><p class="mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 text-xs text-muted-foreground sm:text-sm"><span>YouTube</span><span>·</span><span>2 в комнате</span><span>•</span><span>В сети</span></p></div>
@@ -352,7 +352,7 @@ body{max-width:390px;margin:20px auto;min-height:844px;border:1px solid #3a3135;
         <span class="inline-flex min-h-11 items-center self-start rounded-md px-2 py-2 text-sm font-semibold tracking-[0.18em] text-brand-tint">A 7 K 2</span>
         <div class="space-y-3">
           <div class="relative flex w-full flex-col overflow-hidden rounded-[20px] border border-border bg-black lg:rounded-[28px] aspect-video">
-            <div class="cft-video-area relative w-full overflow-hidden min-h-0 flex-1">
+            <div class="watchin-video-area relative w-full overflow-hidden min-h-0 flex-1">
               <img src="https://placehold.co/1280x720/141416/801828?text=Video xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"> <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="%232a1218"/><stop offset="45%" stop-color="%23120d0f"/><stop offset="100%" stop-color="%231a1014"/></linearGradient><radialGradient id="glow" cx="50%" cy="45%" r="45%"><stop offset="0%" stop-color="%239b2c45" stop-opacity="0.35"/><stop offset="100%" stop-color="%239b2c45" stop-opacity="0"/></radialGradient><linearGradient id="vign" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="%23000" stop-opacity="0.15"/><stop offset="60%" stop-color="%23000" stop-opacity="0.0"/><stop offset="100%" stop-color="%23000" stop-opacity="0.75"/></linearGradient></defs> <rect width="1280" height="720" fill="url(%23bg)"/><rect width="1280" height="720" fill="url(%23glow)"/> <g opacity="0.18" fill="none" stroke="%23e9b8c3" stroke-width="1"><circle cx="640" cy="330" r="220"/><circle cx="640" cy="330" r="160"/><circle cx="640" cy="330" r="100"/></g> <g transform="translate(640 330)"><circle r="64" fill="%239b2c45" fill-opacity="0.92"/><polygon points="-15,-25 -15,25 28,0" fill="%23fff"/></g> <text x="640" y="505" font-family="Inter,Arial,sans-serif" font-size="30" fill="%23f3ecee" text-anchor="middle" font-weight="700">Interstellar — Official Trailer</text> <text x="640" y="545" font-family="Inter,Arial,sans-serif" font-size="18" fill="%23cfc3c7" text-anchor="middle">YouTube · синхронизировано для 2 участников</text> <rect width="1280" height="720" fill="url(%23vign)"/> </svg>" alt="" class="absolute inset-0 h-full w-full object-cover" />
               <div class="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/45 to-transparent"></div>
               <div class="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/80 via-black/25 to-transparent"></div>
@@ -362,9 +362,9 @@ body{max-width:390px;margin:20px auto;min-height:844px;border:1px solid #3a3135;
   <button type="button" class="inline-flex items-center justify-center size-10 rounded-full"><!-- icon --><svg class="size-5" width="24" height="24"></svg></button>
   <button type="button" class="inline-flex items-center justify-center size-11 rounded-full sm:size-10"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></svg></button>
   <button type="button" class="inline-flex items-center justify-center size-10 rounded-full"><!-- icon --><svg class="size-5" width="24" height="24"></svg></button>
-  <input type="range" class="cft-range order-last mt-1 w-full flex-1 basis-full sm:order-none sm:mt-0 sm:min-w-24 sm:basis-40" min="0" max="169" value="73" style="--val:43.2%" />
+  <input type="range" class="watchin-range order-last mt-1 w-full flex-1 basis-full sm:order-none sm:mt-0 sm:min-w-24 sm:basis-40" min="0" max="169" value="73" style="--val:43.2%" />
   <div class="flex shrink-0 flex-col items-end gap-0.5 text-[10px] leading-none tracking-tight tabular-nums sm:flex-row sm:items-center sm:gap-1.5 sm:text-sm"><span>1:13</span><span class="text-muted-foreground">2:49</span></div>
-  <div class="ml-auto flex items-center gap-0.5 sm:gap-2"><button type="button" class="inline-flex items-center justify-center size-10 rounded-full"><!-- icon --><svg class="size-5" width="24" height="24"></svg></button><input type="range" class="cft-range hidden w-16 sm:block sm:w-20" min="0" max="100" value="80" style="--val:80%" /><button type="button" class="inline-flex items-center justify-center size-10 rounded-full"><!-- icon --><svg class="size-5" width="24" height="24"></svg></button></div>
+  <div class="ml-auto flex items-center gap-0.5 sm:gap-2"><button type="button" class="inline-flex items-center justify-center size-10 rounded-full"><!-- icon --><svg class="size-5" width="24" height="24"></svg></button><input type="range" class="watchin-range hidden w-16 sm:block sm:w-20" min="0" max="100" value="80" style="--val:80%" /><button type="button" class="inline-flex items-center justify-center size-10 rounded-full"><!-- icon --><svg class="size-5" width="24" height="24"></svg></button></div>
 </div></div>
             </div>
           </div>
@@ -372,7 +372,7 @@ body{max-width:390px;margin:20px auto;min-height:844px;border:1px solid #3a3135;
       </div>
     </div>
     <aside class="flex min-w-0 flex-col gap-3 lg:min-h-0">
-      <section class="cft-chat-panel flex min-h-0 flex-1 flex-col gap-2 rounded-[28px] border border-border p-3">
+      <section class="watchin-chat-panel flex min-h-0 flex-1 flex-col gap-2 rounded-[28px] border border-border p-3">
         <header class="flex shrink-0 items-center justify-between px-1 py-1"><div><h2 class="text-xl font-extrabold tracking-tight">Чат</h2><p class="mt-0.5 text-xs text-muted-foreground">2 в комнате</p></div></header>
         <div class="h-56 rounded-xl border border-border sm:h-64 lg:h-auto lg:min-h-24 lg:flex-1 overflow-auto"><div class="flex min-h-full flex-col justify-end gap-2 p-3"><ul class="space-y-2">
 <li class="mx-auto rounded-xl bg-secondary px-3 py-2 text-center text-[13px] text-muted-foreground">Мария вошла в комнату</li>
@@ -389,7 +389,7 @@ body{max-width:390px;margin:20px auto;min-height:844px;border:1px solid #3a3135;
 </main>
 
 <button type="button" class="fixed inset-0 z-40 bg-background/72" aria-label="Закрыть"></button>
-<div class="cft-panel fixed inset-x-0 bottom-0 z-50 flex max-h-[min(42dvh,calc(100dvh-1rem-env(safe-area-inset-bottom)))] flex-col overflow-hidden rounded-t-[28px] border border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="room-panel-heading">
+<div class="watchin-panel fixed inset-x-0 bottom-0 z-50 flex max-h-[min(42dvh,calc(100dvh-1rem-env(safe-area-inset-bottom)))] flex-col overflow-hidden rounded-t-[28px] border border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="room-panel-heading">
   <div class="mx-auto mb-3 h-[5px] w-11 shrink-0 rounded-full bg-border"></div>
   <div class="min-h-0 overflow-y-auto px-1">
     <header class="mb-4 flex items-center justify-between gap-3">
@@ -439,7 +439,7 @@ body{max-width:390px;margin:20px auto;min-height:844px;border:1px solid #3a3135;
         <li class="flex min-h-[80px] items-center gap-2 rounded-[20px] border border-border bg-secondary p-3">
           <button type="button" class="shrink-0 touch-none rounded-md p-1 text-muted-foreground" aria-label="Перетащить"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></svg></button>
           <div class="flex min-w-0 flex-1 items-center gap-3">
-            <div class="flex h-14 w-24 shrink-0 items-center justify-center rounded-[8px] bg-brand-deep"><span class="cft-logo size-10" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" class="size-1/2"><path d="M9 6.5v11l9-5.5-9-5.5Z" /></svg></span></div>
+            <div class="flex h-14 w-24 shrink-0 items-center justify-center rounded-[8px] bg-brand-deep"><span class="watchin-logo size-10" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" class="size-1/2"><path d="M9 6.5v11l9-5.5-9-5.5Z" /></svg></span></div>
             <p class="line-clamp-3 min-w-0 flex-1 text-[13px] leading-snug font-bold">Dune: Part Two — Final Trailer</p>
           </div>
           <button type="button" class="inline-flex items-center justify-center size-10 rounded-full hover:bg-white/10" aria-label="Включить в комнате"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg></button>
@@ -448,7 +448,7 @@ body{max-width:390px;margin:20px auto;min-height:844px;border:1px solid #3a3135;
         <li class="flex min-h-[80px] items-center gap-2 rounded-[20px] border border-border bg-secondary p-3">
           <button type="button" class="shrink-0 touch-none rounded-md p-1 text-muted-foreground" aria-label="Перетащить"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></svg></button>
           <div class="flex min-w-0 flex-1 items-center gap-3">
-            <div class="flex h-14 w-24 shrink-0 items-center justify-center rounded-[8px] bg-brand-deep"><span class="cft-logo size-10" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" class="size-1/2"><path d="M9 6.5v11l9-5.5-9-5.5Z" /></svg></span></div>
+            <div class="flex h-14 w-24 shrink-0 items-center justify-center rounded-[8px] bg-brand-deep"><span class="watchin-logo size-10" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" class="size-1/2"><path d="M9 6.5v11l9-5.5-9-5.5Z" /></svg></span></div>
             <p class="line-clamp-3 min-w-0 flex-1 text-[13px] leading-snug font-bold">Blade Runner 2049 — Official Trailer</p>
           </div>
           <button type="button" class="inline-flex items-center justify-center size-10 rounded-full hover:bg-white/10" aria-label="Включить в комнате"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg></button>

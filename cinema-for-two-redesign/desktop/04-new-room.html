@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="color-scheme" content="dark" />
-<title>Новая комната — Cinema for Two</title>
+<title>Новая комната — Watchin</title>
 <style>
 :root {
   /* Поверхности: 4 ступени с тёплым винным подтоном */
@@ -65,7 +65,7 @@ ul { list-style: none; }
 
 html, body { min-height: 100dvh; }
 
-.cft-canvas { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; padding: max(var(--sp-16), env(safe-area-inset-top)) max(var(--sp-16), env(safe-area-inset-right)) max(var(--sp-32), env(safe-area-inset-bottom)) max(var(--sp-16), env(safe-area-inset-left)); }
+.watchin-canvas { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; padding: max(var(--sp-16), env(safe-area-inset-top)) max(var(--sp-16), env(safe-area-inset-right)) max(var(--sp-32), env(safe-area-inset-bottom)) max(var(--sp-16), env(safe-area-inset-left)); }
 .new-shell { width: 100%; max-width: 768px; flex: 1; display: flex; flex-direction: column; gap: var(--sp-32); }
 .top-bar { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: var(--sp-12); }
 .back-btn { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); background: var(--bg-surface); border: 1px solid var(--border-subtle); }
@@ -74,27 +74,27 @@ html, body { min-height: 100dvh; }
 .section-heading { font-size: var(--fs-28); line-height: var(--lh-28); font-weight: 700; }
 .source-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); }
 @media (min-width: 640px) { .source-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-16); } }
-.cft-source-card { position: relative; min-height: 140px; padding: var(--sp-16); display: flex; flex-direction: column; justify-content: flex-end; gap: var(--sp-4); text-align: left; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--r-md); }
-.cft-source-card[aria-pressed="true"] { background: var(--bg-control); border-color: var(--accent-mark); }
-.cft-source-card[aria-pressed="true"]::before { content: ""; position: absolute; top: var(--sp-16); right: var(--sp-16); width: 8px; height: 8px; border-radius: 50%; background: var(--accent-mark); }
+.watchin-source-card { position: relative; min-height: 140px; padding: var(--sp-16); display: flex; flex-direction: column; justify-content: flex-end; gap: var(--sp-4); text-align: left; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--r-md); }
+.watchin-source-card[aria-pressed="true"] { background: var(--bg-control); border-color: var(--accent-mark); }
+.watchin-source-card[aria-pressed="true"]::before { content: ""; position: absolute; top: var(--sp-16); right: var(--sp-16); width: 8px; height: 8px; border-radius: 50%; background: var(--accent-mark); }
 .source-name { font-size: var(--fs-20); line-height: var(--lh-20); font-weight: 600; }
 .source-desc { font-size: var(--fs-13); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cft-cta { margin-top: auto; width: 100%; height: 48px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-fg); border-radius: var(--r-sm); font-weight: 600; }
-@media (min-width: 640px) { .cft-cta { width: 320px; align-self: center; } }
+.watchin-cta { margin-top: auto; width: 100%; height: 48px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-fg); border-radius: var(--r-sm); font-weight: 600; }
+@media (min-width: 640px) { .watchin-cta { width: 320px; align-self: center; } }
 </style>
 </head>
 <body>
-<main id="main" tabindex="-1" class="cft-canvas">
+<main id="main" tabindex="-1" class="watchin-canvas">
   <div class="new-shell">
     <header class="top-bar"><a href="01-home.html" class="back-btn" aria-label="Закрыть" title="Закрыть"><svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a><h1 class="page-title">Новая комната</h1><span aria-hidden="true"></span></header>
     <form class="new-form" novalidate onsubmit="return false;">
       <h2 class="section-heading">Источник видео</h2>
       <div class="source-grid">
-        <button type="button" class="cft-source-card" data-testid="source-youtube" aria-pressed="false"><span class="source-name">YouTube</span><span class="source-desc">Видео и трансляции</span></button>
-        <button type="button" class="cft-source-card" data-testid="source-vk" aria-pressed="false"><span class="source-name">VK Видео</span><span class="source-desc">Открыть по ссылке</span></button>
-        <button type="button" class="cft-source-card" aria-pressed="true"><span class="source-name">Загрузить файл</span><span class="source-desc">interstellar-trailer.mp4</span></button>
+        <button type="button" class="watchin-source-card" data-testid="source-youtube" aria-pressed="false"><span class="source-name">YouTube</span><span class="source-desc">Видео и трансляции</span></button>
+        <button type="button" class="watchin-source-card" data-testid="source-vk" aria-pressed="false"><span class="source-name">VK Видео</span><span class="source-desc">Открыть по ссылке</span></button>
+        <button type="button" class="watchin-source-card" aria-pressed="true"><span class="source-name">Загрузить файл</span><span class="source-desc">interstellar-trailer.mp4</span></button>
       </div>
-      <button type="submit" class="cft-cta">Создать комнату</button>
+      <button type="submit" class="watchin-cta">Создать комнату</button>
     </form>
   </div>
 </main>
